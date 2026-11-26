@@ -11,12 +11,28 @@ import {
   Empty,
   Space,
   Spin,
+  Switch,
   Tag,
   Typography,
   message,
 } from "antd";
-import { BellOutlined, ReloadOutlined } from "@ant-design/icons";
+import {
+  BellOutlined,
+  DesktopOutlined,
+  ReloadOutlined,
+  SendOutlined,
+} from "@ant-design/icons";
 import { workdeskFetch } from "@/lib/change-requests";
+import {
+  getBrowserNotificationPermission,
+  hasNotificationBeenNotified,
+  isDesktopNotificationsEnabled,
+  markNotificationNotified,
+  requestBrowserNotificationPermission,
+  setDesktopNotificationsEnabled,
+  showBrowserNotification,
+  type BrowserNotificationPermission,
+} from "@/lib/browser-notifications";
 
 interface WorkNotification {
   key: string;
@@ -34,6 +50,13 @@ interface WorkInbox {
   generatedAt: string;
 }
 
+function formatUnit(key: string): string {
+  if (key.startsWith("blockchain-")) return "giao dịch";
+  if (key === "anomalies-high") return "cảnh báo AI";
+  if (key.startsWith("student-") || key === "requests") return "yêu cầu";
+  return "hồ sơ";
+}
+
 export default function NotificationBell({
   inverse = false,
 }: {
@@ -45,8 +68,81 @@ export default function NotificationBell({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState("");
+  const [permission, setPermission] =
+    useState<BrowserNotificationPermission>("default");
+  const [desktopEnabled, setDesktopEnabled] = useState(false);
   const sequence = useRef(0);
   const marking = useRef(false);
+
+  useEffect(() => {
+    setPermission(getBrowserNotificationPermission());
+    setDesktopEnabled(isDesktopNotificationsEnabled());
+  }, []);
+
+  const dispatchDesktopAlerts = useCallback(
+    (items: WorkNotification[]) => {
+      if (
+        getBrowserNotificationPermission() !== "granted" ||
+        !isDesktopNotificationsEnabled()
+      ) {
+        return;
+      }
+      const unreadNew = items.filter(
+        (item) =>
+          !item.read && !hasNotificationBeenNotified(item.key, item.fingerprint),
+      );
+      if (unreadNew.length === 0) return;
+
+      // Avoid flooding the OS notification center if many groups change at once
+      if (unreadNew.length > 2) {
+        const hasCritical = unreadNew.some((i) => i.severity === "error");
+        const top = unreadNew[0];
+        const summaryBody = unreadNew
+          .slice(0, 3)
+          .map((i) => `• ${i.title} (${i.count} ${formatUnit(i.key)})`)
+          .join("\n");
+        const sent = showBrowserNotification(
+          {
+            key: "summary",
+            title: `DiplomaChain · ${unreadNew.length} nhóm thông báo mới`,
+            body: summaryBody,
+            href: top.href,
+            severity: hasCritical ? "error" : "info",
+            fingerprint: top.fingerprint,
+          },
+          (href) => router.push(href),
+        );
+        if (sent) {
+          unreadNew.forEach((item) =>
+            markNotificationNotified(item.key, item.fingerprint),
+          );
+        }
+        return;
+      }
+
+      for (const item of unreadNew) {
+        const sent = showBrowserNotification(
+          {
+            key: item.key,
+            title:
+              item.severity === "error"
+                ? `[Khẩn] ${item.title}`
+                : `DiplomaChain · ${item.title}`,
+            body: `Hiện có ${item.count} ${formatUnit(item.key)} cần xử lý. Bấm để mở ngay.`,
+            href: item.href,
+            severity: item.severity,
+            fingerprint: item.fingerprint,
+          },
+          (href) => router.push(href),
+        );
+        if (sent) {
+          markNotificationNotified(item.key, item.fingerprint);
+        }
+      }
+    },
+    [router],
+  );
+
   const load = useCallback(async () => {
     if (marking.current) return;
     const current = ++sequence.current;
@@ -56,29 +152,95 @@ export default function NotificationBell({
       if (current === sequence.current) {
         setInbox(data);
         setError("");
+        dispatchDesktopAlerts(data.items);
       }
     } catch (failure) {
       if (current === sequence.current) setError((failure as Error).message);
     } finally {
       if (current === sequence.current) setLoading(false);
     }
-  }, []);
+  }, [dispatchDesktopAlerts]);
+
   const invalidate = useCallback(() => {
     sequence.current++;
   }, []);
+
   useEffect(() => {
     void load();
-    const refresh = () => {
-      if (!document.hidden) void load();
+    // Poll every 30s even when tab is in background so Chrome desktop notifications fire promptly
+    const timer = window.setInterval(() => {
+      void load();
+    }, 30000);
+    const onFocus = () => {
+      setPermission(getBrowserNotificationPermission());
+      void load();
     };
-    const timer = window.setInterval(refresh, 60000);
-    window.addEventListener("focus", refresh);
+    window.addEventListener("focus", onFocus);
     return () => {
       invalidate();
       window.clearInterval(timer);
-      window.removeEventListener("focus", refresh);
+      window.removeEventListener("focus", onFocus);
     };
   }, [load, invalidate]);
+
+  async function handleEnableDesktop() {
+    const nextPermission = await requestBrowserNotificationPermission();
+    setPermission(nextPermission);
+    if (nextPermission === "granted") {
+      setDesktopEnabled(true);
+      setDesktopNotificationsEnabled(true);
+      message.success("Đã bật thông báo nổi trên trình duyệt Chrome");
+      showBrowserNotification(
+        {
+          key: "welcome",
+          title: "DiplomaChain · Đã bật thông báo trình duyệt",
+          body: "Hệ thống sẽ tự động hiển thị thông báo nổi khi có cảnh báo AI, lỗi blockchain hoặc hồ sơ cần xử lý.",
+          href: "/dashboard",
+          severity: "info",
+          fingerprint: "welcome",
+        },
+        (href) => router.push(href),
+      );
+    } else if (nextPermission === "denied") {
+      message.warning(
+        "Trình duyệt đã chặn thông báo. Hãy cấp lại quyền trong cài đặt trang web của Chrome.",
+      );
+    }
+  }
+
+  function handleToggleDesktop(checked: boolean) {
+    setDesktopEnabled(checked);
+    setDesktopNotificationsEnabled(checked);
+    message.info(
+      checked
+        ? "Đã bật nhận thông báo nổi trên trình duyệt"
+        : "Đã tạm tắt thông báo nổi trên trình duyệt",
+    );
+  }
+
+  function handleTestDesktop() {
+    const ok = showBrowserNotification(
+      {
+        key: "test-" + Date.now(),
+        title: "DiplomaChain · Kiểm tra thông báo trình duyệt",
+        body: inbox?.unread
+          ? `Bạn hiện có ${inbox.unread} nhóm thông báo chưa đọc (${inbox.totalTasks} mục). Bấm để xem chi tiết.`
+          : "Thông báo nổi trên Chrome đang hoạt động bình thường.",
+        href: inbox?.items.find((i) => !i.read)?.href || "/anomalies",
+        severity: "info",
+        fingerprint: "test",
+      },
+      (href) => {
+        setOpen(false);
+        router.push(href);
+      },
+    );
+    if (!ok) {
+      message.warning(
+        "Chưa thể hiển thị thông báo. Hãy kiểm tra quyền thông báo của trình duyệt.",
+      );
+    }
+  }
 
   async function read(item: WorkNotification, navigate = false) {
     if (marking.current) return;
@@ -97,6 +259,7 @@ export default function NotificationBell({
       });
       setInbox(next);
       setError("");
+      markNotificationNotified(item.key, item.fingerprint);
       if (navigate) {
         setOpen(false);
         router.push(item.href);
@@ -110,6 +273,7 @@ export default function NotificationBell({
       void load();
     }
   }
+
   return (
     <>
       <Badge
@@ -129,6 +293,7 @@ export default function NotificationBell({
           }}
           onClick={() => {
             setOpen(true);
+            setPermission(getBrowserNotificationPermission());
             void load();
           }}
         />
@@ -139,6 +304,78 @@ export default function NotificationBell({
         onClose={() => setOpen(false)}
         size="min(480px, 100vw)"
       >
+        <Card
+          size="small"
+          style={{ marginBottom: 16, background: "#f8fafc" }}
+        >
+          <Space direction="vertical" size={8} style={{ width: "100%" }}>
+            <Space
+              style={{ width: "100%", justifyContent: "space-between" }}
+              wrap
+            >
+              <Space size={6}>
+                <DesktopOutlined style={{ color: "var(--school-primary)" }} />
+                <Typography.Text strong style={{ fontSize: 13 }}>
+                  Thông báo nổi trên trình duyệt (Chrome)
+                </Typography.Text>
+              </Space>
+              {permission === "granted" && (
+                <Switch
+                  size="small"
+                  checked={desktopEnabled}
+                  onChange={handleToggleDesktop}
+                  checkedChildren="Bật"
+                  unCheckedChildren="Tắt"
+                />
+              )}
+            </Space>
+            {permission === "default" && (
+              <Space direction="vertical" size={6} style={{ width: "100%" }}>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  Bật để nhận thông báo nổi ngay trên góc màn hình Chrome khi có
+                  cảnh báo AI, lỗi blockchain hoặc hồ sơ mới (kể cả khi đang mở
+                  tab khác).
+                </Typography.Text>
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<BellOutlined />}
+                  onClick={() => void handleEnableDesktop()}
+                >
+                  Bật thông báo trình duyệt
+                </Button>
+              </Space>
+            )}
+            {permission === "granted" && (
+              <Space wrap size={8}>
+                <Tag color={desktopEnabled ? "green" : "default"}>
+                  {desktopEnabled ? "Đang hoạt động" : "Đang tạm tắt"}
+                </Tag>
+                <Button
+                  size="small"
+                  icon={<SendOutlined />}
+                  disabled={!desktopEnabled}
+                  onClick={handleTestDesktop}
+                >
+                  Gửi thông báo thử
+                </Button>
+              </Space>
+            )}
+            {permission === "denied" && (
+              <Typography.Text type="danger" style={{ fontSize: 12 }}>
+                Trình duyệt đang chặn thông báo. Hãy bấm biểu tượng cài đặt bên
+                trái thanh địa chỉ Chrome → cho phép mục &ldquo;Thông báo&rdquo;
+                rồi tải lại trang.
+              </Typography.Text>
+            )}
+            {permission === "unsupported" && (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                Trình duyệt hiện tại không hỗ trợ Web Notifications API.
+              </Typography.Text>
+            )}
+          </Space>
+        </Card>
+
         <Space
           style={{
             width: "100%",
@@ -206,12 +443,7 @@ export default function NotificationBell({
                 <Typography.Text strong>{item.title}</Typography.Text>
               </Space>
               <Typography.Text type="secondary">
-                {item.count}{" "}
-                {item.key.startsWith("blockchain-")
-                  ? "giao dịch"
-                  : item.key.startsWith("student-") || item.key === "requests"
-                    ? "yêu cầu"
-                    : "hồ sơ"}
+                {item.count} {formatUnit(item.key)}
               </Typography.Text>
               <Space wrap>
                 <Button
