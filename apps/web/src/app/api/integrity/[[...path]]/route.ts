@@ -23,9 +23,18 @@ async function proxy(request: Request, context: Context) {
     (request.method === "GET" &&
       parts.length === 1 &&
       parts[0] === "anomalies") ||
+    (request.method === "GET" &&
+      parts.length === 3 &&
+      parts[0] === "diplomas" &&
+      /^[0-9a-f-]{36}$/i.test(parts[1]) &&
+      parts[2] === "risk") ||
     (request.method === "POST" &&
       parts.length === 1 &&
-      parts[0] === "anomaly-scan") ||
+      (parts[0] === "anomaly-scan" || parts[0] === "check")) ||
+    (request.method === "POST" &&
+      parts.length === 2 &&
+      parts[0] === "anomalies" &&
+      parts[1] === "bulk-resolve") ||
     (request.method === "POST" &&
       parts.length === 3 &&
       parts[0] === "anomalies" &&

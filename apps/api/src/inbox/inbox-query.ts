@@ -38,6 +38,12 @@ export function inboxQuery(actor: AuthActor, now: Date) {
         r.id, r.revision::text FROM diploma_change_requests r JOIN diplomas d ON d.id = r.diploma_id
       JOIN graduation_records g ON g.id = d.graduation_id
       WHERE ${studentScope} AND (r.status IN ('NEEDS_INFORMATION','IN_REVIEW') OR (r.status IN ('RESOLVED','REJECTED') AND r.updated_at >= ${resultsAfter}))
+      UNION ALL
+      SELECT 'anomalies-high', ia.id, ia.severity || ':' || ia.risk_score::text
+      FROM integrity_alerts ia JOIN diplomas d ON d.id = ia.diploma_id
+      WHERE ${technical} AND ${schoolScope} AND ia.resolved_at IS NULL
+        AND ia.type <> 'ANOMALY_RISK'
+        AND ia.severity IN ('CRITICAL', 'HIGH')
     )
     SELECT key, count(*)::int AS count, md5(string_agg(id::text || ':' || token, ',' ORDER BY id)) AS version
     FROM tasks GROUP BY key ORDER BY key

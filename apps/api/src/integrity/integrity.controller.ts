@@ -68,15 +68,24 @@ export class IntegrityController {
   getAnomalies(
     @Query('resolved') resolved = 'false',
     @Query('severity') severity: string | undefined,
-    @Query('limit') limit = '100',
+    @Query('category') category: string | undefined,
+    @Query('type') type: string | undefined,
+    @Query('search') search: string | undefined,
+    @Query('limit') limit = '200',
     @Req() req: any,
   ) {
-    return this.integrityService.getAnomalies(
-      resolved === 'true',
-      req.user,
+    return this.integrityService.getAnomalies(resolved === 'true', req.user, {
       severity,
-      Number(limit),
-    );
+      category,
+      type,
+      search,
+      limit: Number(limit),
+    });
+  }
+
+  @Get('diplomas/:id/risk')
+  assessDiplomaRisk(@Param('id') id: string, @Req() req: any) {
+    return this.integrityService.assessDiplomaRisk(id, req.user);
   }
 
   @Post('alerts/:id/resolve')
@@ -86,6 +95,18 @@ export class IntegrityController {
     @Req() req: any,
   ) {
     return this.integrityService.resolveAlert(id, body.note, req.user);
+  }
+
+  @Post('anomalies/bulk-resolve')
+  bulkResolveAnomalies(
+    @Body() body: { ids: string[]; note: string },
+    @Req() req: any,
+  ) {
+    return this.integrityService.bulkResolveAlerts(
+      body.ids,
+      body.note,
+      req.user,
+    );
   }
 
   @Post('anomalies/:id/resolve')

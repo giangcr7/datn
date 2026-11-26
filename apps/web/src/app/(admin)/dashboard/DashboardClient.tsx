@@ -3,7 +3,7 @@
 import PageTitle from "@/components/PageTitle";
 import ReportsPanel from "@/components/ReportsPanel";
 
-import { useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -12,6 +12,7 @@ import {
   Card,
   Col,
   Empty,
+  Progress,
   Row,
   Space,
   Statistic,
@@ -19,7 +20,12 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { ArrowRightOutlined, ReloadOutlined } from "@ant-design/icons";
+import {
+  ArrowRightOutlined,
+  ReloadOutlined,
+  SafetyCertificateOutlined,
+  WarningOutlined,
+} from "@ant-design/icons";
 import {
   BarChart,
   Bar,
@@ -57,11 +63,43 @@ export default function DashboardClient({
 }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
+  const [aiSummary, setAiSummary] = useState<{
+    healthScore: number;
+    healthStatus: string;
+    critical: number;
+    high: number;
+    openTotal: number;
+    affectedDiplomas: number;
+  } | null>(null);
   const workspace = getWorkspace(user);
   const approver = workspace.kind === "approver";
   const data = initialOverview;
   const stats = data?.summary;
   const emptyText = data ? "Chưa có dữ liệu" : "Chưa tải được dữ liệu";
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/integrity/anomalies?resolved=false&limit=10", {
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (active && payload?.summary) {
+          setAiSummary({
+            healthScore: payload.summary.healthScore ?? 100,
+            healthStatus: payload.summary.healthStatus ?? "HEALTHY",
+            critical: payload.summary.critical ?? 0,
+            high: payload.summary.high ?? 0,
+            openTotal: payload.summary.openTotal ?? 0,
+            affectedDiplomas: payload.summary.affectedDiplomas ?? 0,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const indicators = [
     { label: "Hồ sơ cấp văn bằng", value: stats?.totalRecords },
     { label: "Văn bằng trong sổ", value: stats?.registered },
@@ -175,6 +213,83 @@ export default function DashboardClient({
           </Col>
         ))}
       </Row>
+      {aiSummary && (
+        <Card
+          className="mb-6"
+          size="small"
+          style={{
+            borderColor:
+              aiSummary.critical > 0
+                ? "#ffa39e"
+                : aiSummary.high > 0
+                  ? "#ffd591"
+                  : "#b7eb8f",
+            background:
+              aiSummary.critical > 0
+                ? "#fff1f0"
+                : aiSummary.high > 0
+                  ? "#fffbe6"
+                  : "#f6ffed",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <Progress
+                type="circle"
+                percent={aiSummary.healthScore}
+                size={54}
+                strokeColor={
+                  aiSummary.healthScore >= 85
+                    ? "#52c41a"
+                    : aiSummary.healthScore >= 65
+                      ? "#faad14"
+                      : "#ff4d4f"
+                }
+              />
+              <div>
+                <Space size={8} wrap>
+                  {aiSummary.critical > 0 || aiSummary.high > 0 ? (
+                    <WarningOutlined style={{ color: "#cf1322" }} />
+                  ) : (
+                    <SafetyCertificateOutlined style={{ color: "#389e0d" }} />
+                  )}
+                  <Text strong>
+                    Giám sát AI bất thường · Chỉ số an toàn vận hành{" "}
+                    {aiSummary.healthScore}/100
+                  </Text>
+                  {aiSummary.critical > 0 && (
+                    <Tag color="red">{aiSummary.critical} Critical</Tag>
+                  )}
+                  {aiSummary.high > 0 && (
+                    <Tag color="volcano">{aiSummary.high} High</Tag>
+                  )}
+                  {aiSummary.openTotal === 0 && (
+                    <Tag color="green">Không có cảnh báo mở</Tag>
+                  )}
+                </Space>
+                <div className="text-xs text-slate-600 mt-1">
+                  {aiSummary.openTotal > 0
+                    ? `Đang ghi nhận ${aiSummary.openTotal} cảnh báo mở trên ${aiSummary.affectedDiplomas} hồ sơ văn bằng. Rà soát kịp thời để phòng ngừa sai sót dữ liệu, quy trình và đồng bộ blockchain.`
+                    : "Hệ thống vận hành ổn định. AI vẫn tự động đối soát toàn vẹn hash, dữ liệu học vụ và hành vi thao tác định kỳ."}
+                </div>
+              </div>
+            </div>
+            <Link href="/anomalies">
+              <Button
+                type={
+                  aiSummary.critical > 0 || aiSummary.high > 0
+                    ? "primary"
+                    : "default"
+                }
+                danger={aiSummary.critical > 0}
+                icon={<ArrowRightOutlined />}
+              >
+                Mở trung tâm AI
+              </Button>
+            </Link>
+          </div>
+        </Card>
+      )}
       {!!stats?.failedTransactions && (
         <Alert
           type="warning"

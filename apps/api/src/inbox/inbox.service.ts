@@ -30,6 +30,12 @@ export const inboxDefinitions: Record<
     priority: 1,
     severity: 'error',
   },
+  'anomalies-high': {
+    title: 'Cảnh báo AI bất thường mức cao cần rà soát',
+    href: '/anomalies',
+    priority: 2,
+    severity: 'error',
+  },
   'student-supplement': {
     title: 'Nhà trường yêu cầu bổ sung thông tin',
     href: '/student/requests?status=NEEDS_INFORMATION',
