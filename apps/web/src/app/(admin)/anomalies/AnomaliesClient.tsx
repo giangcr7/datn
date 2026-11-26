@@ -58,6 +58,10 @@ import {
   YAxis,
 } from "recharts";
 import PageTitle from "@/components/PageTitle";
+import {
+  downloadAuditEvidenceJson,
+  printAuditEvidenceReport,
+} from "@/lib/audit-evidence";
 
 const { Text, Paragraph } = Typography;
 
@@ -1435,6 +1439,38 @@ export default function AnomaliesClient() {
               <Link href="/activity">
                 <Button>Nhật ký hoạt động</Button>
               </Link>
+              <Button
+                icon={<DownloadOutlined />}
+                onClick={() => {
+                  void downloadAuditEvidenceJson(selected.diplomaId)
+                    .then(() =>
+                      message.success("Đã tải gói minh chứng kiểm toán (JSON)"),
+                    )
+                    .catch((e) =>
+                      message.error(
+                        e instanceof Error
+                          ? e.message
+                          : "Không xuất được minh chứng",
+                      ),
+                    );
+                }}
+              >
+                Minh chứng JSON
+              </Button>
+              <Button
+                icon={<FileSearchOutlined />}
+                onClick={() => {
+                  void printAuditEvidenceReport(selected.diplomaId).catch((e) =>
+                    message.error(
+                      e instanceof Error
+                        ? e.message
+                        : "Không mở được báo cáo kiểm toán",
+                    ),
+                  );
+                }}
+              >
+                In báo cáo kiểm toán
+              </Button>
             </Space>
           </Space>
         )}

@@ -90,6 +90,12 @@ export const inboxDefinitions: Record<
     priority: 3,
     severity: 'info',
   },
+  'student-share-viewed': {
+    title: 'Nhà tuyển dụng vừa xem văn bằng bạn chia sẻ',
+    href: '/student/dashboard',
+    priority: 2,
+    severity: 'info',
+  },
 };
 
 export function inboxItems(

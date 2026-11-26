@@ -53,6 +53,7 @@ interface WorkInbox {
 function formatUnit(key: string): string {
   if (key.startsWith("blockchain-")) return "giao dịch";
   if (key === "anomalies-high") return "cảnh báo AI";
+  if (key === "student-share-viewed") return "lượt xem";
   if (key.startsWith("student-") || key === "requests") return "yêu cầu";
   return "hồ sơ";
 }

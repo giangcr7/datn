@@ -1217,4 +1217,319 @@ export class IntegrityService {
     if (!changed.count) throw new ForbiddenException();
     return { success: true };
   }
+
+  /**
+   * System Health, Outbox Telemetry & PKI Certificate Expiry Monitor
+   */
+  async getSystemHealth(actor?: AuthActor) {
+    const scope = this.scopeForActor(actor);
+    const now = new Date();
+    const dbStart = Date.now();
+    await this.database.$queryRaw`SELECT 1`;
+    const dbLatencyMs = Date.now() - dbStart;
+
+    const [
+      anchorGroups,
+      outboxGroups,
+      oldestPendingOutbox,
+      retryExhaustedOutbox,
+      pdfSignatures,
+    ] = await Promise.all([
+      this.database.blockchainAnchor.groupBy({
+        by: ['status'],
+        where: { version: { diploma: scope } },
+        _count: { _all: true },
+      }),
+      this.database.outboxEvent.groupBy({
+        by: ['status'],
+        where: { version: { diploma: scope } },
+        _count: { _all: true },
+      }),
+      this.database.outboxEvent.findFirst({
+        where: {
+          version: { diploma: scope },
+          status: { in: ['PENDING', 'PROCESSING'] },
+        },
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true },
+      }),
+      this.database.outboxEvent.count({
+        where: {
+          version: { diploma: scope },
+          status: { not: 'COMPLETED' },
+          attempts: { gte: OUTBOX_MAX_ATTEMPTS },
+        },
+      }),
+      this.database.diplomaPdfSignature.findMany({
+        where: { document: { diploma: scope } },
+        select: {
+          signerName: true,
+          certificateSha256: true,
+          certificateSerial: true,
+          certificateSubject: true,
+          certificateIssuer: true,
+          validFrom: true,
+          validTo: true,
+          signedAt: true,
+        },
+        orderBy: { signedAt: 'desc' },
+        take: 1000,
+      }),
+    ]);
+
+    const anchorMap = new Map(anchorGroups.map((g) => [g.status, g._count._all]));
+    const outboxMap = new Map(outboxGroups.map((g) => [g.status, g._count._all]));
+
+    const certMap = new Map<
+      string,
+      {
+        certificateSha256: string;
+        certificateSerial: string;
+        signerName: string;
+        certificateSubject: string;
+        certificateIssuer: string;
+        validFrom: string;
+        validTo: string;
+        daysRemaining: number;
+        status: 'EXPIRED' | 'EXPIRING_SOON' | 'VALID';
+        signatureCount: number;
+        lastSignedAt: string;
+      }
+    >();
+
+    for (const sig of pdfSignatures) {
+      const existing = certMap.get(sig.certificateSha256);
+      if (existing) {
+        existing.signatureCount++;
+        continue;
+      }
+      const daysRemaining = Math.ceil(
+        (sig.validTo.getTime() - now.getTime()) / 86400000,
+      );
+      const status =
+        daysRemaining < 0
+          ? 'EXPIRED'
+          : daysRemaining <= 60
+            ? 'EXPIRING_SOON'
+            : 'VALID';
+      certMap.set(sig.certificateSha256, {
+        certificateSha256: sig.certificateSha256,
+        certificateSerial: sig.certificateSerial,
+        signerName: sig.signerName,
+        certificateSubject: sig.certificateSubject,
+        certificateIssuer: sig.certificateIssuer,
+        validFrom: sig.validFrom.toISOString(),
+        validTo: sig.validTo.toISOString(),
+        daysRemaining,
+        status,
+        signatureCount: 1,
+        lastSignedAt: sig.signedAt.toISOString(),
+      });
+    }
+
+    const certificates = Array.from(certMap.values()).sort(
+      (a, b) => a.daysRemaining - b.daysRemaining,
+    );
+    const expiredCerts = certificates.filter((c) => c.status === 'EXPIRED').length;
+    const expiringSoonCerts = certificates.filter(
+      (c) => c.status === 'EXPIRING_SOON',
+    ).length;
+
+    const mem = process.memoryUsage();
+    const oldestPendingMinutes = oldestPendingOutbox
+      ? Math.max(
+          0,
+          Math.round((now.getTime() - oldestPendingOutbox.createdAt.getTime()) / 60000),
+        )
+      : 0;
+
+    return {
+      database: { status: 'UP', latencyMs: dbLatencyMs },
+      fabric: {
+        enabled: this.fabric.enabled,
+        committedAnchors: anchorMap.get('COMMITTED') || 0,
+        pendingAnchors:
+          (anchorMap.get('QUEUED') || 0) + (anchorMap.get('SUBMITTED') || 0),
+        failedAnchors: anchorMap.get('FAILED') || 0,
+      },
+      outbox: {
+        pending: outboxMap.get('PENDING') || 0,
+        processing: outboxMap.get('PROCESSING') || 0,
+        failed: outboxMap.get('FAILED') || 0,
+        completed: outboxMap.get('COMPLETED') || 0,
+        retryExhausted: retryExhaustedOutbox,
+        oldestPendingMinutes,
+      },
+      pki: {
+        totalCertificates: certificates.length,
+        expiredCount: expiredCerts,
+        expiringSoonCount: expiringSoonCerts,
+        certificates,
+      },
+      runtime: {
+        heapUsedMb: Math.round(mem.heapUsed / 1024 / 1024),
+        heapTotalMb: Math.round(mem.heapTotal / 1024 / 1024),
+        uptimeSeconds: Math.round(process.uptime()),
+      },
+      checkedAt: now.toISOString(),
+    };
+  }
+
+  /**
+   * Complete tamper-evident Audit Evidence Package for a single diploma
+   */
+  async getAuditEvidence(diplomaId: string, actor?: AuthActor) {
+    const scope = this.scopeForActor(actor);
+    const diploma = await this.database.diploma.findFirst({
+      where: { id: diplomaId, ...scope },
+      include: {
+        institution: { select: { code: true, name: true, nameEn: true } },
+        campus: { select: { code: true, name: true, fabricMspId: true } },
+        issuingCampus: { select: { code: true, name: true, fabricMspId: true } },
+        graduation: {
+          include: {
+            student: true,
+            program: true,
+            decision: true,
+          },
+        },
+        versions: {
+          orderBy: { version: 'desc' },
+          include: {
+            anchors: { orderBy: { createdAt: 'desc' } },
+          },
+        },
+        signedDocuments: {
+          orderBy: { version: 'desc' },
+          include: {
+            signatures: { orderBy: { signatureOrder: 'asc' } },
+          },
+        },
+        events: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            actor: { select: { displayName: true, email: true } },
+          },
+        },
+        alerts: {
+          orderBy: { lastSeenAt: 'desc' },
+          take: 50,
+          include: {
+            resolvedBy: { select: { displayName: true, email: true } },
+          },
+        },
+      },
+    });
+    if (!diploma) throw new NotFoundException('Không tìm thấy văn bằng');
+
+    const liveAiRisk = await this.assessDiplomaRisk(diplomaId, actor);
+
+    const evidencePayload = {
+      schema: 'diplomachain-audit-evidence-v1',
+      diploma: {
+        id: diploma.id,
+        certificateNo: diploma.certificateNo,
+        registryNo: diploma.registryNo,
+        status: diploma.status,
+        workflowStatus: diploma.workflowStatus,
+        currentVersion: diploma.currentVersion,
+        issuedOn: diploma.issuedOn?.toISOString().slice(0, 10) || null,
+        approvedAt: diploma.approvedAt?.toISOString() || null,
+        revokedAt: diploma.revokedAt?.toISOString() || null,
+        revokedReason: diploma.revokedReason || null,
+        institution: diploma.institution,
+        campus: diploma.campus,
+        issuingCampus: diploma.issuingCampus,
+      },
+      student: {
+        studentCode: diploma.graduation.student.studentCode,
+        fullName: diploma.graduation.student.fullName,
+        dateOfBirth:
+          diploma.graduation.student.dateOfBirth?.toISOString().slice(0, 10) ||
+          null,
+        birthPlace: diploma.graduation.student.birthPlace || null,
+      },
+      graduation: {
+        programCode: diploma.graduation.program.code,
+        programName: diploma.graduation.program.name,
+        graduationYear: diploma.graduation.graduationYear,
+        gpa:
+          diploma.graduation.gpa !== null
+            ? Number(diploma.graduation.gpa)
+            : null,
+        gpaScale: diploma.graduation.gpaScale,
+        classification: diploma.graduation.classification,
+        degreeType: diploma.graduation.degreeType,
+        decisionNumber: diploma.graduation.decision?.documentNumber || null,
+        decisionSignedOn:
+          diploma.graduation.decision?.signedOn?.toISOString().slice(0, 10) ||
+          null,
+      },
+      versions: diploma.versions.map((v) => ({
+        version: v.version,
+        schemaVersion: v.schemaVersion,
+        payloadHash: v.payloadHash,
+        createdAt: v.createdAt.toISOString(),
+        anchors: v.anchors.map((a) => ({
+          eventType: a.eventType,
+          status: a.status,
+          channel: a.channel,
+          chaincode: a.chaincode,
+          transactionId: a.transactionId,
+          blockNumber: a.blockNumber !== null ? a.blockNumber.toString() : null,
+          issuerMspId: a.issuerMspId,
+          payloadHash: a.payloadHash,
+          committedAt: a.committedAt?.toISOString() || null,
+          lastError: a.lastError,
+        })),
+      })),
+      signedDocuments: diploma.signedDocuments.map((doc) => ({
+        version: doc.version,
+        signingMode: doc.signingMode,
+        originPdfHash: doc.originPdfHash,
+        signedPdfHash: doc.signedPdfHash,
+        byteSize: doc.byteSize,
+        completedAt: doc.completedAt?.toISOString() || null,
+        signatures: doc.signatures.map((sig) => ({
+          signatureOrder: sig.signatureOrder,
+          signerName: sig.signerName,
+          certificateSerial: sig.certificateSerial,
+          certificateSha256: sig.certificateSha256,
+          certificateIssuer: sig.certificateIssuer,
+          validFrom: sig.validFrom.toISOString(),
+          validTo: sig.validTo.toISOString(),
+          signedAt: sig.signedAt.toISOString(),
+        })),
+      })),
+      lifecycleEvents: diploma.events.map((ev) => ({
+        eventType: ev.eventType,
+        reason: ev.reason,
+        actor: ev.actor?.displayName || ev.actor?.email || null,
+        createdAt: ev.createdAt.toISOString(),
+      })),
+      integrityAlerts: diploma.alerts.map((al) => ({
+        id: al.id,
+        type: al.type,
+        severity: al.severity,
+        riskScore: al.riskScore,
+        source: al.source,
+        ruleVersion: al.ruleVersion,
+        createdAt: al.createdAt.toISOString(),
+        lastSeenAt: al.lastSeenAt.toISOString(),
+        resolvedAt: al.resolvedAt?.toISOString() || null,
+        resolvedBy: al.resolvedBy?.displayName || null,
+        note: al.note,
+      })),
+      liveAiRisk,
+    };
+
+    const packageSha256 = payloadHash(evidencePayload);
+
+    return {
+      packageSha256,
+      exportedAt: new Date().toISOString(),
+      exportedBy: actor?.email || 'system',
+      ...evidencePayload,
+    };
+  }
 }

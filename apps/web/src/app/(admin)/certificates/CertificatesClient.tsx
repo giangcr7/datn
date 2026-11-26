@@ -50,6 +50,10 @@ import {
 } from "@ant-design/icons";
 import Link from "next/link";
 import ReplacementCreateModal from "@/components/ReplacementCreateModal";
+import {
+  downloadAuditEvidenceJson,
+  printAuditEvidenceReport,
+} from "@/lib/audit-evidence";
 import RegisterQuickSearch from "@/components/RegisterQuickSearch";
 import { replacementEventLabels } from "@/lib/diploma-replacements";
 
@@ -852,6 +856,50 @@ export default function CertificatesClient({
                 },
               ]}
             />
+            <div className="mt-4 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <Text type="secondary" className="text-xs">
+                Hồ sơ minh chứng kiểm toán trọn gói (kèm SHA-256, Fabric TX, PKI
+                & AI Risk):
+              </Text>
+              <Space wrap>
+                <Button
+                  size="small"
+                  onClick={() => {
+                    void downloadAuditEvidenceJson(detailRecord.uuid)
+                      .then(() =>
+                        message.success(
+                          "Đã tải gói minh chứng kiểm toán (JSON)",
+                        ),
+                      )
+                      .catch((e) =>
+                        message.error(
+                          e instanceof Error
+                            ? e.message
+                            : "Không xuất được minh chứng",
+                        ),
+                      );
+                  }}
+                >
+                  Tải minh chứng JSON
+                </Button>
+                <Button
+                  size="small"
+                  type="primary"
+                  onClick={() => {
+                    void printAuditEvidenceReport(detailRecord.uuid).catch(
+                      (e) =>
+                        message.error(
+                          e instanceof Error
+                            ? e.message
+                            : "Không mở được báo cáo kiểm toán",
+                        ),
+                    );
+                  }}
+                >
+                  In báo cáo kiểm toán (PDF)
+                </Button>
+              </Space>
+            </div>
           </>
         ) : null}
       </Modal>

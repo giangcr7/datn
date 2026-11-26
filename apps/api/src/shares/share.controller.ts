@@ -1,4 +1,13 @@
-import { Body, Controller, Param, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
@@ -13,6 +22,14 @@ import { ShareService } from './share.service';
 @Controller('shares')
 export class ShareController {
   constructor(private readonly shareService: ShareService) {}
+
+  @Get()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('student')
+  @ApiBearerAuth()
+  listMine(@Req() req: Request) {
+    return this.shareService.listMine((req as any).user);
+  }
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -33,6 +50,17 @@ export class ShareController {
   @Throttle({ medium: { ttl: 60000, limit: 30 } })
   verify(@Body() body: VerifyDiplomaShareDto) {
     return this.shareService.verify(body.token);
+  }
+
+  @Post('verify-bulk')
+  @Throttle({ medium: { ttl: 60000, limit: 10 } })
+  verifyBulk(@Body() body: { tokens?: string[] }) {
+    if (!Array.isArray(body?.tokens) || body.tokens.length === 0) {
+      throw new BadRequestException(
+        'Vui lòng cung cấp danh sách liên kết hoặc mã chia sẻ (1–50 mục)',
+      );
+    }
+    return this.shareService.verifyBulk(body.tokens);
   }
 
   @Post(':id/revoke')

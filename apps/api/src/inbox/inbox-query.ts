@@ -39,6 +39,13 @@ export function inboxQuery(actor: AuthActor, now: Date) {
       JOIN graduation_records g ON g.id = d.graduation_id
       WHERE ${studentScope} AND (r.status IN ('NEEDS_INFORMATION','IN_REVIEW') OR (r.status IN ('RESOLVED','REJECTED') AND r.updated_at >= ${resultsAfter}))
       UNION ALL
+      SELECT 'student-share-viewed', s.id, s.last_accessed_at::text
+      FROM diploma_shares s
+      WHERE ${actor.role === 'student'} AND s.owner_id = ${actor.id}::uuid
+        AND s.revoked_at IS NULL
+        AND s.last_accessed_at IS NOT NULL
+        AND s.last_accessed_at >= ${new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)}
+      UNION ALL
       SELECT 'anomalies-high', ia.id, ia.severity || ':' || ia.risk_score::text
       FROM integrity_alerts ia JOIN diplomas d ON d.id = ia.diploma_id
       WHERE ${technical} AND ${schoolScope} AND ia.resolved_at IS NULL

@@ -4,7 +4,7 @@
 import PageTitle from "@/components/PageTitle";
 
 import { useRouter } from "next/navigation";
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Card,
   Row,
@@ -13,13 +13,22 @@ import {
   Button,
   Modal,
   Space,
+  Statistic,
+  Table,
   message,
   Empty,
   Tag,
   Input,
   Select,
+  Popconfirm,
 } from "antd";
-import { ShareAltOutlined } from "@ant-design/icons";
+import type { ColumnsType } from "antd/es/table";
+import {
+  EyeOutlined,
+  ReloadOutlined,
+  ShareAltOutlined,
+  StopOutlined,
+} from "@ant-design/icons";
 import QRCode from "react-qr-code";
 import { generateCertPDF } from "@/lib/generateCertPDF";
 
@@ -49,6 +58,38 @@ interface Props {
   initialCertificates: CertificateData[];
 }
 
+interface ShareAnalyticsItem {
+  id: string;
+  diplomaId: string;
+  certificateNo: string;
+  programName: string;
+  graduationYear: number;
+  recipientEmail: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  firstAccessedAt: string | null;
+  lastAccessedAt: string | null;
+  shareStatus: "ACTIVE" | "VIEWED" | "EXPIRED" | "REVOKED";
+}
+
+interface ShareAnalyticsResponse {
+  summary: {
+    total: number;
+    viewed: number;
+    active: number;
+    revokedOrExpired: number;
+  };
+  items: ShareAnalyticsItem[];
+}
+
+const shareStatusMeta: Record<string, { label: string; color: string }> = {
+  VIEWED: { label: "Đã được xem", color: "green" },
+  ACTIVE: { label: "Đang hiệu lực (chưa xem)", color: "blue" },
+  EXPIRED: { label: "Đã hết hạn", color: "default" },
+  REVOKED: { label: "Đã thu hồi", color: "red" },
+};
+
 export default function StudentDashboardClient({ initialCertificates }: Props) {
   const router = useRouter();
   const [selectedCert, setSelectedCert] = useState<CertificateData | null>(
@@ -58,6 +99,48 @@ export default function StudentDashboardClient({ initialCertificates }: Props) {
   const [expiresInHours, setExpiresInHours] = useState(72);
   const [shareUrl, setShareUrl] = useState("");
   const [sharing, setSharing] = useState(false);
+  const [shares, setShares] = useState<ShareAnalyticsResponse | null>(null);
+  const [sharesLoading, setSharesLoading] = useState(true);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+
+  const loadShares = useCallback(async () => {
+    setSharesLoading(true);
+    try {
+      const response = await fetch("/api/shares", { cache: "no-store" });
+      const data = await response.json();
+      if (response.ok && data.success) {
+        setShares(data);
+      }
+    } catch {
+      // Non-blocking analytics panel
+    } finally {
+      setSharesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadShares();
+  }, [loadShares]);
+
+  async function handleRevokeShare(id: string) {
+    setRevokingId(id);
+    try {
+      const response = await fetch(`/api/shares/${id}/revoke`, {
+        method: "POST",
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success)
+        throw new Error(data.error || "Không thu hồi được liên kết");
+      message.success("Đã thu hồi liên kết chia sẻ");
+      await loadShares();
+    } catch (err) {
+      message.error(
+        err instanceof Error ? err.message : "Không thu hồi được liên kết",
+      );
+    } finally {
+      setRevokingId(null);
+    }
+  }
 
   function openShare(cert: CertificateData) {
     setSelectedCert(cert);
@@ -86,6 +169,7 @@ export default function StudentDashboardClient({ initialCertificates }: Props) {
       if (!response.ok || !data.success)
         throw new Error(data.error || "Không tạo được liên kết chia sẻ.");
       setShareUrl(data.shareUrl || "");
+      void loadShares();
       if (data.emailSent)
         message.success("Đã gửi liên kết tới Gmail người nhận.");
       else
@@ -288,6 +372,156 @@ export default function StudentDashboardClient({ initialCertificates }: Props) {
             </Card>
           ))
         )}
+
+        {/* Student Share & Verification Analytics */}
+        <Card
+          className="mt-6"
+          title={
+            <Space>
+              <EyeOutlined />
+              <span>Lịch sử chia sẻ & Lượt nhà tuyển dụng xác thực</span>
+            </Space>
+          }
+          extra={
+            <Button
+              size="small"
+              icon={<ReloadOutlined />}
+              loading={sharesLoading}
+              onClick={() => void loadShares()}
+            >
+              Làm mới
+            </Button>
+          }
+        >
+          <Row gutter={[12, 12]} className="mb-4">
+            <Col xs={12} sm={6}>
+              <Card size="small">
+                <Statistic
+                  title="Tổng liên kết đã tạo"
+                  value={shares?.summary.total ?? 0}
+                />
+              </Card>
+            </Col>
+            <Col xs={12} sm={6}>
+              <Card size="small">
+                <Statistic
+                  title="Đã được xem / xác thực"
+                  value={shares?.summary.viewed ?? 0}
+                  valueStyle={{ color: "#389e0d" }}
+                />
+              </Card>
+            </Col>
+            <Col xs={12} sm={6}>
+              <Card size="small">
+                <Statistic
+                  title="Đang hiệu lực"
+                  value={shares?.summary.active ?? 0}
+                  valueStyle={{ color: "#1677ff" }}
+                />
+              </Card>
+            </Col>
+            <Col xs={12} sm={6}>
+              <Card size="small">
+                <Statistic
+                  title="Đã thu hồi / Hết hạn"
+                  value={shares?.summary.revokedOrExpired ?? 0}
+                  valueStyle={{ color: "#8c8c8c" }}
+                />
+              </Card>
+            </Col>
+          </Row>
+          <Table<ShareAnalyticsItem>
+            rowKey="id"
+            size="small"
+            loading={sharesLoading}
+            dataSource={shares?.items || []}
+            scroll={{ x: 760 }}
+            pagination={{ pageSize: 8, showSizeChanger: false }}
+            locale={{
+              emptyText: (
+                <Empty description="Bạn chưa tạo liên kết chia sẻ văn bằng nào" />
+              ),
+            }}
+            columns={
+              [
+                {
+                  title: "Người nhận (Email)",
+                  dataIndex: "recipientEmail",
+                  render: (email: string, item) => (
+                    <Space direction="vertical" size={0}>
+                      <Text strong>{email}</Text>
+                      <Text type="secondary" className="text-xs">
+                        {item.certificateNo} · {item.programName}
+                      </Text>
+                    </Space>
+                  ),
+                },
+                {
+                  title: "Trạng thái",
+                  dataIndex: "shareStatus",
+                  width: 175,
+                  render: (status: string) => (
+                    <Tag color={shareStatusMeta[status]?.color || "default"}>
+                      {shareStatusMeta[status]?.label || status}
+                    </Tag>
+                  ),
+                },
+                {
+                  title: "Lượt xem gần nhất",
+                  width: 175,
+                  render: (_, item) =>
+                    item.lastAccessedAt ? (
+                      <Text className="text-xs">
+                        {new Date(item.lastAccessedAt).toLocaleString("vi-VN")}
+                      </Text>
+                    ) : (
+                      <Text type="secondary" className="text-xs">
+                        Chưa có lượt mở
+                      </Text>
+                    ),
+                },
+                {
+                  title: "Hạn hiệu lực",
+                  dataIndex: "expiresAt",
+                  width: 165,
+                  render: (val: string) => (
+                    <Text className="text-xs">
+                      {new Date(val).toLocaleString("vi-VN")}
+                    </Text>
+                  ),
+                },
+                {
+                  title: "Thao tác",
+                  width: 110,
+                  render: (_, item) =>
+                    item.shareStatus === "ACTIVE" ||
+                    item.shareStatus === "VIEWED" ? (
+                      <Popconfirm
+                        title="Thu hồi liên kết chia sẻ này?"
+                        description="Người nhận sẽ không thể dùng liên kết này để xem văn bằng nữa."
+                        okText="Thu hồi"
+                        cancelText="Hủy"
+                        onConfirm={() => void handleRevokeShare(item.id)}
+                      >
+                        <Button
+                          size="small"
+                          danger
+                          icon={<StopOutlined />}
+                          loading={revokingId === item.id}
+                        >
+                          Thu hồi
+                        </Button>
+                      </Popconfirm>
+                    ) : (
+                      <Text type="secondary" className="text-xs">
+                        —
+                      </Text>
+                    ),
+                },
+              ] satisfies ColumnsType<ShareAnalyticsItem>
+            }
+          />
+        </Card>
       </div>
 
       <Modal
@@ -311,7 +545,7 @@ export default function StudentDashboardClient({ initialCertificates }: Props) {
             loading={sharing}
             onClick={handleCreateShare}
           >
-            Gá»­i vÃ o Gmail
+            Gửi vào Gmail
           </Button>,
         ]}
       >

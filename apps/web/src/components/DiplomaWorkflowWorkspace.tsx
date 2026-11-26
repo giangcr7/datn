@@ -6,12 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
+  Checkbox,
   Descriptions,
   Input,
   Modal,
   Progress,
   Select,
   Space,
+  Spin,
   Table,
   Tag,
   Tooltip,
@@ -25,6 +27,7 @@ import {
   ReloadOutlined,
   FileSearchOutlined,
   FilePdfOutlined,
+  RadarChartOutlined,
 } from "@ant-design/icons";
 import {
   canSelectWorkflowDiploma,
@@ -51,6 +54,18 @@ interface BatchOption {
 interface ActionDialog {
   action: DiplomaWorkflowAction;
   records: WorkflowDiploma[];
+}
+interface AiRiskAssessment {
+  diplomaId: string;
+  riskScore: number;
+  severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  signalCount: number;
+  signals: Array<{
+    type: string;
+    riskScore: number;
+    severity: string;
+    meta?: { title?: string; description?: string };
+  }>;
 }
 
 const actionLabels = {
@@ -104,6 +119,11 @@ export default function DiplomaWorkflowWorkspace({
   const [detail, setDetail] = useState<WorkflowDiploma | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+  const [detailRisk, setDetailRisk] = useState<AiRiskAssessment | null>(null);
+  const [detailRiskLoading, setDetailRiskLoading] = useState(false);
+  const [dialogRisks, setDialogRisks] = useState<AiRiskAssessment[]>([]);
+  const [dialogRiskLoading, setDialogRiskLoading] = useState(false);
+  const [riskAcknowledged, setRiskAcknowledged] = useState(false);
   const [results, setResults] = useState<WorkflowResult[]>([]);
   const [newRequestOpen, setNewRequestOpen] = useState(false);
   const [progress, setProgress] = useState({ completed: 0, total: 0 });
@@ -124,6 +144,17 @@ export default function DiplomaWorkflowWorkspace({
     setDetail(record);
     setDetailLoading(true);
     setDetailError("");
+    setDetailRisk(null);
+    setDetailRiskLoading(true);
+    void fetch(`/api/integrity/diplomas/${encodeURIComponent(record.uuid)}/risk`, {
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((risk) => {
+        if (risk && typeof risk.riskScore === "number") setDetailRisk(risk);
+      })
+      .catch(() => {})
+      .finally(() => setDetailRiskLoading(false));
     try {
       const result = await workflowJson<any>(
         "/api/cert/" + encodeURIComponent(record.uuid),
@@ -258,7 +289,31 @@ export default function DiplomaWorkflowWorkspace({
       return;
     }
     setReason("");
+    setDialogRisks([]);
+    setRiskAcknowledged(false);
     setDialog({ action, records: selected });
+    if (action === "approve" || action === "submit") {
+      setDialogRiskLoading(true);
+      const sample = selected.slice(0, 10);
+      void Promise.all(
+        sample.map((rec) =>
+          fetch(`/api/integrity/diplomas/${encodeURIComponent(rec.uuid)}/risk`, {
+            cache: "no-store",
+          })
+            .then((res) => (res.ok ? res.json() : null))
+            .catch(() => null),
+        ),
+      )
+        .then((items) => {
+          setDialogRisks(
+            items.filter(
+              (item): item is AiRiskAssessment =>
+                !!item && typeof item.riskScore === "number",
+            ),
+          );
+        })
+        .finally(() => setDialogRiskLoading(false));
+    }
   }
 
   async function execute() {
@@ -724,8 +779,94 @@ export default function DiplomaWorkflowWorkspace({
           if (!busy) setDialog(null);
         }}
         onOk={execute}
-        okButtonProps={{ danger: dialog?.action === "reject" }}
+        okButtonProps={{
+          danger: dialog?.action === "reject",
+          disabled:
+            (dialog?.action === "approve" || dialog?.action === "submit") &&
+            dialogRisks.some(
+              (r) => r.severity === "CRITICAL" || r.severity === "HIGH",
+            ) &&
+            !riskAcknowledged,
+        }}
       >
+        {(dialog?.action === "approve" || dialog?.action === "submit") && (
+          <div className="mb-4">
+            {dialogRiskLoading ? (
+              <Alert
+                type="info"
+                showIcon
+                icon={<RadarChartOutlined />}
+                message="AI đang kiểm tra rủi ro dữ liệu trước khi duyệt & ký số..."
+              />
+            ) : dialogRisks.some((r) => r.signalCount > 0) ? (
+              <Alert
+                type={
+                  dialogRisks.some(
+                    (r) => r.severity === "CRITICAL" || r.severity === "HIGH",
+                  )
+                    ? "error"
+                    : "warning"
+                }
+                showIcon
+                icon={<RadarChartOutlined />}
+                message={`Cảnh báo AI trước phê duyệt: phát hiện ${
+                  dialogRisks.filter((r) => r.signalCount > 0).length
+                } hồ sơ có tín hiệu bất thường`}
+                description={
+                  <Space direction="vertical" size={6} style={{ width: "100%" }}>
+                    {dialogRisks
+                      .filter((r) => r.signalCount > 0)
+                      .map((r) => {
+                        const rec = dialog?.records.find(
+                          (item) => item.uuid === r.diplomaId,
+                        );
+                        return (
+                          <div key={r.diplomaId} className="text-xs">
+                            <Tag
+                              color={
+                                r.severity === "CRITICAL"
+                                  ? "red"
+                                  : r.severity === "HIGH"
+                                    ? "volcano"
+                                    : "orange"
+                              }
+                            >
+                              {r.severity} · {r.riskScore}/100
+                            </Tag>
+                            <strong>
+                              {rec?.fullName || r.diplomaId.slice(0, 8)}
+                            </strong>
+                            {rec?.mssv ? ` (${rec.mssv})` : ""}:{" "}
+                            {r.signals
+                              .map((s) => s.meta?.title || s.type)
+                              .join("; ")}
+                          </div>
+                        );
+                      })}
+                    {dialogRisks.some(
+                      (r) => r.severity === "CRITICAL" || r.severity === "HIGH",
+                    ) && (
+                      <Checkbox
+                        checked={riskAcknowledged}
+                        onChange={(e) => setRiskAcknowledged(e.target.checked)}
+                      >
+                        Tôi đã đối chiếu sổ gốc về các cảnh báo AI mức cao trên
+                        và xác nhận vẫn tiếp tục duyệt & ký số.
+                      </Checkbox>
+                    )}
+                  </Space>
+                }
+              />
+            ) : (
+              <Alert
+                type="success"
+                showIcon
+                icon={<RadarChartOutlined />}
+                message="Kiểm tra AI trước phê duyệt: không phát hiện xung đột dữ liệu học vụ hay quy trình."
+              />
+            )}
+          </div>
+        )}
         <Alert
           className="mb-4"
           type="warning"
@@ -854,6 +995,40 @@ export default function DiplomaWorkflowWorkspace({
                 description={detailError}
               />
             )}
+            <div className="mb-4">
+              {detailRiskLoading ? (
+                <Spin size="small" />
+              ) : detailRisk && detailRisk.signalCount > 0 ? (
+                <Alert
+                  type={
+                    detailRisk.severity === "CRITICAL" ||
+                    detailRisk.severity === "HIGH"
+                      ? "error"
+                      : "warning"
+                  }
+                  showIcon
+                  icon={<RadarChartOutlined />}
+                  message={`Đánh giá AI trước duyệt: ${detailRisk.severity} (${detailRisk.riskScore}/100 · ${detailRisk.signalCount} tín hiệu)`}
+                  description={
+                    <ul className="list-disc pl-5 m-0 text-xs space-y-1">
+                      {detailRisk.signals.map((s, idx) => (
+                        <li key={idx}>
+                          <strong>{s.meta?.title || s.type}</strong> (
+                          {s.severity} · {s.riskScore}/100)
+                        </li>
+                      ))}
+                    </ul>
+                  }
+                />
+              ) : detailRisk ? (
+                <Alert
+                  type="success"
+                  showIcon
+                  icon={<RadarChartOutlined />}
+                  message="Đánh giá AI trước duyệt: An toàn (0/100 · không phát hiện bất thường)"
+                />
+              ) : null}
+            </div>
             <Descriptions
               bordered
               column={1}

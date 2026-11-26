@@ -1,6 +1,7 @@
 "use client";
 
 import PageTitle from "@/components/PageTitle";
+import SystemHealthPkiPanel from "@/components/SystemHealthPkiPanel";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -399,6 +400,7 @@ export default function ExplorerClient({ user }: { user: WorkspaceUser }) {
         title="Trạng thái đồng bộ lấy từ chỉ mục giao dịch. Nhấn Đối chiếu để đọc trực tiếp blockchain; kết quả không thay thế việc xác thực file PDF và chữ ký số."
         className="mb-6"
       />
+      <SystemHealthPkiPanel />
       <Form layout="vertical" onFinish={() => apply(filters)}>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-x-4">
           <Form.Item label="Tra cứu giao dịch" htmlFor="anchor-search">

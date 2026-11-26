@@ -110,6 +110,189 @@ export class ShareService {
     };
   }
 
+  async listMine(actor: AuthActor) {
+    this.assertStudent(actor);
+    const now = new Date();
+    const shares = await this.database.diplomaShare.findMany({
+      where: { ownerId: actor.id },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: {
+        diploma: {
+          select: {
+            id: true,
+            certificateNo: true,
+            registryNo: true,
+            status: true,
+            graduation: {
+              select: {
+                graduationYear: true,
+                program: { select: { name: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    const items = shares.map((s) => {
+      const shareStatus = s.revokedAt
+        ? 'REVOKED'
+        : s.expiresAt <= now
+          ? 'EXPIRED'
+          : s.lastAccessedAt
+            ? 'VIEWED'
+            : 'ACTIVE';
+      return {
+        id: s.id,
+        diplomaId: s.diplomaId,
+        certificateNo: s.diploma.certificateNo,
+        programName: s.diploma.graduation.program.name,
+        graduationYear: s.diploma.graduation.graduationYear,
+        recipientEmail: s.recipientEmail,
+        createdAt: s.createdAt.toISOString(),
+        expiresAt: s.expiresAt.toISOString(),
+        revokedAt: s.revokedAt?.toISOString() || null,
+        firstAccessedAt: s.firstAccessedAt?.toISOString() || null,
+        lastAccessedAt: s.lastAccessedAt?.toISOString() || null,
+        shareStatus,
+      };
+    });
+    return {
+      success: true,
+      summary: {
+        total: items.length,
+        viewed: items.filter((i) => !!i.firstAccessedAt).length,
+        active: items.filter(
+          (i) => i.shareStatus === 'ACTIVE' || i.shareStatus === 'VIEWED',
+        ).length,
+        revokedOrExpired: items.filter(
+          (i) => i.shareStatus === 'REVOKED' || i.shareStatus === 'EXPIRED',
+        ).length,
+      },
+      items,
+    };
+  }
+
+  private extractShareToken(raw: string): string {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return '';
+    try {
+      if (trimmed.includes('://') || trimmed.includes('share=')) {
+        const normalized = trimmed.startsWith('http')
+          ? trimmed
+          : `https://placeholder.local/${trimmed.replace(/^\/+/, '')}`;
+        const url = new URL(normalized);
+        const param = url.searchParams.get('share');
+        if (param) return param.trim();
+      }
+    } catch {
+      // Fall through to raw token
+    }
+    return trimmed;
+  }
+
+  async verifyBulk(inputs: string[]) {
+    const cleaned = inputs
+      .map((item) => String(item || '').trim())
+      .filter(Boolean)
+      .slice(0, 50);
+
+    const results: Array<{
+      index: number;
+      input: string;
+      valid: boolean;
+      verificationStatus: string;
+      message: string;
+      studentName: string | null;
+      certificateNo: string | null;
+      major: string | null;
+      graduationYear: number | null;
+      grade: string | null;
+      txId: string | null;
+    }> = [];
+
+    for (let i = 0; i < cleaned.length; i++) {
+      const raw = cleaned[i];
+      const token = this.extractShareToken(raw);
+      if (!token) {
+        results.push({
+          index: i + 1,
+          input: raw,
+          valid: false,
+          verificationStatus: 'INVALID_FORMAT',
+          message: 'Không trích xuất được mã chia sẻ hợp lệ',
+          studentName: null,
+          certificateNo: null,
+          major: null,
+          graduationYear: null,
+          grade: null,
+          txId: null,
+        });
+        continue;
+      }
+      try {
+        const res = (await this.verify(token)) as any;
+        const details = res?.details || {};
+        results.push({
+          index: i + 1,
+          input: raw.length > 64 ? raw.slice(0, 61) + '...' : raw,
+          valid: !!res?.isValid,
+          verificationStatus:
+            res?.verificationStatus || (res?.isValid ? 'VALID' : 'INVALID'),
+          message:
+            res?.message ||
+            (res?.isValid ? 'Văn bằng hợp lệ' : 'Không hợp lệ'),
+          studentName: details.studentName || details.fullName || null,
+          certificateNo: details.certificateNo || details.soHieu || null,
+          major: details.major || null,
+          graduationYear: details.graduationYear || details.namTotNghiep || null,
+          grade: details.grade || details.classification || null,
+          txId: details.txId || null,
+        });
+      } catch (err: any) {
+        const msg = err?.message || 'Liên kết không còn hiệu lực hoặc đã hết hạn';
+        const status = msg.includes('hết hạn')
+          ? 'EXPIRED'
+          : msg.includes('hiệu lực')
+            ? 'LINK_REVOKED'
+            : 'ERROR';
+        results.push({
+          index: i + 1,
+          input: raw.length > 64 ? raw.slice(0, 61) + '...' : raw,
+          valid: false,
+          verificationStatus: status,
+          message: msg,
+          studentName: null,
+          certificateNo: null,
+          major: null,
+          graduationYear: null,
+          grade: null,
+          txId: null,
+        });
+      }
+    }
+
+    return {
+      success: true,
+      summary: {
+        total: results.length,
+        valid: results.filter((r) => r.valid).length,
+        invalid: results.filter((r) => !r.valid).length,
+        revoked: results.filter((r) => r.verificationStatus === 'REVOKED')
+          .length,
+        superseded: results.filter((r) => r.verificationStatus === 'SUPERSEDED')
+          .length,
+        expired: results.filter(
+          (r) =>
+            r.verificationStatus === 'EXPIRED' ||
+            r.verificationStatus === 'LINK_REVOKED',
+        ).length,
+      },
+      items: results,
+      verifiedAt: new Date().toISOString(),
+    };
+  }
+
   async revoke(id: string, actor: AuthActor) {
     this.assertStudent(actor);
     const changed = await this.database.diplomaShare.updateMany({
