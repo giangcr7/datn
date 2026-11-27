@@ -122,6 +122,27 @@ export class AuthController {
     );
   }
 
+  @Post('forgot-password/send-otp')
+  @Throttle({ short: { ttl: 60000, limit: 3 } })
+  sendForgotPasswordOtp(@Body() body: { email: string }) {
+    return this.authService.sendForgotPasswordOtp(body.email);
+  }
+
+  @Post('forgot-password/reset')
+  @Throttle({ short: { ttl: 60000, limit: 5 } })
+  resetPasswordWithOtp(
+    @Body() body: { email: string; otp: string; newPassword: string },
+    @Req() req: Request,
+  ) {
+    const ip = req.ip || (req.headers['x-forwarded-for'] as string);
+    return this.authService.resetPasswordWithOtp(
+      body.email,
+      body.otp,
+      body.newPassword,
+      ip,
+    );
+  }
+
   @Get('me')
   @AllowPasswordChange()
   @UseGuards(JwtAuthGuard)

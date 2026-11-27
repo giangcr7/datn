@@ -53,6 +53,14 @@ export function reportFilters(query: RegisterQueryDto) {
   );
 }
 
+const degreeTypeLabels: Record<string, string> = {
+  BACHELOR: 'Cử nhân',
+  ENGINEER: 'Kỹ sư',
+  MASTER: 'Thạc sĩ',
+  DOCTOR: 'Tiến sĩ',
+  OTHER: 'Khác',
+};
+
 export function statisticsDocument(overview: ReportOverview): ReportDocument {
   const table = (
     name: string,
@@ -61,14 +69,22 @@ export function statisticsDocument(overview: ReportOverview): ReportDocument {
   ): ReportTable => ({
     name,
     title,
-    headers: ['Nhóm', 'Tổng', 'Đang hiệu lực', 'Đã thu hồi', 'Đã thay thế'],
-    widths: [54, 12, 18, 16, 18],
+    headers: [
+      'Nhóm',
+      'Tổng',
+      'Đang hiệu lực',
+      'Đã thu hồi',
+      'Đã thay thế',
+      'Tỷ lệ hiệu lực (%)',
+    ],
+    widths: [48, 12, 16, 14, 15, 18],
     rows: rows.map((row) => [
       reportStatuses[row.name] || row.name,
       row.total,
       row.active,
       row.revoked,
       row.replaced,
+      row.total > 0 ? ((row.active / row.total) * 100).toFixed(1) + '%' : '0%',
     ]),
   });
   return {
@@ -94,12 +110,12 @@ export function registerDocument(
 ): ReportDocument {
   return {
     ...metadata,
-    title: 'SỔ PHÁT HÀNH VĂN BẰNG',
+    title: 'SỔ GỐC CẤP PHÁT VĂN BẰNG LƯU TRỮ',
     total: entries.length,
     tables: [
       {
         name: 'SoPhatHanh',
-        title: 'Sổ phát hành',
+        title: 'Sổ gốc phát hành (chuẩn lưu trữ)',
         headers: [
           'STT',
           'Họ và tên',
@@ -118,9 +134,17 @@ export function registerDocument(
           'Trạng thái',
           'Ngày thu hồi',
           'Lý do thu hồi',
+          'Loại bằng',
+          'Nơi cấp trên bằng',
+          'Người ký trên bằng',
+          'Chữ ký số PKI',
+          'Thay thế cho số hiệu',
+          'Bị thay thế bởi số hiệu',
+          'Cơ sở đào tạo',
         ],
         widths: [
-          7, 28, 18, 14, 40, 18, 10, 20, 18, 24, 26, 14, 30, 18, 20, 24, 45,
+          7, 28, 18, 14, 38, 18, 10, 18, 16, 22, 24, 14, 28, 16, 18, 22, 40,
+          16, 22, 28, 20, 22, 22, 26,
         ],
         rows: entries.map((entry, index) => [
           index + 1,
@@ -142,6 +166,22 @@ export function registerDocument(
             ? reportTime(new Date(entry.revokedAt).toISOString())
             : '',
           entry.revokedReason || '',
+          entry.degreeType
+            ? degreeTypeLabels[entry.degreeType] || entry.degreeType
+            : '',
+          entry.printedDiploma?.issuePlace || '',
+          [
+            entry.printedDiploma?.diplomaSignerTitle,
+            entry.printedDiploma?.diplomaSignerName,
+          ]
+            .filter(Boolean)
+            .join(' - '),
+          entry.signedPdfAvailable
+            ? `Đã ký số (${entry.pdfSignatureCount || 1} chữ ký)`
+            : 'Chưa ký số',
+          entry.replaces?.certificateNo || '',
+          entry.replacement?.soHieu || '',
+          entry.campusName || '',
         ]),
       },
       {
@@ -155,8 +195,10 @@ export function registerDocument(
           'Hash dữ liệu',
           'Hash PDF đã ký',
           'Mã giao dịch phát hành',
+          'Mã định danh (UUID)',
+          'Thời điểm phê duyệt',
         ],
-        widths: [7, 24, 26, 12, 68, 68, 68],
+        widths: [7, 24, 26, 12, 68, 68, 68, 38, 24],
         rows: entries.map((entry, index) => [
           index + 1,
           entry.soHieu || '',
@@ -165,6 +207,10 @@ export function registerDocument(
           entry.certHash || '',
           entry.signedPdfHash || '',
           entry.txId || '',
+          entry.uuid || '',
+          entry.approvedAt
+            ? reportTime(new Date(entry.approvedAt).toISOString())
+            : '',
         ]),
       },
     ],

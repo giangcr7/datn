@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Alert,
@@ -13,6 +14,7 @@ import {
   Spin,
   Statistic,
   Table,
+  Tabs,
   Tag,
   Typography,
   Upload,
@@ -23,6 +25,8 @@ import {
   CheckCircleOutlined,
   CloseCircleOutlined,
   DownloadOutlined,
+  FilePdfOutlined,
+  InboxOutlined,
   SafetyCertificateOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
@@ -316,6 +320,143 @@ function BulkEmployerVerification() {
   );
 }
 
+function PdfDropVerification() {
+  const [checking, setChecking] = useState(false);
+  const [fileName, setFileName] = useState("");
+  const [result, setResult] = useState<DiplomaVerification | null>(null);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [needsLogin, setNeedsLogin] = useState(false);
+
+  async function verifyPdfFile(file: File) {
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      message.warning("Vui lòng chọn tệp có định dạng .pdf");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      message.warning("Tệp PDF không được vượt quá 10 MB");
+      return;
+    }
+    setChecking(true);
+    setFileName(file.name);
+    setResult(null);
+    setErrorMsg("");
+    setNeedsLogin(false);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/verify/pdf", {
+        method: "POST",
+        body: form,
+        cache: "no-store",
+      });
+      const data = await response.json();
+      if (response.status === 401) {
+        setNeedsLogin(true);
+        setErrorMsg(
+          "Vui lòng đăng nhập tài khoản Sinh viên, Cán bộ hoặc Quản trị viên để sử dụng công cụ đối chiếu tệp PDF ký số.",
+        );
+        return;
+      }
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || data.message || "Không thể xác thực PDF");
+      }
+      setResult(data);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Không thể xác thực tệp PDF",
+      );
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <Card
+      className="mt-4"
+      title={
+        <Space>
+          <FilePdfOutlined style={{ color: "#cf1322" }} />
+          <span>Kiểm tra tệp PDF văn bằng thật / giả (Đối chiếu SHA-256 & PKI)</span>
+        </Space>
+      }
+    >
+      <Text type="secondary" className="block mb-4 text-sm">
+        Kéo thả hoặc chọn tệp PDF văn bằng để hệ thống băm SHA-256 toàn bộ file
+        và đối chiếu trực tiếp với bản ký số PKI gốc + sổ cái Hyperledger
+        Fabric. Bất kỳ chỉnh sửa 1 byte nào trên PDF đều sẽ bị phát hiện.
+      </Text>
+      <Upload.Dragger
+        accept=".pdf,application/pdf"
+        multiple={false}
+        showUploadList={false}
+        disabled={checking}
+        beforeUpload={(file) => {
+          void verifyPdfFile(file);
+          return false;
+        }}
+      >
+        <p className="ant-upload-drag-icon">
+          <InboxOutlined />
+        </p>
+        <p className="ant-upload-text">
+          Nhấn hoặc kéo thả tệp PDF văn bằng vào khu vực này
+        </p>
+        <p className="ant-upload-hint">
+          Hỗ trợ tệp .pdf tối đa 10 MB · Không lưu trữ tệp tải lên
+        </p>
+      </Upload.Dragger>
+
+      {checking && (
+        <div className="mt-4 text-center">
+          <Spin description={`Đang băm SHA-256 và đối chiếu tệp ${fileName}...`} />
+        </div>
+      )}
+
+      {errorMsg && (
+        <Alert
+          className="mt-4"
+          type={needsLogin ? "warning" : "error"}
+          showIcon
+          message={needsLogin ? "Yêu cầu đăng nhập" : "Không thể xác thực PDF"}
+          description={errorMsg}
+          action={
+            needsLogin ? (
+              <Link href="/login">
+                <Button size="small" type="primary">
+                  Đăng nhập ngay
+                </Button>
+              </Link>
+            ) : undefined
+          }
+        />
+      )}
+
+      {result && (
+        <div className="mt-5">
+          {result.isValid ? (
+            <Alert
+              type="success"
+              showIcon
+              className="mb-4"
+              message={`TỆP PDF HỢP LỆ — KHỚP 100% BẢN KÝ SỐ GỐC (${fileName})`}
+              description="Mã băm SHA-256 của tệp PDF trùng khớp hoàn toàn với bản đã ký số PKI và đã được neo trên Hyperledger Fabric."
+            />
+          ) : (
+            <Alert
+              type="error"
+              showIcon
+              className="mb-4"
+              message={`CẢNH BÁO: TỆP PDF KHÔNG HỢP LỆ / NGHI VẤN GIẢ MẠO (${fileName})`}
+              description={`${result.message || "Tệp không khớp bản ký số gốc."} (Mã kết quả: ${result.verificationStatus || "INVALID"})`}
+            />
+          )}
+          {result.isValid && <DiplomaVerificationResult verification={result} />}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function VerifyContent() {
   const searchParams = useSearchParams();
   const shareToken = searchParams.get("share");
@@ -377,10 +518,35 @@ function VerifyContent() {
             <Alert
               showIcon
               type="info"
-              title="Xác thực bằng liên kết chia sẻ riêng"
-              description="Để bảo vệ dữ liệu cá nhân sinh viên, hệ thống chỉ xác thực qua liên kết chia sẻ có thời hạn. Doanh nghiệp có thể dán nhiều liên kết bên dưới để xác thực hàng loạt."
+              title="Xác thực bằng liên kết chia sẻ riêng hoặc đối chiếu tệp PDF ký số"
+              description="Để bảo vệ dữ liệu cá nhân sinh viên, doanh nghiệp có thể xác thực hàng loạt qua danh sách liên kết chia sẻ, hoặc kéo thả tệp PDF văn bằng để kiểm tra nguyên vẹn chữ ký số PKI."
             />
-            <BulkEmployerVerification />
+            <Tabs
+              className="mt-4"
+              defaultActiveKey="bulk"
+              items={[
+                {
+                  key: "bulk",
+                  label: (
+                    <Space size={6}>
+                      <SafetyCertificateOutlined />
+                      <span>Xác thực hàng loạt (Doanh nghiệp)</span>
+                    </Space>
+                  ),
+                  children: <BulkEmployerVerification />,
+                },
+                {
+                  key: "pdf",
+                  label: (
+                    <Space size={6}>
+                      <FilePdfOutlined />
+                      <span>Kiểm tra tệp PDF thật / giả</span>
+                    </Space>
+                  ),
+                  children: <PdfDropVerification />,
+                },
+              ]}
+            />
           </>
         )}
         {shareToken && (

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -440,6 +441,132 @@ export class AuthService {
     return {
       success: true,
       message: 'Mã kích hoạt đã được gửi tới email đã đăng ký',
+    };
+  }
+
+  async sendForgotPasswordOtp(email: string) {
+    const normalized = String(email || '').trim().toLowerCase();
+    if (!normalized || !normalized.includes('@')) {
+      throw new BadRequestException('Vui lòng nhập địa chỉ email hợp lệ');
+    }
+    const account = await this.database.account.findUnique({
+      where: { email: normalized },
+      select: { id: true, email: true, displayName: true, active: true },
+    });
+    if (account && account.active) {
+      const code = randomInt(100000, 1000000).toString();
+      const challenge = await this.database.$transaction(async (transaction) => {
+        await transaction.$queryRaw`SELECT id FROM accounts WHERE id = ${account.id}::uuid FOR UPDATE`;
+        await transaction.otpChallenge.updateMany({
+          where: { accountId: account.id, consumedAt: null },
+          data: { consumedAt: new Date() },
+        });
+        return transaction.otpChallenge.create({
+          data: {
+            accountId: account.id,
+            codeHash: this.otpHash(account.id, code),
+            expiresAt: new Date(Date.now() + 5 * 60000),
+          },
+        });
+      });
+      try {
+        await this.notify.sendPasswordResetOtp(
+          account.email,
+          account.displayName,
+          code,
+        );
+      } catch (error) {
+        await this.database.otpChallenge.update({
+          where: { id: challenge.id },
+          data: { consumedAt: new Date() },
+        });
+        throw error;
+      }
+    }
+    return {
+      success: true,
+      message:
+        'Nếu email tồn tại và đang hoạt động trong hệ thống, mã OTP khôi phục mật khẩu đã được gửi (hiệu lực 5 phút).',
+    };
+  }
+
+  async resetPasswordWithOtp(
+    email: string,
+    otp: string,
+    newPassword: string,
+    ip?: string,
+  ) {
+    const normalized = String(email || '').trim().toLowerCase();
+    if (!normalized || !otp?.trim()) {
+      throw new BadRequestException('Vui lòng nhập đầy đủ email và mã OTP');
+    }
+    assertNewPassword(newPassword);
+    const account = await this.database.account.findUnique({
+      where: { email: normalized },
+      include: accountInclude,
+    });
+    if (!account || !account.active) {
+      throw new UnauthorizedException('Email hoặc mã OTP không hợp lệ');
+    }
+    const passwordHash = await hash(newPassword, 12);
+    const accepted = await this.database.$transaction(async (transaction) => {
+      await transaction.$queryRaw`SELECT id FROM accounts WHERE id = ${account.id}::uuid FOR UPDATE`;
+      const challenge = await transaction.otpChallenge.findFirst({
+        where: {
+          accountId: account.id,
+          consumedAt: null,
+          expiresAt: { gt: new Date() },
+          attempts: { lt: 5 },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (!challenge) return false;
+      const matched = timingSafeEqual(
+        Buffer.from(challenge.codeHash, 'hex'),
+        Buffer.from(this.otpHash(account.id, otp.trim()), 'hex'),
+      );
+      await transaction.otpChallenge.update({
+        where: { id: challenge.id },
+        data: {
+          attempts: { increment: 1 },
+          ...(matched ? { consumedAt: new Date() } : {}),
+        },
+      });
+      if (!matched) return false;
+      await transaction.account.update({
+        where: { id: account.id },
+        data: {
+          passwordHash,
+          mustChangePassword: false,
+          sessionVersion: { increment: 1 },
+        },
+      });
+      await transaction.refreshSession.updateMany({
+        where: { accountId: account.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await this.audit.log(
+        {
+          userId: account.id,
+          institutionId: account.memberships[0]?.campus.institutionId,
+          userEmail: account.email,
+          action: AuditAction.CHANGE_PASSWORD,
+          ip,
+          metadata: { via: 'FORGOT_PASSWORD_OTP' },
+        },
+        transaction,
+      );
+      return true;
+    });
+    if (!accepted) {
+      throw new UnauthorizedException(
+        'Mã OTP không đúng, đã hết hạn hoặc vượt quá số lần thử',
+      );
+    }
+    return {
+      success: true,
+      message:
+        'Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.',
     };
   }
 

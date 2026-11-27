@@ -40,7 +40,7 @@ export default function ReportsPanel() {
   const [report, setReport] = useState<ReportOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [exporting, setExporting] = useState<"xlsx" | "pdf" | null>(null);
+  const [exporting, setExporting] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
   async function load(next: ReportFilters) {
     if (next.issuedFrom && next.issuedTo && next.issuedFrom > next.issuedTo) {
@@ -77,12 +77,20 @@ export default function ReportsPanel() {
     void load(initialFilters());
     return () => request.current?.abort();
   }, []);
-  async function exportFile(format: "xlsx" | "pdf") {
+  async function exportFile(
+    kind: "statistics" | "register",
+    format: "xlsx" | "pdf",
+  ) {
     if (exporting || loading || !report) return;
-    setExporting(format);
+    const key = `${kind}-${format}`;
+    setExporting(key);
     try {
-      await downloadReport("statistics", format, applied);
-      message.success("Đã xuất báo cáo thống kê");
+      await downloadReport(kind, format, applied);
+      message.success(
+        kind === "register"
+          ? "Đã xuất Sổ gốc cấp phát văn bằng lưu trữ"
+          : "Đã xuất báo cáo thống kê",
+      );
     } catch (failure) {
       message.error(
         failure instanceof Error ? failure.message : "Không xuất được báo cáo",
@@ -101,6 +109,12 @@ export default function ReportsPanel() {
     { title: "Đang hiệu lực", dataIndex: "active" },
     { title: "Đã thu hồi", dataIndex: "revoked" },
     { title: "Đã thay thế", dataIndex: "replaced" },
+    {
+      title: "Tỷ lệ hiệu lực",
+      key: "ratio",
+      render: (_: unknown, row: ReportGroup) =>
+        row.total > 0 ? ((row.active / row.total) * 100).toFixed(1) + "%" : "0%",
+    },
   ];
   const groups: {
     key: keyof Pick<
@@ -265,20 +279,39 @@ export default function ReportsPanel() {
         <Button
           icon={<FileExcelOutlined />}
           aria-label="Xuất báo cáo Excel"
-          loading={exporting === "xlsx"}
+          loading={exporting === "statistics-xlsx"}
           disabled={!report || loading || !!exporting}
-          onClick={() => void exportFile("xlsx")}
+          onClick={() => void exportFile("statistics", "xlsx")}
         >
-          Xuất báo cáo Excel
+          Xuất báo cáo thống kê (Excel)
         </Button>
         <Button
           icon={<FilePdfOutlined />}
           aria-label="Xuất báo cáo PDF"
-          loading={exporting === "pdf"}
+          loading={exporting === "statistics-pdf"}
           disabled={!report || loading || !!exporting}
-          onClick={() => void exportFile("pdf")}
+          onClick={() => void exportFile("statistics", "pdf")}
         >
-          Xuất báo cáo PDF
+          Xuất báo cáo thống kê (PDF)
+        </Button>
+        <Button
+          type="primary"
+          icon={<FileExcelOutlined />}
+          aria-label="Xuất Sổ gốc lưu trữ Excel"
+          loading={exporting === "register-xlsx"}
+          disabled={!report || loading || !!exporting}
+          onClick={() => void exportFile("register", "xlsx")}
+        >
+          Xuất Sổ gốc lưu trữ theo lọc (Excel)
+        </Button>
+        <Button
+          icon={<FilePdfOutlined />}
+          aria-label="Xuất Sổ gốc lưu trữ PDF"
+          loading={exporting === "register-pdf"}
+          disabled={!report || loading || !!exporting}
+          onClick={() => void exportFile("register", "pdf")}
+        >
+          Xuất Sổ gốc lưu trữ (PDF)
         </Button>
       </Space>
       <Tabs

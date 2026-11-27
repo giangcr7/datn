@@ -208,6 +208,49 @@ export class NotifyService {
     }
   }
 
+  async sendPasswordResetOtp(to: string, displayName: string, otp: string) {
+    this.ensureConfigured();
+    try {
+      await this.transporter.sendMail({
+        from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
+        to,
+        subject: 'Mã OTP khôi phục mật khẩu - DiplomaChain',
+        text:
+          `Xin chào ${displayName || 'Bạn'},\n\n` +
+          `Mã OTP đặt lại mật khẩu DiplomaChain của bạn là: ${otp}\n` +
+          'Mã có hiệu lực trong 5 phút. Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua email này.',
+        html: `
+          <div style="font-family:Arial, sans-serif;max-width:600px;margin:0 auto;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden">
+            <div style="background:#0056b3;padding:24px;text-align:center">
+              <h2 style="color:white;margin:0;font-size:20px;">TRƯỜNG ĐẠI HỌC THỦY LỢI</h2>
+              <p style="color:#d0e2ff;margin:4px 0 0 0;font-size:13px;">Khôi phục mật khẩu — DiplomaChain</p>
+            </div>
+            <div style="padding:32px;background:#ffffff">
+              <p style="font-size:15px;color:#333">Xin chào <strong>${displayName || 'Bạn'}</strong>,</p>
+              <p style="font-size:14px;color:#555;line-height:1.6">
+                Bạn vừa yêu cầu đặt lại mật khẩu đăng nhập hệ thống DiplomaChain.
+                Vui lòng nhập mã OTP dưới đây để hoàn tất:
+              </p>
+              <div style="background:#fff7e6;border:2px dashed #d46b08;border-radius:8px;padding:18px;margin:24px 0;text-align:center">
+                <span style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#d46b08">${otp}</span>
+              </div>
+              <p style="font-size:13px;color:#888;margin-bottom:0">
+                Mã xác thực có hiệu lực trong vòng <strong>5 phút</strong> (tối đa 5 lần nhập sai).<br>
+                Tuyệt đối không chia sẻ mã này cho bất kỳ ai.
+              </p>
+            </div>
+          </div>
+        `,
+      });
+      this.logger.log(`Email OTP khôi phục mật khẩu đã gửi tới ${to}`);
+    } catch {
+      this.logger.warn('Không gửi được email OTP khôi phục mật khẩu');
+      throw new ServiceUnavailableException(
+        'Không gửi được email khôi phục mật khẩu. Vui lòng thử lại sau.',
+      );
+    }
+  }
+
   async sendStudentTemporaryPassword(
     to: string,
     studentName: string,

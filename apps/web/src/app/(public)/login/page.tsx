@@ -4,6 +4,7 @@ import React, { useEffect, useState, Suspense } from "react";
 import { Form, Input, Button, Typography, Tabs, Checkbox, message } from "antd";
 import { UserOutlined, LockOutlined, LoginOutlined } from "@ant-design/icons";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { signIn } from "next-auth/react";
 import styles from "@/styles/public-pages.module.css";
 import {
@@ -128,7 +129,7 @@ function LoginForm({ role }: { role: LoginRole }) {
         </Text>
       </div>
 
-      <Form.Item>
+      <Form.Item style={{ marginBottom: 8 }}>
         <Button
           type="primary"
           htmlType="submit"
@@ -141,6 +142,11 @@ function LoginForm({ role }: { role: LoginRole }) {
           Đăng nhập
         </Button>
       </Form.Item>
+      <div style={{ textAlign: "right", marginBottom: 8 }}>
+        <Link href="/forgot-password" style={{ fontSize: 13 }}>
+          Quên mật khẩu? Khôi phục qua OTP Gmail
+        </Link>
+      </div>
     </Form>
   );
 }
