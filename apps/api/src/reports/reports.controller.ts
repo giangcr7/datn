@@ -47,4 +47,19 @@ export class ReportsController {
       length: result.data.length,
     });
   }
+
+  @Get('export-pdfs')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async exportPdfs(
+    @Query() query: RegisterQueryDto,
+    @Req() request: { user: AuthActor },
+  ) {
+    const result = await this.service.exportSignedPdfsZip(query, request.user);
+    return new StreamableFile(result.data, {
+      type: result.contentType,
+      disposition: 'attachment; filename="' + result.filename + '"',
+      length: result.data.length,
+    });
+  }
 }

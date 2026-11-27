@@ -18,7 +18,11 @@ import {
   Typography,
   message,
 } from "antd";
-import { FileExcelOutlined, FilePdfOutlined } from "@ant-design/icons";
+import {
+  FileExcelOutlined,
+  FilePdfOutlined,
+  FileZipOutlined,
+} from "@ant-design/icons";
 import { emptyRegisterFilters, registerParams } from "@/lib/diploma-register";
 import {
   downloadReport,
@@ -94,6 +98,33 @@ export default function ReportsPanel() {
     } catch (failure) {
       message.error(
         failure instanceof Error ? failure.message : "Không xuất được báo cáo",
+      );
+    } finally {
+      setExporting(null);
+    }
+  }
+  async function exportPdfZip() {
+    if (exporting || loading || !report) return;
+    setExporting("pdf-zip");
+    try {
+      const response = await fetch(
+        "/api/reports/export-pdfs?" + registerParams(applied),
+        { cache: "no-store" },
+      );
+      if (!response.ok) throw new Error(await reportError(response));
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `GoiVanBangKySo_${new Date().toISOString().slice(0, 10)}.zip`;
+      link.click();
+      URL.revokeObjectURL(url);
+      message.success("Đã tải gói PDF đã ký số (.zip kèm manifest.csv)");
+    } catch (failure) {
+      message.error(
+        failure instanceof Error
+          ? failure.message
+          : "Không tải được gói PDF đã ký số",
       );
     } finally {
       setExporting(null);
@@ -312,6 +343,15 @@ export default function ReportsPanel() {
           onClick={() => void exportFile("register", "pdf")}
         >
           Xuất Sổ gốc lưu trữ (PDF)
+        </Button>
+        <Button
+          icon={<FileZipOutlined />}
+          aria-label="Tải gói PDF đã ký số ZIP"
+          loading={exporting === "pdf-zip"}
+          disabled={!report || loading || !!exporting}
+          onClick={() => void exportPdfZip()}
+        >
+          Tải gói PDF đã ký (.zip)
         </Button>
       </Space>
       <Tabs

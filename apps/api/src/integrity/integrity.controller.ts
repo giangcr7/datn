@@ -93,6 +93,11 @@ export class IntegrityController {
     return this.integrityService.getAuditEvidence(id, req.user);
   }
 
+  @Get('diplomas/:id/diff')
+  getDiplomaDiff(@Param('id') id: string, @Req() req: any) {
+    return this.integrityService.getDiplomaDiff(id, req.user);
+  }
+
   @Get('system-health')
   getSystemHealth(@Req() req: any) {
     return this.integrityService.getSystemHealth(req.user);

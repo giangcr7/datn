@@ -2,9 +2,12 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { AuthActor } from '../auth/auth-actor';
 import { DatabaseService } from '../database/database.service';
+import { DocumentStorageService } from '../storage/document-storage.service';
 import {
   diplomaInclude,
   diplomaProjection,
@@ -21,10 +24,14 @@ import {
 import type { ReportExportQueryDto } from './report-query.dto';
 import { exportReportXlsx } from './report-xlsx';
 import { exportReportPdf } from './report-pdf';
+import { buildZipArchive, type ZipEntry } from './zip-builder';
 
 @Injectable()
 export class ReportsService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    @Optional() private readonly storage?: DocumentStorageService,
+  ) {}
 
   private authorize(actor: AuthActor, query: RegisterQueryDto) {
     if (
@@ -142,6 +149,121 @@ export class ReportsService {
         query.format === 'xlsx'
           ? await exportReportXlsx(document)
           : await exportReportPdf(document, query.kind === 'register'),
+    };
+  }
+
+  /**
+   * Exports up to 50 signed diploma PDFs matching the filter into a single ZIP archive
+   * accompanied by a UTF-8 BOM manifest.csv with SHA-256 hashes and Fabric transaction IDs.
+   */
+  async exportSignedPdfsZip(query: RegisterQueryDto, actor: AuthActor) {
+    this.authorize(actor, query);
+    if (!this.storage) {
+      throw new ServiceUnavailableException('Dịch vụ lưu trữ PDF chưa sẵn sàng');
+    }
+    const maxBatch = 50;
+    const [result] = await this.database.$queryRaw<
+      { total: number; ids: string[] }[]
+    >(
+      registerQuery(actor.institutionId, {
+        ...query,
+        page: 1,
+        limit: maxBatch,
+      }),
+    );
+    if (result.total === 0) {
+      throw new BadRequestException(
+        'Không có văn bằng phù hợp bộ lọc để xuất gói PDF ký số',
+      );
+    }
+    if (result.total > maxBatch) {
+      throw new BadRequestException(
+        `Bộ lọc hiện có ${result.total} văn bằng, vượt giới hạn ${maxBatch} PDF/gói ZIP. Vui lòng lọc theo năm hoặc ngành để xuất theo đợt.`,
+      );
+    }
+    const diplomas = await this.database.diploma.findMany({
+      where: {
+        institutionId: actor.institutionId,
+        id: { in: result.ids },
+      },
+      include: diplomaInclude,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+
+    const entries: ZipEntry[] = [];
+    const manifestRows: string[][] = [
+      [
+        'STT',
+        'Số hiệu văn bằng',
+        'Số vào sổ',
+        'MSSV',
+        'Họ và tên',
+        'Tên file PDF',
+        'SHA-256 PDF đã ký',
+        'Mã giao dịch Fabric',
+        'Trạng thái',
+      ],
+    ];
+    let idx = 0;
+    for (const diploma of diplomas) {
+      const signed = diploma.signedDocuments?.[0];
+      const view = diplomaProjection(diploma);
+      if (!signed?.signedPdfKey || !signed?.signedPdfHash) continue;
+      try {
+        const pdfBuf = await this.storage.getPdf(
+          signed.signedPdfKey,
+          signed.signedPdfHash,
+        );
+        idx++;
+        const safeCert = (diploma.certificateNo || diploma.id).replace(
+          /[^a-zA-Z0-9_-]/g,
+          '_',
+        );
+        const safeMssv = String(view.mssv || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const pdfFileName = `${String(idx).padStart(2, '0')}_${safeCert}_${safeMssv}.pdf`;
+        entries.push({ name: pdfFileName, data: pdfBuf });
+        manifestRows.push([
+          String(idx),
+          diploma.certificateNo || '',
+          diploma.registryNo || '',
+          String(view.mssv || ''),
+          view.fullName || '',
+          pdfFileName,
+          signed.signedPdfHash,
+          view.txId || '',
+          view.status,
+        ]);
+      } catch {
+        // Skip unreadable PDF rather than silently including corrupted bytes
+      }
+    }
+
+    if (entries.length === 0) {
+      throw new BadRequestException(
+        'Các văn bằng trong bộ lọc hiện chưa có tệp PDF đã ký số lưu trữ.',
+      );
+    }
+
+    const csvEscape = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const manifestCsv =
+      '\uFEFF' +
+      manifestRows.map((row) => row.map(csvEscape).join(',')).join('\n');
+    entries.unshift({
+      name: 'manifest.csv',
+      data: Buffer.from(manifestCsv, 'utf8'),
+    });
+
+    const date = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+
+    return {
+      filename: `GoiVanBangKySo_${date}.zip`,
+      contentType: 'application/zip',
+      data: buildZipArchive(entries),
     };
   }
 }

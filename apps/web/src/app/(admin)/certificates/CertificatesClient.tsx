@@ -50,6 +50,7 @@ import {
 } from "@ant-design/icons";
 import Link from "next/link";
 import ReplacementCreateModal from "@/components/ReplacementCreateModal";
+import DiplomaDiffPanel from "@/components/DiplomaDiffPanel";
 import {
   downloadAuditEvidenceJson,
   printAuditEvidenceReport,
@@ -856,6 +857,11 @@ export default function CertificatesClient({
                 },
               ]}
             />
+            {(detailRecord.replaces ||
+              detailRecord.replacement ||
+              (detailRecord.version && detailRecord.version > 1)) && (
+              <DiplomaDiffPanel diplomaId={detailRecord.uuid} />
+            )}
             <div className="mt-4 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <Text type="secondary" className="text-xs">
                 Hồ sơ minh chứng kiểm toán trọn gói (kèm SHA-256, Fabric TX, PKI

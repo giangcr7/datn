@@ -27,11 +27,13 @@ import {
   DownloadOutlined,
   FilePdfOutlined,
   InboxOutlined,
+  QrcodeOutlined,
   SafetyCertificateOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
 import styles from "@/styles/public-pages.module.css";
 import DiplomaVerificationResult from "@/components/DiplomaVerificationResult";
+import SecureQrVerification from "@/components/SecureQrVerification";
 import type { DiplomaVerification } from "@/lib/public-verification";
 
 const { Text } = Typography;
@@ -523,8 +525,18 @@ function VerifyContent() {
             />
             <Tabs
               className="mt-4"
-              defaultActiveKey="bulk"
+              defaultActiveKey="qr"
               items={[
+                {
+                  key: "qr",
+                  label: (
+                    <Space size={6}>
+                      <QrcodeOutlined />
+                      <span>Quét mã QR bảo mật</span>
+                    </Space>
+                  ),
+                  children: <SecureQrVerification />,
+                },
                 {
                   key: "bulk",
                   label: (

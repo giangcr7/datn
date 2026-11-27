@@ -1532,4 +1532,165 @@ export class IntegrityService {
       ...evidencePayload,
     };
   }
+
+  /**
+   * Visual field-by-field diff between a diploma and its superseded/replacement counterpart
+   * or between its latest two versions.
+   */
+  async getDiplomaDiff(diplomaId: string, actor?: AuthActor) {
+    const scope = this.scopeForActor(actor);
+    const diploma = await this.database.diploma.findFirst({
+      where: { id: diplomaId, ...scope },
+      include: {
+        graduation: {
+          include: { student: true, program: true, decision: true },
+        },
+        versions: { orderBy: { version: 'desc' }, take: 2 },
+        supersedes: {
+          include: {
+            graduation: {
+              include: { student: true, program: true, decision: true },
+            },
+            versions: { orderBy: { version: 'desc' }, take: 1 },
+          },
+        },
+        replacement: {
+          include: {
+            graduation: {
+              include: { student: true, program: true, decision: true },
+            },
+            versions: { orderBy: { version: 'desc' }, take: 1 },
+          },
+        },
+      },
+    });
+    if (!diploma) throw new NotFoundException('Không tìm thấy văn bằng');
+
+    const snapshotFromDiploma = (d: any) => {
+      const v = d.versions?.[0];
+      const p = (v?.payload && typeof v.payload === 'object'
+        ? v.payload
+        : {}) as Record<string, any>;
+      return {
+        fullName: p.fullName || d.graduation?.student?.fullName || '—',
+        mssv: String(p.mssv || d.graduation?.student?.studentCode || '—'),
+        dob:
+          p.dob ||
+          d.graduation?.student?.dateOfBirth?.toISOString().slice(0, 10) ||
+          '—',
+        major: p.major || d.graduation?.program?.name || '—',
+        gpa:
+          p.gpa !== undefined && p.gpa !== null
+            ? String(p.gpa)
+            : d.graduation?.gpa !== null && d.graduation?.gpa !== undefined
+              ? String(d.graduation.gpa)
+              : '—',
+        grade: p.grade || d.graduation?.classification || '—',
+        graduationYear: String(
+          p.namTotNghiep || d.graduation?.graduationYear || '—',
+        ),
+        degreeType: p.degreeType || d.graduation?.degreeType || '—',
+        certificateNo: d.certificateNo || '—',
+        registryNo: d.registryNo || '—',
+        issuedOn: p.issueDate || d.issuedOn?.toISOString().slice(0, 10) || '—',
+        decisionNo: p.decisionNo || d.graduation?.decision?.documentNumber || '—',
+        status: d.status || '—',
+        version: `v${v?.version ?? d.currentVersion}`,
+        payloadHash: v?.payloadHash || '—',
+      };
+    };
+
+    const snapshotFromVersion = (d: any, v: any) => {
+      const p = (v?.payload && typeof v.payload === 'object'
+        ? v.payload
+        : {}) as Record<string, any>;
+      return {
+        fullName: p.fullName || d.graduation?.student?.fullName || '—',
+        mssv: String(p.mssv || d.graduation?.student?.studentCode || '—'),
+        dob:
+          p.dob ||
+          d.graduation?.student?.dateOfBirth?.toISOString().slice(0, 10) ||
+          '—',
+        major: p.major || d.graduation?.program?.name || '—',
+        gpa: p.gpa !== undefined && p.gpa !== null ? String(p.gpa) : '—',
+        grade: p.grade || d.graduation?.classification || '—',
+        graduationYear: String(
+          p.namTotNghiep || d.graduation?.graduationYear || '—',
+        ),
+        degreeType: p.degreeType || d.graduation?.degreeType || '—',
+        certificateNo: p.soHieu || d.certificateNo || '—',
+        registryNo: p.soVaoSo || d.registryNo || '—',
+        issuedOn: p.issueDate || d.issuedOn?.toISOString().slice(0, 10) || '—',
+        decisionNo: p.decisionNo || d.graduation?.decision?.documentNumber || '—',
+        status: d.status || '—',
+        version: `v${v.version}`,
+        payloadHash: v.payloadHash || '—',
+      };
+    };
+
+    let mode: 'REPLACEMENT' | 'VERSION' | 'NONE' = 'NONE';
+    let leftTitle = '';
+    let rightTitle = '';
+    let left: Record<string, string> | null = null;
+    let right: Record<string, string> | null = null;
+
+    if (diploma.supersedes) {
+      mode = 'REPLACEMENT';
+      leftTitle = `Bản gốc (${diploma.supersedes.certificateNo})`;
+      rightTitle = `Bản thay thế (${diploma.certificateNo})`;
+      left = snapshotFromDiploma(diploma.supersedes);
+      right = snapshotFromDiploma(diploma);
+    } else if (diploma.replacement) {
+      mode = 'REPLACEMENT';
+      leftTitle = `Bản gốc (${diploma.certificateNo})`;
+      rightTitle = `Bản thay thế (${diploma.replacement.certificateNo})`;
+      left = snapshotFromDiploma(diploma);
+      right = snapshotFromDiploma(diploma.replacement);
+    } else if (diploma.versions.length >= 2) {
+      mode = 'VERSION';
+      const [latest, previous] = diploma.versions;
+      leftTitle = `Phiên bản trước (v${previous.version})`;
+      rightTitle = `Phiên bản mới nhất (v${latest.version})`;
+      left = snapshotFromVersion(diploma, previous);
+      right = snapshotFromVersion(diploma, latest);
+    }
+
+    const fieldLabels: Array<[string, string]> = [
+      ['fullName', 'Họ và tên'],
+      ['mssv', 'MSSV'],
+      ['dob', 'Ngày sinh'],
+      ['major', 'Ngành đào tạo'],
+      ['gpa', 'GPA'],
+      ['grade', 'Xếp loại'],
+      ['graduationYear', 'Năm tốt nghiệp'],
+      ['degreeType', 'Loại bằng'],
+      ['certificateNo', 'Số hiệu văn bằng'],
+      ['registryNo', 'Số vào sổ'],
+      ['issuedOn', 'Ngày cấp'],
+      ['decisionNo', 'Số quyết định'],
+      ['status', 'Trạng thái'],
+      ['version', 'Phiên bản'],
+      ['payloadHash', 'Mã băm dữ liệu (SHA-256)'],
+    ];
+
+    const rows =
+      left && right
+        ? fieldLabels.map(([field, label]) => ({
+            field,
+            label,
+            before: left![field],
+            after: right![field],
+            changed: left![field] !== right![field],
+          }))
+        : [];
+
+    return {
+      diplomaId: diploma.id,
+      mode,
+      leftTitle,
+      rightTitle,
+      changedCount: rows.filter((r) => r.changed).length,
+      rows,
+    };
+  }
 }

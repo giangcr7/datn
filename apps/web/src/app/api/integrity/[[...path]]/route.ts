@@ -27,7 +27,9 @@ async function proxy(request: Request, context: Context) {
       parts.length === 3 &&
       parts[0] === "diplomas" &&
       /^[0-9a-f-]{36}$/i.test(parts[1]) &&
-      (parts[2] === "risk" || parts[2] === "evidence")) ||
+      (parts[2] === "risk" ||
+        parts[2] === "evidence" ||
+        parts[2] === "diff")) ||
     (request.method === "POST" &&
       parts.length === 1 &&
       (parts[0] === "anomaly-scan" || parts[0] === "check")) ||
