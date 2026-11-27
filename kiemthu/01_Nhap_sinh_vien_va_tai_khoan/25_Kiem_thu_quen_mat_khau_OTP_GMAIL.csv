@@ -1,0 +1,7 @@
+﻿loai_kiem_thu,man_hinh,email_kiem_thu,du_lieu_nhap,ket_qua_mong_muon
+DUNG,/forgot-password,legiang8880077@gmail.com,Bấm Gửi mã OTP về Gmail -> nhập đúng mã OTP 6 số từ hộp thư -> đặt mật khẩu mới mạnh (ví dụ: Diploma@2026!),Đặt lại mật khẩu thành công; đăng nhập được bằng mật khẩu mới; mật khẩu cũ không còn dùng được; toàn bộ phiên cũ bị thu hồi
+DUNG,/forgot-password,lhgiangkg25@gmail.com,Tương tự kiểm thử cho tài khoản sinh viên thứ 2,Nhận email OTP trong 5 phút và đặt lại mật khẩu thành công
+SAI,/forgot-password,legiang8880077@gmail.com,Nhập sai mã OTP 000000,Báo lỗi 401 'Mã OTP không đúng, đã hết hạn hoặc vượt quá số lần thử'
+SAI,/forgot-password,legiang8880077@gmail.com,Nhập mật khẩu mới yếu '123456' hoặc dưới 8 ký tự,Chặn đổi mật khẩu với thông báo yêu cầu độ mạnh mật khẩu
+SAI,/forgot-password,legiang8880077@gmail.com,Nhập sai OTP quá 5 lần liên tiếp,Mã OTP bị vô hiệu hóa; bắt buộc quay lại bước 1 gửi mã mới
+SAI,/forgot-password,khongtontai_xyz@gmail.com,Gửi OTP tới email không có trong hệ thống,Trả về thông báo trung tính chống dò tài khoản (không lộ email có tồn tại hay không) và không gửi email rác
