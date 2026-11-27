@@ -135,7 +135,7 @@ export default function DiplomaPrintDataEditor({
           ? "Đối chiếu thông tin in bằng - " + records[0]?.fullName
           : "Bổ sung chung cho " + records.length + " văn bằng nháp"
       }
-      width={780}
+      width="min(780px, calc(100vw - 24px))"
       onCancel={() => {
         if (!busy) onClose();
       }}

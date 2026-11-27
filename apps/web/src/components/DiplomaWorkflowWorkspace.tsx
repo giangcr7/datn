@@ -755,7 +755,7 @@ export default function DiplomaWorkflowWorkspace({
         </section>
       )}
       <Modal
-        width={900}
+        width="min(900px, calc(100vw - 24px))"
         open={!!dialog}
         title={
           dialog
@@ -916,7 +916,7 @@ export default function DiplomaWorkflowWorkspace({
       </Modal>
       <Modal
         title="Chi tiết hồ sơ"
-        width={760}
+        width="min(760px, calc(100vw - 24px))"
         open={!!detail}
         footer={
           detail ? (

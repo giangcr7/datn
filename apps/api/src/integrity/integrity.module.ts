@@ -2,9 +2,10 @@ import { Module } from '@nestjs/common';
 import { IntegrityService } from './integrity.service';
 import { IntegrityController } from './integrity.controller';
 import { FabricModule } from '../fabric/fabric.module';
+import { NotifyModule } from '../notify/notify.module';
 
 @Module({
-  imports: [FabricModule],
+  imports: [FabricModule, NotifyModule],
   controllers: [IntegrityController],
   providers: [IntegrityService],
 })

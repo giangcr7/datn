@@ -574,7 +574,7 @@ export default function CertificatesClient({
             ? `Chi tiết văn bằng${detailRecord.soHieu ? ` — ${detailRecord.soHieu}` : ""}`
             : "Chi tiết văn bằng"
         }
-        width={820}
+        width="min(820px, calc(100vw - 24px))"
       >
         {detailLoading ? (
           <div className="flex justify-center py-12">

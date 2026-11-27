@@ -32,7 +32,9 @@ async function proxy(request: Request, context: Context) {
         parts[2] === "diff")) ||
     (request.method === "POST" &&
       parts.length === 1 &&
-      (parts[0] === "anomaly-scan" || parts[0] === "check")) ||
+      (parts[0] === "anomaly-scan" ||
+        parts[0] === "check" ||
+        parts[0] === "telegram-test")) ||
     (request.method === "POST" &&
       parts.length === 2 &&
       parts[0] === "anomalies" &&

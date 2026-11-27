@@ -159,6 +159,7 @@ type AnomalyResponse = {
     trend: TrendPoint[];
   };
   ruleCatalog?: RuleCatalogItem[];
+  telegramConfigured?: boolean;
   ruleVersion: string;
   generatedAt: string;
 };
@@ -315,6 +316,7 @@ export default function AnomaliesClient() {
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [checkingFabric, setCheckingFabric] = useState(false);
+  const [testingTelegram, setTestingTelegram] = useState(false);
   const [error, setError] = useState("");
 
   const [selected, setSelected] = useState<AlertItem | null>(null);
@@ -421,6 +423,29 @@ export default function AnomaliesClient() {
       );
     } finally {
       setCheckingFabric(false);
+    }
+  };
+
+  const runTelegramTest = async () => {
+    setTestingTelegram(true);
+    try {
+      const response = await fetch("/api/integrity/telegram-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.error || "Không gửi được cảnh báo thử Telegram");
+      message.success(result.message || "Đã gửi thông báo thử tới Telegram");
+    } catch (err) {
+      message.error(
+        err instanceof Error
+          ? err.message
+          : "Không gửi được thông báo Telegram",
+      );
+    } finally {
+      setTestingTelegram(false);
     }
   };
 
@@ -694,6 +719,22 @@ export default function AnomaliesClient() {
               loading={checkingFabric}
             >
               Đối chiếu Fabric
+            </Button>
+          </Tooltip>
+          <Tooltip
+            title={
+              data?.telegramConfigured
+                ? "Gửi 1 tin nhắn kiểm tra tới Telegram Bot đã cấu hình"
+                : "Thêm TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID vào .env của API để bật cảnh báo Telegram tự động"
+            }
+          >
+            <Button
+              onClick={() => void runTelegramTest()}
+              loading={testingTelegram}
+            >
+              {data?.telegramConfigured
+                ? "Thử cảnh báo Telegram"
+                : "Cấu hình Telegram"}
             </Button>
           </Tooltip>
           <Button
@@ -1019,14 +1060,14 @@ export default function AnomaliesClient() {
                         allowClear
                         prefix={<SearchOutlined />}
                         placeholder="Tìm tên SV, MSSV, số hiệu..."
-                        style={{ width: 240 }}
+                        style={{ width: 240, maxWidth: "100%" }}
                         value={searchText}
                         onChange={(e) => setSearchText(e.target.value)}
                       />
                       <Select
                         allowClear
                         placeholder="Mức độ"
-                        style={{ width: 130 }}
+                        style={{ width: 130, maxWidth: "100%" }}
                         value={severity}
                         onChange={setSeverity}
                         options={["CRITICAL", "HIGH", "MEDIUM", "LOW"].map(
@@ -1036,7 +1077,7 @@ export default function AnomaliesClient() {
                       <Select
                         allowClear
                         placeholder="Nhóm vận hành"
-                        style={{ width: 190 }}
+                        style={{ width: 190, maxWidth: "100%" }}
                         value={category}
                         onChange={setCategory}
                         options={(data?.insights?.byCategory || []).map(
@@ -1048,7 +1089,7 @@ export default function AnomaliesClient() {
                         showSearch
                         optionFilterProp="label"
                         placeholder="Loại tín hiệu"
-                        style={{ width: 220 }}
+                        style={{ width: 220, maxWidth: "100%" }}
                         value={typeFilter}
                         onChange={setTypeFilter}
                         options={[

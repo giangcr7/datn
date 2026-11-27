@@ -320,7 +320,7 @@ export default function ChangeRequestsWorkspace({
           setSelected(null);
           setAction(undefined);
         }}
-        width={680}
+        width="min(680px, calc(100vw - 24px))"
       >
         {selected && (
           <Space direction="vertical" size="large" style={{ width: "100%" }}>
@@ -466,7 +466,7 @@ export default function ChangeRequestsWorkspace({
           disabled: eligible.every((item) => !!item.activeRequestId),
         }}
         cancelText="Hủy"
-        width={620}
+        width="min(620px, calc(100vw - 24px))"
       >
         <Alert
           type="info"

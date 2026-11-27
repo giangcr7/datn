@@ -103,6 +103,11 @@ export class IntegrityController {
     return this.integrityService.getSystemHealth(req.user);
   }
 
+  @Post('telegram-test')
+  testTelegram(@Req() req: any) {
+    return this.integrityService.sendTestTelegramAlert(req.user);
+  }
+
   @Post('alerts/:id/resolve')
   resolveAlert(
     @Param('id') id: string,

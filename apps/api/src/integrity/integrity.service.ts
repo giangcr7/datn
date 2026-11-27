@@ -4,10 +4,12 @@ import {
   ForbiddenException,
   BadRequestException,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { DatabaseService } from '../database/database.service';
 import { FabricService } from '../fabric/fabric.service';
+import { NotifyService } from '../notify/notify.service';
 import { Prisma } from '../generated/prisma/client';
 import { diplomaInclude } from '../database/diploma-projection';
 import { jsonData } from '../database/data-utils';
@@ -131,6 +133,7 @@ export class IntegrityService {
   constructor(
     private readonly database: DatabaseService,
     private readonly fabric: FabricService,
+    @Optional() private readonly notify?: NotifyService,
   ) {}
 
   @Cron('0 2 * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -800,6 +803,22 @@ export class IntegrityService {
         byCategory[c.category] = (byCategory[c.category] || 0) + 1;
       });
 
+    const criticalHigh = candidates.filter(
+      (c) =>
+        c.type !== 'ANOMALY_RISK' &&
+        (c.severity === 'CRITICAL' || c.severity === 'HIGH'),
+    );
+    if (created > 0 && criticalHigh.length > 0 && this.notify?.isTelegramConfigured()) {
+      void this.notify.sendTelegramAlert(
+        `Phát hiện ${criticalHigh.length} cảnh báo bất thường mức cao`,
+        [
+          `Đã quét ${diplomas.length} hồ sơ (${boundedDays} ngày gần nhất)`,
+          `Tạo mới: ${created} · Tự động đóng: ${autoResolved}`,
+          `Toàn vẹn: ${byCategory.INTEGRITY} · Học vụ: ${byCategory.ACADEMIC_DATA} · Hành vi: ${byCategory.BEHAVIOR} · Quy trình: ${byCategory.WORKFLOW}`,
+        ],
+      );
+    }
+
     return {
       scanned: diplomas.length,
       candidates: candidates.length,
@@ -1157,9 +1176,25 @@ export class IntegrityService {
         trend: Array.from(trendBuckets.values()),
       },
       ruleCatalog,
+      telegramConfigured: this.notify?.isTelegramConfigured() ?? false,
       ruleVersion: ANOMALY_RULE_VERSION,
       generatedAt: new Date().toISOString(),
     };
+  }
+
+  async sendTestTelegramAlert(actor?: AuthActor) {
+    this.assertActor(actor);
+    if (!this.notify) {
+      return { sent: false, message: 'Dịch vụ thông báo chưa sẵn sàng' };
+    }
+    return this.notify.sendTelegramAlert(
+      'Kiểm tra kết nối cảnh báo Telegram',
+      [
+        `Người thực hiện: ${actor?.email || 'Hệ thống'}`,
+        'Kênh cảnh báo bất thường & rủi ro vận hành DiplomaChain đã kết nối thành công.',
+      ],
+      { strict: true },
+    );
   }
 
   async resolveAlert(id: string, note: string, actor?: AuthActor) {

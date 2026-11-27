@@ -339,4 +339,64 @@ export class NotifyService {
       );
     }
   }
+
+  isTelegramConfigured(): boolean {
+    return !!(
+      process.env.TELEGRAM_BOT_TOKEN?.trim() &&
+      process.env.TELEGRAM_CHAT_ID?.trim()
+    );
+  }
+
+  async sendTelegramAlert(
+    title: string,
+    lines: string[],
+    options: { strict?: boolean } = {},
+  ): Promise<{ sent: boolean; message: string }> {
+    const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+    const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
+    if (!token || !chatId) {
+      if (options.strict) {
+        throw new ServiceUnavailableException(
+          'Chưa cấu hình TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong môi trường API.',
+        );
+      }
+      return { sent: false, message: 'Telegram chưa cấu hình' };
+    }
+    const esc = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const text =
+      `<b>[DiplomaChain] ${esc(title)}</b>\n` +
+      lines.map((line) => `• ${esc(line)}`).join('\n') +
+      `\n<i>${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</i>`;
+    try {
+      const response = await fetch(
+        `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: chatId,
+            text,
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+          }),
+          signal: AbortSignal.timeout(8000),
+        },
+      );
+      if (!response.ok) {
+        const body = await response.text().catch(() => '');
+        throw new Error(`Telegram HTTP ${response.status}: ${body.slice(0, 120)}`);
+      }
+      this.logger.log(`Đã gửi cảnh báo Telegram: ${title}`);
+      return { sent: true, message: 'Đã gửi thông báo qua Telegram thành công' };
+    } catch (error: any) {
+      this.logger.warn(`Gửi Telegram thất bại: ${error?.message || error}`);
+      if (options.strict) {
+        throw new ServiceUnavailableException(
+          'Không gửi được thông báo Telegram. Vui lòng kiểm tra TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID.',
+        );
+      }
+      return { sent: false, message: 'Gửi Telegram thất bại' };
+    }
+  }
 }

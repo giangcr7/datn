@@ -75,7 +75,7 @@ export default function NewDiplomaRequest({
     <Modal
       open={open}
       title="Lập yêu cầu cấp văn bằng mới"
-      width={970}
+      width="min(970px, calc(100vw - 24px))"
       onCancel={() => {
         if (!busy) onClose();
       }}
