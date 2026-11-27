@@ -71,3 +71,15 @@
   push. Report the commit hash, branch, validation performed, and any intentionally
   uncommitted files. If publishing fails, clearly distinguish a local commit
   from a successful GitHub push.
+
+## Responsive UI (3 devices)
+
+- Every new or updated UI feature must be responsive across 3 device classes:
+  **Mobile** (e.g., 375–390px), **Tablet** (e.g., 768–1024px), and **Desktop**
+  (>= 1280px).
+- Always use responsive grids (`xs` / `sm` / `md` / `lg` / `xl`), wrapping
+  action/filter bars (`flex-wrap`, `Space wrap`), horizontally scrollable tables
+  (`scroll={{ x: ... }}`), viewport-bounded modals/drawers (`min(..., 100vw)`),
+  and ensure zero horizontal page overflow on mobile before marking a UI task
+  complete.
+
