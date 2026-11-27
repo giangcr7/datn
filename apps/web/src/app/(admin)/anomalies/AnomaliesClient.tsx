@@ -379,7 +379,7 @@ export default function AnomaliesClient() {
         ? `, tự động đóng ${result.autoResolved} cảnh báo đã hết hiệu lực`
         : "";
       message.success(
-        `Đã quét AI ${result.scanned} hồ sơ (${scanDays} ngày): tạo mới ${result.created}, cập nhật ${result.refreshed}${autoMsg}`,
+        `Đã quét bất thường ${result.scanned} hồ sơ (${scanDays} ngày): tạo mới ${result.created}, cập nhật ${result.refreshed}${autoMsg}`,
       );
       await load();
     } catch (scanError) {
@@ -519,7 +519,7 @@ export default function AnomaliesClient() {
 
   const columns: TableColumnsType<AlertItem> = [
     {
-      title: "Mức độ & Điểm AI",
+      title: "Mức độ & Điểm rủi ro",
       dataIndex: "severity",
       width: 155,
       render: (value: string, item) => (
@@ -656,16 +656,15 @@ export default function AnomaliesClient() {
       <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
         <div>
           <Space align="center" size={10} wrap>
-            <PageTitle>Trung tâm AI Phát hiện Bất thường</PageTitle>
+            <PageTitle>Phát hiện bất thường & Cảnh báo rủi ro</PageTitle>
             <Tag color="purple" icon={<RadarChartOutlined />}>
-              {data?.ruleVersion || "ai-hybrid-v2"}
+              {data?.ruleVersion || "hybrid-rules-v2"}
             </Tag>
           </Space>
           <div className="mt-1">
             <Text type="secondary">
-              Mô hình kết hợp quy tắc nghiệp vụ, thống kê Z-score & tổng hợp rủi
-              ro Noisy-OR · Chỉ cảnh báo & gợi ý khắc phục, không tự ý sửa sổ
-              gốc
+              Kết hợp luật nghiệp vụ, thống kê Z-score & chấm điểm xác suất
+              Noisy-OR · Chỉ cảnh báo & gợi ý khắc phục, không tự ý sửa sổ gốc
             </Text>
           </div>
         </div>
@@ -686,7 +685,7 @@ export default function AnomaliesClient() {
             onClick={() => void runScan()}
             loading={scanning}
           >
-            Chạy quét AI
+            Chạy quét bất thường
           </Button>
           <Tooltip title="Đối chiếu trực tiếp mã băm và trạng thái thu hồi với sổ cái Hyperledger Fabric">
             <Button
@@ -1008,7 +1007,7 @@ export default function AnomaliesClient() {
               label: (
                 <Space size={6}>
                   <WarningOutlined />
-                  <span>Danh sách cảnh báo AI</span>
+                  <span>Danh sách cảnh báo rủi ro</span>
                   <Badge count={visibleItems.length} showZero color="#1677ff" />
                 </Space>
               ),
@@ -1055,7 +1054,7 @@ export default function AnomaliesClient() {
                         options={[
                           {
                             value: "ANOMALY_RISK",
-                            label: "Tổng hợp rủi ro AI đa tín hiệu",
+                            label: "Tổng hợp rủi ro đa tín hiệu",
                           },
                           ...(data?.ruleCatalog || []).map((r) => ({
                             value: r.type,
@@ -1125,7 +1124,7 @@ export default function AnomaliesClient() {
               label: (
                 <Space size={6}>
                   <ThunderboltOutlined />
-                  <span>Bộ quy tắc AI & Phòng ngừa vận hành</span>
+                  <span>Bộ quy tắc & Phòng ngừa vận hành</span>
                   <Tag>{data?.ruleCatalog?.length ?? 20} quy tắc</Tag>
                 </Space>
               ),
@@ -1193,7 +1192,7 @@ export default function AnomaliesClient() {
 
       {/* Investigation & Playbook Drawer */}
       <Drawer
-        title="Phân tích cảnh báo AI & Hướng dẫn xử lý"
+        title="Phân tích cảnh báo rủi ro & Hướng dẫn xử lý"
         width={Math.min(
           740,
           typeof window === "undefined" ? 740 : window.innerWidth - 24,
@@ -1319,7 +1318,7 @@ export default function AnomaliesClient() {
                 <Tag>{selected.diploma?.status || "—"}</Tag>
                 <Tag>{selected.diploma?.workflowStatus || "—"}</Tag>
               </Descriptions.Item>
-              <Descriptions.Item label="Phiên bản AI / Nguồn">
+              <Descriptions.Item label="Phiên bản quy tắc / Nguồn">
                 {selected.ruleVersion} · {selected.source}
               </Descriptions.Item>
               <Descriptions.Item label="Phát hiện lần đầu / Gần nhất">
@@ -1382,9 +1381,9 @@ export default function AnomaliesClient() {
                 </Space>
               ) : (
                 <Text type="secondary" className="text-xs">
-                  Nhấn &ldquo;Đánh giá lại ngay&rdquo; để AI kiểm tra dữ liệu
-                  mới nhất của văn bằng này trong thời gian thực (không ghi đè
-                  cảnh báo).
+                  Nhấn &ldquo;Đánh giá lại ngay&rdquo; để hệ thống kiểm tra dữ
+                  liệu mới nhất của văn bằng này trong thời gian thực (không ghi
+                  đè cảnh báo).
                 </Text>
               )}
             </Card>

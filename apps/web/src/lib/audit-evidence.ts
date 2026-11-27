@@ -146,7 +146,7 @@ export async function printAuditEvidenceReport(diplomaId: string) {
     <tbody>${sigRows || '<tr><td colspan="5">Chưa có chữ ký số PDF</td></tr>'}</tbody>
   </table>
 
-  <h2>4. Kết quả đánh giá rủi ro AI trực tiếp</h2>
+  <h2>4. Kết quả đánh giá rủi ro & phát hiện bất thường trực tiếp</h2>
   <p>
     <strong>Điểm rủi ro hiện tại:</strong> ${escapeHtml(data.liveAiRisk?.riskScore ?? 0)}/100 (${escapeHtml(data.liveAiRisk?.severity || "LOW")}) · Phiên bản rule: ${escapeHtml(data.liveAiRisk?.ruleVersion)}
   </p>

@@ -859,7 +859,7 @@ export default function CertificatesClient({
             <div className="mt-4 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <Text type="secondary" className="text-xs">
                 Hồ sơ minh chứng kiểm toán trọn gói (kèm SHA-256, Fabric TX, PKI
-                & AI Risk):
+                & Đánh giá rủi ro):
               </Text>
               <Space wrap>
                 <Button

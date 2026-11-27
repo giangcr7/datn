@@ -796,7 +796,7 @@ export default function DiplomaWorkflowWorkspace({
                 type="info"
                 showIcon
                 icon={<RadarChartOutlined />}
-                message="AI đang kiểm tra rủi ro dữ liệu trước khi duyệt & ký số..."
+                message="Hệ thống đang kiểm tra rủi ro dữ liệu trước khi duyệt & ký số..."
               />
             ) : dialogRisks.some((r) => r.signalCount > 0) ? (
               <Alert
@@ -809,7 +809,7 @@ export default function DiplomaWorkflowWorkspace({
                 }
                 showIcon
                 icon={<RadarChartOutlined />}
-                message={`Cảnh báo AI trước phê duyệt: phát hiện ${
+                message={`Cảnh báo rủi ro trước phê duyệt: phát hiện ${
                   dialogRisks.filter((r) => r.signalCount > 0).length
                 } hồ sơ có tín hiệu bất thường`}
                 description={
@@ -850,8 +850,8 @@ export default function DiplomaWorkflowWorkspace({
                         checked={riskAcknowledged}
                         onChange={(e) => setRiskAcknowledged(e.target.checked)}
                       >
-                        Tôi đã đối chiếu sổ gốc về các cảnh báo AI mức cao trên
-                        và xác nhận vẫn tiếp tục duyệt & ký số.
+                        Tôi đã đối chiếu sổ gốc về các cảnh báo rủi ro mức cao
+                        trên và xác nhận vẫn tiếp tục duyệt & ký số.
                       </Checkbox>
                     )}
                   </Space>
@@ -862,7 +862,7 @@ export default function DiplomaWorkflowWorkspace({
                 type="success"
                 showIcon
                 icon={<RadarChartOutlined />}
-                message="Kiểm tra AI trước phê duyệt: không phát hiện xung đột dữ liệu học vụ hay quy trình."
+                message="Kiểm tra rủi ro trước phê duyệt: không phát hiện xung đột dữ liệu học vụ hay quy trình."
               />
             )}
           </div>
@@ -1008,7 +1008,7 @@ export default function DiplomaWorkflowWorkspace({
                   }
                   showIcon
                   icon={<RadarChartOutlined />}
-                  message={`Đánh giá AI trước duyệt: ${detailRisk.severity} (${detailRisk.riskScore}/100 · ${detailRisk.signalCount} tín hiệu)`}
+                  message={`Đánh giá rủi ro trước duyệt: ${detailRisk.severity} (${detailRisk.riskScore}/100 · ${detailRisk.signalCount} tín hiệu)`}
                   description={
                     <ul className="list-disc pl-5 m-0 text-xs space-y-1">
                       {detailRisk.signals.map((s, idx) => (
@@ -1025,7 +1025,7 @@ export default function DiplomaWorkflowWorkspace({
                   type="success"
                   showIcon
                   icon={<RadarChartOutlined />}
-                  message="Đánh giá AI trước duyệt: An toàn (0/100 · không phát hiện bất thường)"
+                  message="Đánh giá rủi ro trước duyệt: An toàn (0/100 · không phát hiện bất thường)"
                 />
               ) : null}
             </div>

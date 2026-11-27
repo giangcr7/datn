@@ -1,4 +1,4 @@
-export const ANOMALY_RULE_VERSION = 'ai-hybrid-v2';
+export const ANOMALY_RULE_VERSION = 'hybrid-rules-v2';
 
 export type AnomalySeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 
@@ -66,7 +66,7 @@ export const ANOMALY_CATEGORY_META: Record<
 export const ANOMALY_RULE_CATALOG: Record<string, AnomalyRuleDefinition> = {
   ANOMALY_RISK: {
     type: 'ANOMALY_RISK',
-    title: 'Tổng hợp rủi ro AI đa tín hiệu',
+    title: 'Tổng hợp rủi ro đa tín hiệu',
     category: 'WORKFLOW',
     defaultScore: 50,
     description:

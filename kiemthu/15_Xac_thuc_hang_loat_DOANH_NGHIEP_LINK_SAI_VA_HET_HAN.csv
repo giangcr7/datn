@@ -1,0 +1,6 @@
+﻿link_chia_se_kiem_thu_loi
+http://localhost:3000/verify?share=token_khong_ton_tai_000001
+http://localhost:3000/verify?share=token_gia_mao_abcdef123456
+token_thieu_url_khong_co_trong_csdl_99999
+https://example.com/verify?share=het_han_hoac_da_thu_hoi_111
+chuoi_rac_khong_hop_le_xyz

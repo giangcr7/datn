@@ -52,7 +52,7 @@ interface WorkInbox {
 
 function formatUnit(key: string): string {
   if (key.startsWith("blockchain-")) return "giao dịch";
-  if (key === "anomalies-high") return "cảnh báo AI";
+  if (key === "anomalies-high") return "cảnh báo rủi ro";
   if (key === "student-share-viewed") return "lượt xem";
   if (key.startsWith("student-") || key === "requests") return "yêu cầu";
   return "hồ sơ";
@@ -195,7 +195,7 @@ export default function NotificationBell({
         {
           key: "welcome",
           title: "DiplomaChain · Đã bật thông báo trình duyệt",
-          body: "Hệ thống sẽ tự động hiển thị thông báo nổi khi có cảnh báo AI, lỗi blockchain hoặc hồ sơ cần xử lý.",
+          body: "Hệ thống sẽ tự động hiển thị thông báo nổi khi có cảnh báo bất thường, lỗi blockchain hoặc hồ sơ cần xử lý.",
           href: "/dashboard",
           severity: "info",
           fingerprint: "welcome",
@@ -334,7 +334,7 @@ export default function NotificationBell({
               <Space direction="vertical" size={6} style={{ width: "100%" }}>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   Bật để nhận thông báo nổi ngay trên góc màn hình Chrome khi có
-                  cảnh báo AI, lỗi blockchain hoặc hồ sơ mới (kể cả khi đang mở
+                  cảnh báo bất thường, lỗi blockchain hoặc hồ sơ mới (kể cả khi đang mở
                   tab khác).
                 </Typography.Text>
                 <Button

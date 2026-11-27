@@ -254,8 +254,8 @@ export default function DashboardClient({
                     <SafetyCertificateOutlined style={{ color: "#389e0d" }} />
                   )}
                   <Text strong>
-                    Giám sát AI bất thường · Chỉ số an toàn vận hành{" "}
-                    {aiSummary.healthScore}/100
+                    Phát hiện bất thường & Cảnh báo rủi ro · Chỉ số an toàn vận
+                    hành {aiSummary.healthScore}/100
                   </Text>
                   {aiSummary.critical > 0 && (
                     <Tag color="red">{aiSummary.critical} Critical</Tag>
@@ -270,7 +270,7 @@ export default function DashboardClient({
                 <div className="text-xs text-slate-600 mt-1">
                   {aiSummary.openTotal > 0
                     ? `Đang ghi nhận ${aiSummary.openTotal} cảnh báo mở trên ${aiSummary.affectedDiplomas} hồ sơ văn bằng. Rà soát kịp thời để phòng ngừa sai sót dữ liệu, quy trình và đồng bộ blockchain.`
-                    : "Hệ thống vận hành ổn định. AI vẫn tự động đối soát toàn vẹn hash, dữ liệu học vụ và hành vi thao tác định kỳ."}
+                    : "Hệ thống vận hành ổn định. Bộ quy tắc & thống kê vẫn tự động đối soát toàn vẹn hash, dữ liệu học vụ và hành vi thao tác định kỳ."}
                 </div>
               </div>
             </div>
@@ -284,7 +284,7 @@ export default function DashboardClient({
                 danger={aiSummary.critical > 0}
                 icon={<ArrowRightOutlined />}
               >
-                Mở trung tâm AI
+                Xem cảnh báo rủi ro
               </Button>
             </Link>
           </div>

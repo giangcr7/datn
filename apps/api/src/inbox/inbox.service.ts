@@ -31,7 +31,7 @@ export const inboxDefinitions: Record<
     severity: 'error',
   },
   'anomalies-high': {
-    title: 'Cảnh báo AI bất thường mức cao cần rà soát',
+    title: 'Cảnh báo bất thường mức cao cần rà soát',
     href: '/anomalies',
     priority: 2,
     severity: 'error',

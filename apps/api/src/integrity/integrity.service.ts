@@ -781,7 +781,7 @@ export class IntegrityService {
           where: { id: { in: staleIds }, resolvedAt: null },
           data: {
             resolvedAt: now,
-            note: '[Tự động đóng bởi AI Scan] Tín hiệu bất thường không còn tồn tại sau lần quét mới nhất.',
+            note: '[Tự động đóng bởi hệ thống quét bất thường] Tín hiệu bất thường không còn tồn tại sau lần quét mới nhất.',
           },
         });
         autoResolved = update.count;
