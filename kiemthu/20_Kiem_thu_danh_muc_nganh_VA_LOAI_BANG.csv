@@ -1,0 +1,6 @@
+﻿loai_kiem_thu,nhom,ma_code,ten_tieng_viet,ten_tieng_anh,ma_quoc_gia_hoac_alias,ket_qua_mong_muon
+DUNG,NGANH_DAO_TAO,DS_KT,Khoa học dữ liệu (Test),Data Science,7480109,Tạo ngành mới thành công và hiện trong danh sách /catalog
+SAI,NGANH_DAO_TAO,IT,Công nghệ thông tin trùng mã,Information Technology,7480201,Báo lỗi trùng mã ngành đã tồn tại (409 Conflict)
+DUNG,ANH_XA_NGANH,IT,Công nghệ thông tin,Information Technology,CNTT-CLC-K63-CHUA-MAP,Thêm alias thành công; file 05 dòng 3 chuyển sang READY khi kiểm tra lại
+DUNG,LOAI_BANG,ENGINEER_HONORS,Kỹ sư chất lượng cao (Test),Bachelor of Engineering (Honors),Bằng kỹ sư CLC,Tạo loại bằng mới thành công và chọn được khi lập hồ sơ
+SAI,LOAI_BANG,,Loại bằng thiếu mã,,Thiếu mã code,Báo lỗi validation bắt buộc nhập mã loại bằng

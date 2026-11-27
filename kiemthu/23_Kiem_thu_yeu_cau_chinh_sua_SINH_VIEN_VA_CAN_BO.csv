@@ -1,0 +1,6 @@
+﻿loai_kiem_thu,nguoi_thuc_hien,man_hinh,so_hieu_van_bang,noi_dung_de_nghi,ly_do,ket_qua_mong_muon
+DUNG,Sinh viên (legiang8880077@gmail.com),/student/requests,KT25-REP-0001,Sửa họ tên thành 'Lê Trường Giang',Sai tên đệm so với CCCD gốc,Tạo yêu cầu PENDING thành công; cán bộ thấy thông báo mới trong Hộp thư
+SAI,Sinh viên (legiang8880077@gmail.com),/student/requests,KT25-REP-0001,Để trống lý do hoặc không chọn trường cần sửa,,Báo lỗi validation bắt buộc nhập trường thay đổi và lý do
+DUNG,Cán bộ duyệt,/diploma-records/requests,KT25-REP-0001,Chuyển trạng thái NEEDS_INFORMATION,'Đề nghị sinh viên bổ sung bản sao CCCD',SV thấy trạng thái 'Cần bổ sung' và nhận thông báo trên Chrome/Hộp thư
+DUNG,Cán bộ duyệt,/diploma-records/requests,KT25-REP-0001,Tạo văn bằng thay thế & duyệt,'Đã đối chiếu hồ sơ gốc và cấp bản thay thế',Yêu cầu chuyển RESOLVED; bản cũ SUPERSEDED; bản mới ACTIVE
+DUNG,Cán bộ duyệt,/diploma-records/requests,KT25-REP-0003,Từ chối yêu cầu (REJECTED),'Bảng điểm gốc xác nhận xếp loại Khá đúng quy chế',SV thấy kết quả Từ chối kèm lý do minh bạch

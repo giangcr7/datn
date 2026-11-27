@@ -1,0 +1,8 @@
+﻿loai_kiem_thu,man_hinh,email_hoac_tai_khoan,vai_tro,du_lieu_nhap,ket_qua_mong_muon
+DUNG,/register/student,legiang8880077@gmail.com,student,MSSV 2651060001 + gửi OTP về Gmail thật,Nhận mã OTP qua Gmail; xác nhận OTP và đặt mật khẩu thành công
+SAI,/register/student,legiang8880077@gmail.com,student,Nhập sai mã OTP 000000,Báo lỗi OTP không hợp lệ; không kích hoạt tài khoản
+DUNG,/change-password,lhgiangkg25@gmail.com,student,Đổi mật khẩu mới đủ độ mạnh (>=8 ký tự có chữ hoa/thường/số/ký tự đặc biệt),Đổi mật khẩu thành công và vào được /student/dashboard
+SAI,/change-password,lhgiangkg25@gmail.com,student,Mật khẩu yếu '123456',Chặn đổi mật khẩu yếu với thông báo quy tắc bảo mật
+DUNG,/users,workanhlaptrinh123@gmail.com,admin,Admin khóa/mở khóa tài khoản sinh viên hoặc cán bộ,Cập nhật trạng thái active ngay lập tức; tài khoản bị khóa không đăng nhập được
+SAI,/pending (phân quyền),admin,admin,Admin cố truy cập duyệt/ký số văn bằng,Hệ thống tách bạch vai trò: Admin chỉ giám sát; không duyệt/thu hồi thay cán bộ nhà trường
+SAI,/anomalies (phân quyền),legiang8880077@gmail.com,student,Sinh viên gõ trực tiếp URL /anomalies hoặc /users,Chặn truy cập (403 / chuyển hướng về cổng sinh viên)

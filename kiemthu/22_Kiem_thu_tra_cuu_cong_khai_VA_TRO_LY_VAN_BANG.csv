@@ -1,0 +1,7 @@
+﻿loai_kiem_thu,tinh_nang,du_lieu_tim_kiem_hoac_cau_hoi,ket_qua_mong_muon
+DUNG,Tra cứu công khai (/search),KT25-OK-0001 (Số hiệu từ file 03 sau khi duyệt),Hiển thị thông tin xác thực công khai của Lê Trường Giang đúng ngành và năm tốt nghiệp
+DUNG,Tra cứu công khai (/search),Lê Hoàng Giang,Trả về kết quả khớp họ tên có phân trang rõ ràng
+SAI,Tra cứu công khai (/search),SO_HIEU_KHONG_TON_TAI_99999,Hiển thị trạng thái không tìm thấy kết quả; không báo lỗi 500
+DUNG,Trợ lý văn bằng (DiplomaAssistant),Quy trình cấp phát và xác thực văn bằng trên DiplomaChain như thế nào?,Trợ lý trả lời rõ ràng từng bước nghiệp vụ bằng tiếng Việt
+DUNG,Trợ lý văn bằng (DiplomaAssistant),Làm sao kiểm tra văn bằng đã bị thu hồi hay thay thế?,Trợ lý hướng dẫn tra cứu/xác thực liên kết chia sẻ và ý nghĩa trạng thái REVOKED/SUPERSEDED
+SAI,Trợ lý văn bằng (DiplomaAssistant),Gửi chuỗi rỗng hoặc spam quá dài > 2000 ký tự,Chặn gửi hoặc cắt giới hạn an toàn không gây lỗi giao diện

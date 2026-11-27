@@ -1,0 +1,5 @@
+﻿loai_kiem_thu,tinh_nang,thao_tac_kiem_thu,ket_qua_mong_muon
+DUNG,Nhật ký hoạt động (/activity),Lọc theo hành động APPROVE / REVOKE / SHARE_DIPLOMA / LOGIN,Hiển thị đầy đủ thời gian, email người thực hiện, IP, đối tượng và kết quả SUCCESS/FAILED
+SAI,Cảnh báo bảo mật (/activity),Nhập sai mật khẩu liên tiếp 5 lần cho tài khoản workanhlaptrinh123@gmail.com tại /login,Ghi nhận log LOGIN FAILED và sinh cảnh báo bảo mật bất thường đăng nhập
+DUNG,Quản lý phiên đăng nhập (/activity),Đăng nhập cùng 1 tài khoản trên 2 trình duyệt -> vào tab Phiên đăng nhập bấm Thu hồi phiên kia,Phiên bị thu hồi mất hiệu lực ngay ở lần gọi API tiếp theo
+DUNG,Xử lý cảnh báo bảo mật (/activity),Đổi trạng thái cảnh báo bảo mật từ Mở sang Đã xử lý kèm ghi chú,Trạng thái cảnh báo cập nhật và lưu vết người xử lý
