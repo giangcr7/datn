@@ -1,0 +1,101 @@
+import * as nodemailer from 'nodemailer';
+import { ServiceUnavailableException } from '@nestjs/common';
+import { NotifyService } from './notify.service';
+
+jest.mock('nodemailer', () => ({
+  createTransport: jest.fn(),
+}));
+
+describe('NotifyService email transport', () => {
+  const originalEnv = { ...process.env };
+  const sendMail = jest.fn();
+
+  beforeEach(() => {
+    process.env = {
+      ...originalEnv,
+      EMAIL_USER: 'sender@school.edu',
+      EMAIL_PASS: 'real-app-password',
+      EMAIL_FROM: '',
+      EMAIL_SERVICE: 'gmail',
+      SMTP_HOST: '',
+      SMTP_PORT: '587',
+      SMTP_SECURE: 'false',
+    };
+    sendMail.mockReset().mockResolvedValue({ messageId: 'test-message' });
+    (nodemailer.createTransport as jest.Mock).mockReset().mockReturnValue({
+      sendMail,
+    });
+  });
+
+  afterAll(() => {
+    process.env = originalEnv;
+  });
+
+  it('uses the SMTP host and falls back to EMAIL_USER as the sender', async () => {
+    process.env.SMTP_HOST = 'smtp.school.edu';
+    process.env.SMTP_PORT = '465';
+    process.env.SMTP_SECURE = 'true';
+
+    const service = new NotifyService();
+    await service.sendPasswordResetOtp(
+      'student@school.edu',
+      'Student',
+      '123456',
+    );
+
+    expect(nodemailer.createTransport).toHaveBeenCalledWith({
+      host: 'smtp.school.edu',
+      port: 465,
+      secure: true,
+      auth: { user: 'sender@school.edu', pass: 'real-app-password' },
+    });
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: 'sender@school.edu',
+        to: 'student@school.edu',
+      }),
+    );
+  });
+
+  it('removes display spaces from a Gmail app password', async () => {
+    process.env.EMAIL_PASS = 'abcd efgh ijkl mnop';
+
+    const service = new NotifyService();
+    await service.sendPasswordResetOtp(
+      'student@school.edu',
+      'Student',
+      '123456',
+    );
+
+    expect(nodemailer.createTransport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        service: 'gmail',
+        auth: { user: 'sender@school.edu', pass: 'abcdefghijklmnop' },
+      }),
+    );
+  });
+
+  it('rejects placeholder credentials before connecting to Gmail', async () => {
+    process.env.EMAIL_USER = 'admin@example.com';
+    process.env.EMAIL_PASS = 'secret123';
+
+    const service = new NotifyService();
+    await expect(
+      service.sendPasswordResetOtp('student@school.edu', 'Student', '123456'),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    expect(nodemailer.createTransport).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it('rejects missing credentials with a configuration error', async () => {
+    process.env.EMAIL_PASS = '';
+
+    const service = new NotifyService();
+    await expect(
+      service.sendActivationOtp('student@school.edu', 'Student', '123456'),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    expect(nodemailer.createTransport).not.toHaveBeenCalled();
+  });
+});

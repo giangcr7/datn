@@ -1,0 +1,5 @@
+loai_kiem_thu,man_hinh,cau_hinh,dieu_kien,thao_tac,ket_qua_mong_muon
+DUNG,/forgot-password,EMAIL_USER=hop thu Gmail that; EMAIL_PASS=mat khau ung dung 16 ky tu; EMAIL_FROM bo trong,Da bat Xac minh 2 buoc va tao mat khau ung dung,Gui ma OTP khoi phuc mat khau,Email OTP duoc gui va hien thi dung dia chi nguoi nhan
+DUNG,/register/student,EMAIL_USER va EMAIL_PASS hop le; SMTP_HOST de trong; EMAIL_SERVICE=gmail,Tai khoan sinh vien dang cho kich hoat,Gui OTP kich hoat,Email OTP duoc gui trong 5 phut va ma OTP dung de dat mat khau
+SAI,/forgot-password,EMAIL_USER=admin@example.com; EMAIL_PASS=secret123,Cau hinh mau chua duoc thay,Gui ma OTP,API tra loi loi cau hinh SMTP; khong ket noi Gmail
+SAI,/forgot-password,EMAIL_USER hop le nhung EMAIL_PASS bo trong,Chua dien mat khau ung dung,Gui ma OTP,API tra loi thieu EMAIL_USER/EMAIL_PASS; khong tao ket noi SMTP

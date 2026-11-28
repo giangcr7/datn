@@ -8,31 +8,61 @@ import * as nodemailer from 'nodemailer';
 @Injectable()
 export class NotifyService {
   private readonly logger = new Logger(NotifyService.name);
-  private transporter = nodemailer.createTransport(
-    process.env.SMTP_HOST
-      ? {
-          host: process.env.SMTP_HOST,
-          port: Number(process.env.SMTP_PORT || 587),
-          secure: process.env.SMTP_SECURE === 'true',
-          auth: {
-            user: process.env.EMAIL_USER,
-            pass: process.env.EMAIL_PASS,
-          },
-        }
-      : {
-          service: process.env.EMAIL_SERVICE || 'gmail',
-          auth: {
-            user: process.env.EMAIL_USER,
-            pass: process.env.EMAIL_PASS,
-          },
-        },
-  );
+  private transporter?: ReturnType<typeof nodemailer.createTransport>;
+
+  private emailUser() {
+    return process.env.EMAIL_USER?.trim() || '';
+  }
+
+  private emailFrom() {
+    return process.env.EMAIL_FROM?.trim() || this.emailUser();
+  }
+
+  private emailPassword() {
+    const pass = process.env.EMAIL_PASS?.trim() || '';
+    const service = process.env.EMAIL_SERVICE?.trim().toLowerCase();
+    const host = process.env.SMTP_HOST?.trim().toLowerCase();
+    return service === 'gmail' || host === 'smtp.gmail.com'
+      ? pass.replace(/\s/g, '')
+      : pass;
+  }
 
   private ensureConfigured() {
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS)
+    const user = this.emailUser();
+    const pass = this.emailPassword();
+    const usesExampleCredentials =
+      /@(example\.com|example\.test|invalid)$/i.test(user) ||
+      /^(secret123|password|changeme)$/i.test(pass);
+    if (!user || !pass)
       throw new ServiceUnavailableException(
         'Chưa cấu hình EMAIL_USER và EMAIL_PASS cho dịch vụ gửi email.',
       );
+    if (usesExampleCredentials)
+      throw new ServiceUnavailableException(
+        'SMTP đang dùng thông tin mẫu. Hãy thay EMAIL_USER bằng hộp thư thật và EMAIL_PASS bằng mật khẩu ứng dụng.',
+      );
+  }
+
+  private getTransporter() {
+    this.ensureConfigured();
+    if (this.transporter) return this.transporter;
+
+    const auth = {
+      user: this.emailUser(),
+      pass: this.emailPassword(),
+    };
+    this.transporter = process.env.SMTP_HOST?.trim()
+      ? nodemailer.createTransport({
+          host: process.env.SMTP_HOST.trim(),
+          port: Number(process.env.SMTP_PORT || 587),
+          secure: process.env.SMTP_SECURE === 'true',
+          auth,
+        })
+      : nodemailer.createTransport({
+          service: process.env.EMAIL_SERVICE || 'gmail',
+          auth,
+        });
+    return this.transporter;
   }
 
   async sendCertIssued(
@@ -48,8 +78,8 @@ export class NotifyService {
     },
   ) {
     try {
-      await this.transporter.sendMail({
-        from: process.env.EMAIL_FROM,
+      await this.getTransporter().sendMail({
+        from: this.emailFrom(),
         to,
         subject: 'Thông báo cấp phát văn bằng - ĐH Thủy Lợi',
         html: `
@@ -91,8 +121,8 @@ export class NotifyService {
     },
   ) {
     try {
-      await this.transporter.sendMail({
-        from: process.env.EMAIL_FROM,
+      await this.getTransporter().sendMail({
+        from: this.emailFrom(),
         to,
         subject: 'Thông báo thu hồi văn bằng - ĐH Thủy Lợi',
         html: `
@@ -135,9 +165,9 @@ export class NotifyService {
         )
         .join('');
 
-      await this.transporter.sendMail({
-        from: process.env.EMAIL_FROM,
-        to: process.env.EMAIL_USER,
+      await this.getTransporter().sendMail({
+        from: this.emailFrom(),
+        to: this.emailUser(),
         subject: `Cảnh báo toàn vẹn dữ liệu — ${alerts.length} bất thường`,
         html: `
           <div style="font-family:Arial;max-width:700px;margin:0 auto">
@@ -172,8 +202,8 @@ export class NotifyService {
   async sendActivationOtp(to: string, studentName: string, otp: string) {
     this.ensureConfigured();
     try {
-      await this.transporter.sendMail({
-        from: process.env.EMAIL_FROM,
+      await this.getTransporter().sendMail({
+        from: this.emailFrom(),
         to,
         subject: 'Mã xác thực kích hoạt tài khoản - ĐH Thủy Lợi',
         html: `
@@ -211,8 +241,8 @@ export class NotifyService {
   async sendPasswordResetOtp(to: string, displayName: string, otp: string) {
     this.ensureConfigured();
     try {
-      await this.transporter.sendMail({
-        from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
+      await this.getTransporter().sendMail({
+        from: this.emailFrom(),
         to,
         subject: 'Mã OTP khôi phục mật khẩu - DiplomaChain',
         text:
@@ -264,8 +294,8 @@ export class NotifyService {
     );
     const loginUrl = `${baseUrl}/login?type=student`;
     try {
-      await this.transporter.sendMail({
-        from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
+      await this.getTransporter().sendMail({
+        from: this.emailFrom(),
         to,
         subject: 'Kích hoạt tài khoản sinh viên - DiplomaChain',
         text:
@@ -310,8 +340,8 @@ export class NotifyService {
   ) {
     this.ensureConfigured();
     try {
-      await this.transporter.sendMail({
-        from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
+      await this.getTransporter().sendMail({
+        from: this.emailFrom(),
         to,
         subject: 'Liên kết xác thực văn bằng được chia sẻ - DiplomaChain',
         text:
