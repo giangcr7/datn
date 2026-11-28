@@ -298,7 +298,7 @@ describe('access token session binding', () => {
         'fixture-old-password',
         '123456',
       ),
-    ).rejects.toThrow('15');
+    ).rejects.toThrow('chữ in hoa');
     await expect(
       test.service.registerStudent(
         'FIXTURE',
@@ -306,7 +306,7 @@ describe('access token session binding', () => {
         '123456',
         '123456',
       ),
-    ).rejects.toThrow('15');
+    ).rejects.toThrow('chữ in hoa');
     expect(test.database.account.update).not.toHaveBeenCalled();
   });
 });

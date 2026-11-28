@@ -191,8 +191,16 @@ export default function StudentRegister() {
             rules={[
               {
                 required: true,
-                min: 15,
-                message: "Mật khẩu cần ít nhất 15 ký tự.",
+                min: 6,
+                message: "Mật khẩu cần ít nhất 6 ký tự.",
+              },
+              {
+                pattern: /\p{Lu}/u,
+                message: "Mật khẩu cần có ít nhất 1 chữ in hoa.",
+              },
+              {
+                pattern: /[^\p{L}\p{N}\s]/u,
+                message: "Mật khẩu cần có ít nhất 1 ký tự đặc biệt.",
               },
             ]}
           >

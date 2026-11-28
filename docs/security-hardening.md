@@ -23,8 +23,9 @@ changes: refresh-session families and their indexes already exist.
   through that guard until recovery is complete. Public login, refresh, logout and
   student activation remain available under rate limits. There is no public
   privileged-account registration or password-reset bypass.
-- New passwords require at least 15 Unicode code points and at most 72 UTF-8 bytes,
-  preventing bcrypt truncation. A local blocklist rejects known common passwords
+- New passwords require at least 6 Unicode code points, at least one uppercase
+  letter, one special character, and at most 72 UTF-8 bytes, preventing bcrypt
+  truncation. A local blocklist rejects known common passwords
   and trivial repetition. Existing password hashes are not rewritten. This is not
   an exhaustive breached-password database, and MFA is not added by this update.
 

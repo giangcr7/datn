@@ -10,25 +10,27 @@ describe('new password policy', () => {
     123456,
     '',
     '123456',
-    'admin@123',
-    '123456789012345',
+    'abcdef',
+    'ABC123',
+    'Abcdef',
     'passwordpassword',
     'PasswordPassword',
     'abcdefghijklmno'.repeat(5),
     'abc'.repeat(8),
-    ' '.repeat(15),
+    ' '.repeat(6),
   ])('rejects a weak, invalid or oversized value: %p', (value) => {
     expect(passwordPolicyError(value)).toEqual(expect.any(String));
     expect(() => assertNewPassword(value)).toThrow();
   });
 
   it.each([
+    'Abc@12',
     'A long unique phrase 2026!',
     'Mot cum tu rieng cua toi!',
-    'Mật khẩu riêng của cán bộ',
-    '0123456789ABCDEF'.repeat(4),
+    'Mật khẩu riêng của cán bộ!',
+    '0123456789ABCDEF!'.repeat(4),
   ])(
-    'accepts a long non-repeating password without mandatory character classes',
+    'accepts a password with uppercase and special characters',
     (value) => {
       expect(passwordPolicyError(value)).toBeUndefined();
     },
@@ -41,18 +43,18 @@ describe('new password policy', () => {
   });
 
   it('counts Unicode code points rather than UTF-16 units', () => {
-    expect(passwordPolicyError('😀😃😄😁😆😅😂🤣😊😇🙂🙃😉😌')).toContain('15');
+    expect(passwordPolicyError('A!😀😃😄😁')).toBeUndefined();
   });
 
   it('enforces the policy through the password change DTO', async () => {
     const weak = Object.assign(new ChangePasswordDto(), {
       oldPassword: 'old',
-      newPassword: '123456',
+      newPassword: 'abcdef',
     });
     expect(
       (await validate(weak)).some((error) => error.property === 'newPassword'),
     ).toBe(true);
-    weak.newPassword = 'A unique password phrase!';
+    weak.newPassword = 'Abc@12';
     expect(await validate(weak)).toEqual([]);
   });
 
@@ -62,12 +64,12 @@ describe('new password policy', () => {
       email: 'fixture@example.invalid',
       otp: '123456',
       role: 'student',
-      password: '123456',
+      password: 'abcdef',
     });
     expect(
       (await validate(dto)).some((error) => error.property === 'password'),
     ).toBe(true);
-    dto.password = 'A separate student phrase!';
+    dto.password = 'Student@1';
     expect(await validate(dto)).toEqual([]);
   });
 });

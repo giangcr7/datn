@@ -1,0 +1,6 @@
+loai_kiem_thu,man_hinh,du_lieu_kiem_thu,thao_tac,ket_qua_mong_muon
+DUNG,/change-password,Abc@12 (6 ký tự, có chữ in hoa và ký tự đặc biệt),Nhập mật khẩu mới và xác nhận,Đổi mật khẩu thành công
+SAI,/change-password,abcdef (6 ký tự nhưng không có chữ in hoa và ký tự đặc biệt),Nhập mật khẩu mới và xác nhận,Hệ thống chặn và báo yêu cầu chữ in hoa/ký tự đặc biệt
+SAI,/change-password,ABC123 (6 ký tự nhưng không có ký tự đặc biệt),Nhập mật khẩu mới và xác nhận,Hệ thống chặn và báo yêu cầu ký tự đặc biệt
+SAI,/change-password,Abc@1 (5 ký tự),Nhập mật khẩu mới và xác nhận,Hệ thống chặn và báo mật khẩu cần ít nhất 6 ký tự
+DUNG,/forgot-password,Student@1 (9 ký tự, có chữ in hoa và ký tự đặc biệt),Đặt lại mật khẩu qua OTP,Hệ thống chấp nhận mật khẩu mới

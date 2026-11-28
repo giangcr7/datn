@@ -154,9 +154,17 @@ export default function ForgotPasswordPage() {
                 label="Mật khẩu mới"
                 rules={[
                   { required: true, message: "Vui lòng nhập mật khẩu mới" },
-                  { min: 8, message: "Mật khẩu cần tối thiểu 8 ký tự" },
+                  { min: 6, message: "Mật khẩu cần tối thiểu 6 ký tự" },
+                  {
+                    pattern: /\p{Lu}/u,
+                    message: "Mật khẩu cần có ít nhất 1 chữ in hoa",
+                  },
+                  {
+                    pattern: /[^\p{L}\p{N}\s]/u,
+                    message: "Mật khẩu cần có ít nhất 1 ký tự đặc biệt",
+                  },
                 ]}
-                extra="Tối thiểu 8 ký tự, nên gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt."
+                extra="Tối thiểu 6 ký tự, gồm ít nhất 1 chữ in hoa và 1 ký tự đặc biệt."
               >
                 <Input.Password
                   size="large"
