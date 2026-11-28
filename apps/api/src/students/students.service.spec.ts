@@ -93,7 +93,11 @@ describe('student detail lookup', () => {
           enrollments: [
             {
               id: 'enrollment',
-              program: { id: 'program', name: 'Công nghệ thông tin', nameEn: null },
+              program: {
+                id: 'program',
+                name: 'Công nghệ thông tin',
+                nameEn: null,
+              },
               campus: { id: 'campus', code: 'CS1', name: 'Cơ sở 1' },
               academicClass: { id: 'class', code: 'CNTT01', cohortCode: 'K20' },
               startYear: 2020,
@@ -111,7 +115,11 @@ describe('student detail lookup', () => {
               classification: 'GOOD',
               degreeType: 'BACHELOR',
               specialization: null,
-              program: { id: 'program', name: 'Công nghệ thông tin', nameEn: null },
+              program: {
+                id: 'program',
+                name: 'Công nghệ thông tin',
+                nameEn: null,
+              },
               decision: null,
               enrollment: null,
               diplomas: [
@@ -145,9 +153,7 @@ describe('student detail lookup', () => {
         }),
       },
     };
-    const service = new StudentsService(
-      database as unknown as DatabaseService,
-    );
+    const service = new StudentsService(database as unknown as DatabaseService);
 
     await expect(service.findOne('student', actor)).resolves.toMatchObject({
       success: true,
@@ -203,6 +209,28 @@ describe('student account creation', () => {
     expect(
       transaction.account.create.mock.calls[1][0].data.passwordHash,
     ).not.toBe(account.passwordHash);
+  });
+
+  it('can create a profile without creating a login account', async () => {
+    const { transaction, database } = fixture();
+    const notify = {
+      sendStudentTemporaryPassword: jest.fn(),
+    } as unknown as NotifyService;
+    const service = new StudentsService(
+      database as unknown as DatabaseService,
+      notify,
+    );
+    await expect(
+      service.create(name, email, code, actor, { createAccount: false }),
+    ).resolves.toEqual({ success: true, created: true });
+    expect(transaction.account.create).not.toHaveBeenCalled();
+    expect(transaction.accountMembership.create).not.toHaveBeenCalled();
+    expect(notify.sendStudentTemporaryPassword).not.toHaveBeenCalled();
+    expect(transaction.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: 'CREATE_STUDENT' }),
+      }),
+    );
   });
 
   it('does not let a pending marker authenticate through the actual login service', async () => {
@@ -347,6 +375,107 @@ describe('student account creation', () => {
       service.create(name, email, code, { ...actor, role: 'student' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(database.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('student profile CRUD', () => {
+  function crudFixture(student: any) {
+    const transaction = {
+      student: {
+        findFirst: jest.fn().mockResolvedValue(student),
+        update: jest.fn().mockImplementation(({ data }) =>
+          Promise.resolve({
+            ...student,
+            fullName: data.fullName || student.fullName,
+            contactEmail: data.contactEmail || student.contactEmail,
+            dateOfBirth: data.dateOfBirth || student.dateOfBirth,
+          }),
+        ),
+        delete: jest.fn().mockResolvedValue({}),
+      },
+      account: { update: jest.fn().mockResolvedValue({}) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const database = {
+      $transaction: jest
+        .fn()
+        .mockImplementation((callback) => callback(transaction)),
+    };
+    return {
+      service: new StudentsService(database as unknown as DatabaseService),
+      transaction,
+      database,
+    };
+  }
+
+  it('updates profile fields and keeps the linked account in sync', async () => {
+    const { service, transaction } = crudFixture({
+      id: 'student',
+      studentCode: code,
+      fullName: name,
+      contactEmail: email,
+      dateOfBirth: null,
+      account: { id: 'account', email },
+    });
+    await expect(
+      service.update(
+        'student',
+        {
+          name: 'Updated Student',
+          email: 'updated@example.test',
+          dateOfBirth: '2001-02-03',
+          phone: '0900000000',
+        },
+        actor,
+      ),
+    ).resolves.toMatchObject({
+      success: true,
+      data: { name: 'Updated Student', email: 'updated@example.test' },
+    });
+    expect(transaction.account.update).toHaveBeenCalledWith({
+      where: { id: 'account' },
+      data: {
+        displayName: 'Updated Student',
+        email: 'updated@example.test',
+      },
+    });
+    expect(transaction.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: 'UPDATE_STUDENT' }),
+      }),
+    );
+  });
+
+  it('rejects deletion when the profile has training data', async () => {
+    const { service, transaction } = crudFixture({
+      id: 'student',
+      account: null,
+      _count: { enrollments: 1, graduations: 0 },
+    });
+    await expect(service.remove('student', actor)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(transaction.student.delete).not.toHaveBeenCalled();
+  });
+
+  it('deletes an unlinked accountless profile and records the audit event', async () => {
+    const { service, transaction } = crudFixture({
+      id: 'student',
+      account: null,
+      _count: { enrollments: 0, graduations: 0 },
+    });
+    await expect(service.remove('student', actor)).resolves.toEqual({
+      success: true,
+      id: 'student',
+    });
+    expect(transaction.student.delete).toHaveBeenCalledWith({
+      where: { id: 'student' },
+    });
+    expect(transaction.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: 'DELETE_STUDENT' }),
+      }),
+    );
   });
 });
 

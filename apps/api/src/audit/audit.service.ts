@@ -22,6 +22,8 @@ export enum AuditAction {
   REVOKE_CERT = 'REVOKE_CERT',
   IMPORT_STUDENTS = 'IMPORT_STUDENTS',
   CREATE_STUDENT = 'CREATE_STUDENT',
+  UPDATE_STUDENT = 'UPDATE_STUDENT',
+  DELETE_STUDENT = 'DELETE_STUDENT',
   VERIFY_CERT = 'VERIFY_CERT',
   SHARE_DIPLOMA = 'SHARE_DIPLOMA',
   RATE_LIMITED = 'RATE_LIMITED',
@@ -174,7 +176,8 @@ export class AuditService {
       ].includes(action)
     )
       return 'diploma';
-    if (action === 'CREATE_STUDENT') return 'student';
+    if (['CREATE_STUDENT', 'UPDATE_STUDENT', 'DELETE_STUDENT'].includes(action))
+      return 'student';
     if (
       ['CREATE_PROGRAM', 'UPDATE_PROGRAM', 'APPROVE_PROGRAM_ALIAS'].includes(
         action,

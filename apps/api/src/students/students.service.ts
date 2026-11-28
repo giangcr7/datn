@@ -13,9 +13,32 @@ import ExcelJS from 'exceljs';
 import { DatabaseService } from '../database/database.service';
 import { pagination, normalizeText } from '../database/data-utils';
 import type { AuthActor } from '../auth/auth-actor';
-import { Prisma } from '../generated/prisma/client';
+import { Gender, Prisma } from '../generated/prisma/client';
 import { assertWorkbookSize } from '../imports/registry-parser';
 import { NotifyService } from '../notify/notify.service';
+
+export type StudentProfileInput = {
+  dateOfBirth?: string | null;
+  birthPlace?: string | null;
+  gender?: Gender | null;
+  ethnicity?: string | null;
+  nationality?: string | null;
+  phone?: string | null;
+};
+
+export type UpdateStudentInput = StudentProfileInput & {
+  name?: string;
+  email?: string;
+};
+
+type StudentProfileData = {
+  dateOfBirth?: Date | null;
+  birthPlace?: string | null;
+  gender?: Gender | null;
+  ethnicity?: string | null;
+  nationality?: string | null;
+  phone?: string | null;
+};
 
 @Injectable()
 export class StudentsService {
@@ -28,6 +51,44 @@ export class StudentsService {
       throw new ForbiddenException('Chỉ cán bộ được quản lý sinh viên');
   }
 
+  private profileData(input: StudentProfileInput): StudentProfileData {
+    const data: StudentProfileData = {};
+    if ('dateOfBirth' in input) {
+      if (input.dateOfBirth === null || input.dateOfBirth === '') {
+        data.dateOfBirth = null;
+      } else if (
+        !input.dateOfBirth ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(input.dateOfBirth)
+      ) {
+        throw new BadRequestException('Ngay sinh khong hop le');
+      } else {
+        const parsed = new Date(`${input.dateOfBirth}T00:00:00.000Z`);
+        const today = new Date();
+        if (
+          Number.isNaN(parsed.getTime()) ||
+          parsed.toISOString().slice(0, 10) !== input.dateOfBirth ||
+          parsed.getUTCFullYear() < 1900 ||
+          parsed > today
+        )
+          throw new BadRequestException('Ngay sinh khong hop le');
+        data.dateOfBirth = parsed;
+      }
+    }
+    for (const field of [
+      'birthPlace',
+      'ethnicity',
+      'nationality',
+      'phone',
+    ] as const) {
+      if (field in input)
+        data[field] = input[field]
+          ? normalizeText(input[field] as string) || null
+          : null;
+    }
+    if ('gender' in input) data.gender = input.gender ?? null;
+    return data;
+  }
+
   async findAll(page: number, limit: number, search: string, actor: AuthActor) {
     this.staff(actor);
     const where: Prisma.StudentWhereInput = {
@@ -36,6 +97,7 @@ export class StudentsService {
         ? {
             OR: [
               { enrollments: { some: { campusId: actor.campusId } } },
+              { profileCampusId: actor.campusId },
               {
                 account: {
                   memberships: { some: { campusId: actor.campusId } },
@@ -63,6 +125,7 @@ export class StudentsService {
         where,
         include: {
           account: { select: { id: true, mustChangePassword: true } },
+          _count: { select: { enrollments: true, graduations: true } },
         },
         ...pagination(page, limit),
         orderBy: { createdAt: 'desc' },
@@ -79,6 +142,10 @@ export class StudentsService {
         studentId: student.studentCode,
         dob: student.dateOfBirth?.toISOString().slice(0, 10) || null,
         hasPassword: !!student.account && !student.account.mustChangePassword,
+        canDelete:
+          !student.account &&
+          student._count.enrollments === 0 &&
+          student._count.graduations === 0,
         createdAt: student.createdAt.toISOString(),
       })),
       total,
@@ -95,6 +162,7 @@ export class StudentsService {
           ? {
               OR: [
                 { enrollments: { some: { campusId: actor.campusId } } },
+                { profileCampusId: actor.campusId },
                 {
                   account: {
                     memberships: { some: { campusId: actor.campusId } },
@@ -120,7 +188,9 @@ export class StudentsService {
           include: {
             program: { select: { id: true, name: true, nameEn: true } },
             campus: { select: { id: true, code: true, name: true } },
-            academicClass: { select: { id: true, code: true, cohortCode: true } },
+            academicClass: {
+              select: { id: true, code: true, cohortCode: true },
+            },
           },
         },
         graduations: {
@@ -180,7 +250,9 @@ export class StudentsService {
       },
     });
     if (!student)
-      throw new NotFoundException('Không tìm thấy hồ sơ sinh viên trong phạm vi quyền');
+      throw new NotFoundException(
+        'Không tìm thấy hồ sơ sinh viên trong phạm vi quyền',
+      );
 
     return {
       success: true,
@@ -269,11 +341,17 @@ export class StudentsService {
     email: string,
     studentCode: string,
     actor: AuthActor,
-    options: { skipExisting?: boolean } = {},
+    options: {
+      skipExisting?: boolean;
+      createAccount?: boolean;
+      profile?: StudentProfileInput;
+    } = {},
   ) {
     this.staff(actor);
     email = email.trim().toLowerCase();
     name = normalizeText(name);
+    const profileData = this.profileData(options.profile || {});
+    const createAccount = options.createAccount !== false;
     if (!/^\d{10}$/.test(studentCode) || !name || !email.includes('@'))
       throw new BadRequestException('MSSV, họ tên hoặc email không hợp lệ');
     let created: boolean;
@@ -330,16 +408,33 @@ export class StudentsService {
           if (options.skipExisting) return false;
           throw new ConflictException('Tài khoản sinh viên đã tồn tại');
         }
+        if (!createAccount && existing)
+          throw new ConflictException('Hồ sơ sinh viên đã tồn tại');
         const student =
           existing ||
           (await transaction.student.create({
             data: {
               institutionId: actor.institutionId,
+              profileCampusId: actor.campusId,
               fullName: name,
               studentCode,
               contactEmail: email,
+              ...profileData,
             },
           }));
+        if (!createAccount) {
+          await transaction.auditLog.create({
+            data: {
+              institutionId: actor.institutionId,
+              actorId: actor.id,
+              actorEmail: actor.email,
+              action: 'CREATE_STUDENT',
+              target: student.id,
+              result: 'SUCCESS',
+            },
+          });
+          return true;
+        }
         temporaryPassword = randomBytes(18).toString('base64url') + 'A!1';
         const account = await transaction.account.create({
           data: {
@@ -384,7 +479,7 @@ export class StudentsService {
         );
       throw error;
     }
-    if (created && this.notify) {
+    if (created && createAccount && this.notify) {
       try {
         await this.notify.sendStudentTemporaryPassword(
           email,
@@ -402,6 +497,145 @@ export class StudentsService {
       created,
       ...(emailSent === undefined ? {} : { emailSent }),
     };
+  }
+
+  async update(id: string, input: UpdateStudentInput, actor: AuthActor) {
+    this.staff(actor);
+    if (!Object.keys(input).length)
+      throw new BadRequestException('Chua co thong tin can cap nhat');
+
+    const studentData: Prisma.StudentUpdateInput = this.profileData(input);
+    const name = 'name' in input ? normalizeText(input.name || '') : undefined;
+    if ('name' in input && !name)
+      throw new BadRequestException('Ho ten khong duoc de trong');
+    if (name) studentData.fullName = name;
+
+    const email =
+      'email' in input ? input.email?.trim().toLowerCase() : undefined;
+    if ('email' in input && (!email || !email.includes('@')))
+      throw new BadRequestException('Email khong hop le');
+    if (email) studentData.contactEmail = email;
+
+    try {
+      return await this.database.$transaction(async (transaction) => {
+        const student = await transaction.student.findFirst({
+          where: {
+            id,
+            institutionId: actor.institutionId,
+            ...(actor.role !== 'admin'
+              ? {
+                  OR: [
+                    { enrollments: { some: { campusId: actor.campusId } } },
+                    { profileCampusId: actor.campusId },
+                    {
+                      account: {
+                        memberships: { some: { campusId: actor.campusId } },
+                      },
+                    },
+                  ],
+                }
+              : {}),
+          },
+          include: { account: { select: { id: true, email: true } } },
+        });
+        if (!student)
+          throw new NotFoundException('Khong tim thay ho so sinh vien');
+
+        const updated = await transaction.student.update({
+          where: { id: student.id },
+          data: studentData,
+        });
+        if (student.account && (name || email)) {
+          await transaction.account.update({
+            where: { id: student.account.id },
+            data: {
+              ...(name ? { displayName: name } : {}),
+              ...(email ? { email } : {}),
+            },
+          });
+        }
+        await transaction.auditLog.create({
+          data: {
+            institutionId: actor.institutionId,
+            actorId: actor.id,
+            actorEmail: actor.email,
+            action: 'UPDATE_STUDENT',
+            target: student.id,
+            result: 'SUCCESS',
+          },
+        });
+        return {
+          success: true,
+          data: {
+            id: updated.id,
+            studentId: updated.studentCode,
+            name: updated.fullName,
+            email: updated.contactEmail,
+            dob: updated.dateOfBirth?.toISOString().slice(0, 10) || null,
+          },
+        };
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        throw new ConflictException('Email tai khoan sinh vien da ton tai');
+      throw error;
+    }
+  }
+
+  async remove(id: string, actor: AuthActor) {
+    this.staff(actor);
+    return this.database.$transaction(async (transaction) => {
+      const student = await transaction.student.findFirst({
+        where: {
+          id,
+          institutionId: actor.institutionId,
+          ...(actor.role !== 'admin'
+            ? {
+                OR: [
+                  { enrollments: { some: { campusId: actor.campusId } } },
+                  { profileCampusId: actor.campusId },
+                  {
+                    account: {
+                      memberships: { some: { campusId: actor.campusId } },
+                    },
+                  },
+                ],
+              }
+            : {}),
+        },
+        select: {
+          id: true,
+          account: { select: { id: true } },
+          _count: { select: { enrollments: true, graduations: true } },
+        },
+      });
+      if (!student)
+        throw new NotFoundException('Khong tim thay ho so sinh vien');
+      if (student.account)
+        throw new ConflictException(
+          'Khong the xoa ho so da gan tai khoan sinh vien',
+        );
+      if (student._count.enrollments || student._count.graduations)
+        throw new ConflictException(
+          'Khong the xoa ho so da co du lieu dao tao hoac tot nghiep',
+        );
+
+      await transaction.student.delete({ where: { id: student.id } });
+      await transaction.auditLog.create({
+        data: {
+          institutionId: actor.institutionId,
+          actorId: actor.id,
+          actorEmail: actor.email,
+          action: 'DELETE_STUDENT',
+          target: student.id,
+          result: 'SUCCESS',
+        },
+      });
+      return { success: true, id: student.id };
+    });
   }
 
   async importFromExcel(fileName: string, fileData: string, actor: AuthActor) {

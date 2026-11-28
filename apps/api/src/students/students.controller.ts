@@ -2,6 +2,8 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
+  Delete,
   Param,
   Body,
   Query,
@@ -17,6 +19,7 @@ import { JwtAuthGuard } from '../auth/jwt.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CreateStudentDto } from '../common/dto/create-student.dto';
+import { UpdateStudentDto } from '../common/dto/update-student.dto';
 import { ImportStudentsDto } from '../common/dto/import-students.dto';
 
 @ApiTags('students')
@@ -76,7 +79,26 @@ export class StudentsController {
       body.email,
       body.studentId,
       req.user,
+      { profile: body, createAccount: body.createAccount },
     );
+  }
+
+  @Patch(':id')
+  @UseGuards(RolesGuard)
+  @Roles('university')
+  update(
+    @Param('id') id: string,
+    @Body() body: UpdateStudentDto,
+    @Req() req: any,
+  ) {
+    return this.studentsService.update(id, body, req.user);
+  }
+
+  @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles('university')
+  remove(@Param('id') id: string, @Req() req: any) {
+    return this.studentsService.remove(id, req.user);
   }
 
   @Post('import')

@@ -1,0 +1,7 @@
+﻿loai_kiem_thu,nguoi_thuc_hien,man_hinh,du_lieu_kiem_thu,thao_tac,ket_qua_mong_muon
+DUNG,Cán bộ trường,/students,Nguyễn Văn Test; MSSV 0099999988; test.student@example.test,Bấm Thêm hồ sơ và nhập đầy đủ thông tin rồi Lưu,Tạo hồ sơ mới; hiển thị trong danh sách và ghi nhật ký CREATE_STUDENT
+SAI,Cán bộ trường,/students,MSSV sai định dạng hoặc trùng; email sai,Bấm Lưu khi dữ liệu không hợp lệ,Hệ thống chặn lưu và báo lỗi; không tạo bản ghi mới
+DUNG,Cán bộ trường,/students,Chọn hồ sơ chưa phát hành và bấm Chi tiết > Sửa hồ sơ,Đổi họ tên; ngày sinh; số điện thoại rồi Lưu,Hồ sơ và email liên hệ được cập nhật; nếu có tài khoản thì email đăng nhập đồng bộ; ghi nhật ký UPDATE_STUDENT
+DUNG,Cán bộ trường,/students,Hồ sơ chưa có tài khoản; chưa có đào tạo/tốt nghiệp,Bấm biểu tượng Xóa và xác nhận,Hồ sơ bị xóa; ghi nhật ký DELETE_STUDENT; danh sách tải lại
+SAI,Cán bộ trường,/students,Hồ sơ đã có tài khoản hoặc đã có dữ liệu đào tạo,Bấm Xóa hoặc xác nhận xóa,Hệ thống khóa nút hoặc từ chối thao tác; dữ liệu gốc vẫn còn
+SAI,Sinh viên hoặc tài khoản không thuộc cơ sở,/students,Gọi trực tiếp PATCH/DELETE hồ sơ cơ sở khác,Gửi request bằng URL/API,Hệ thống trả 403/404; không thay đổi dữ liệu

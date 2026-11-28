@@ -117,6 +117,7 @@ model Campus {
   institution   Institution         @relation(fields: [institutionId], references: [id], onDelete: Restrict)
   classes       AcademicClass[]
   enrollments   Enrollment[]
+  studentProfiles Student[]
   memberships   AccountMembership[]
   imports       ImportBatch[]
   diplomas      Diploma[]           @relation("OriginCampus")
@@ -198,6 +199,7 @@ model AcademicClass {
 model Student {
   id            String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   institutionId String             @map("institution_id") @db.Uuid
+  profileCampusId String?          @map("profile_campus_id") @db.Uuid
   studentCode   String             @map("student_code") @db.VarChar(40)
   fullName      String             @map("full_name") @db.VarChar(255)
   dateOfBirth   DateTime?          @map("date_of_birth") @db.Date
@@ -210,12 +212,14 @@ model Student {
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   institution   Institution        @relation(fields: [institutionId], references: [id], onDelete: Restrict)
+  profileCampus Campus?            @relation(fields: [profileCampusId], references: [id], onDelete: Restrict)
   account       Account?
   enrollments   Enrollment[]
   graduations   GraduationRecord[]
 
   @@unique([institutionId, studentCode])
   @@index([institutionId, fullName])
+  @@index([institutionId, profileCampusId])
   @@map("students")
 }
 
