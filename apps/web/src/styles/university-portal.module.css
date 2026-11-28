@@ -84,6 +84,12 @@
   object-fit: contain;
 }
 
+.brand .brandFullLogo {
+  width: auto;
+  max-width: 100%;
+  height: 76px;
+}
+
 .brandText strong {
   color: var(--home-blue);
   font-family: var(--school-font);
@@ -526,6 +532,11 @@
   .brand img {
     width: 52px;
     height: 52px;
+  }
+  .brand .brandFullLogo {
+    width: auto;
+    max-width: 100%;
+    height: 54px;
   }
   .brandText strong {
     font-size: 19px;

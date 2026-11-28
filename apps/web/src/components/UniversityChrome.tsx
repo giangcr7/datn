@@ -10,20 +10,41 @@ import styles from "@/styles/university-portal.module.css";
 type PublicSection = "home" | "search" | "verify" | "account";
 
 export function UniversityBrand({ compact = false }: { compact?: boolean }) {
+  if (compact) {
+    return (
+      <Link
+        className={styles.brand + " " + styles.brandCompact}
+        href="/"
+        aria-label="Trang chủ Đại học Thủy Lợi"
+      >
+        <Image
+          src="/logo-tlu.png"
+          alt="Logo Trường Đại học Thủy Lợi"
+          width={42}
+          height={42}
+          priority
+        />
+        <span className={styles.brandText}>
+          <strong>TRƯỜNG ĐẠI HỌC THỦY LỢI</strong>
+        </span>
+      </Link>
+    );
+  }
   return (
     <Link
-      className={styles.brand + (compact ? " " + styles.brandCompact : "")}
+      className={styles.brand}
       href="/"
       aria-label="Trang chủ Đại học Thủy Lợi"
     >
       <Image
-        src="/logo-tlu.png"
+        src="/logo-tlu-full.png"
         alt="Logo Trường Đại học Thủy Lợi"
-        width={compact ? 42 : 70}
-        height={compact ? 42 : 70}
+        className={styles.brandFullLogo}
+        width={170}
+        height={76}
         priority
       />
-      <span className={styles.brandText}>
+      <span className={styles.brandText + " sr-only"}>
         <strong>TRƯỜNG ĐẠI HỌC THỦY LỢI</strong>
       </span>
     </Link>
