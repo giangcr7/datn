@@ -1196,14 +1196,29 @@ export class RegistryImportService {
     batchId: string,
     actor: AuthActor,
     originType: 'DIGITIZATION' | 'ISSUANCE' = 'ISSUANCE',
+    issuanceBatchId?: string,
   ) {
     this.staff(actor);
     if (!['DIGITIZATION', 'ISSUANCE'].includes(originType))
       throw new BadRequestException('Cách tạo hồ sơ không hợp lệ');
+    if (issuanceBatchId && originType !== 'ISSUANCE')
+      throw new BadRequestException('Chỉ có thể gắn hồ sơ vào đợt phát hành');
     const batch = await this.database.importBatch.findFirst({
       where: { id: batchId, ...this.scope(actor) },
     });
     if (!batch) throw new NotFoundException();
+    if (issuanceBatchId) {
+      const issuanceBatch = await this.database.diplomaIssuanceBatch.findFirst({
+        where: {
+          id: issuanceBatchId,
+          institutionId: actor.institutionId,
+          campusId: actor.campusId,
+        },
+        select: { id: true },
+      });
+      if (!issuanceBatch)
+        throw new NotFoundException('Không tìm thấy đợt phát hành');
+    }
     await this.assertPrintCatalog(actor);
     const rows = await this.database.importRow.findMany({
       where: { batchId, status: 'READY' },
@@ -1259,6 +1274,7 @@ export class RegistryImportService {
               data: {
                 institutionId: batch.institutionId,
                 campusId: batch.campusId,
+                issuanceBatchId,
                 graduationId: graduation.id,
                 certificateNo: input.certificateNo,
                 registryNo: input.registryNo,
@@ -1280,7 +1296,7 @@ export class RegistryImportService {
                 diplomaId,
                 actorId: actor.id,
                 eventType: 'IMPORTED_DRAFT',
-                metadata: { sourceRowId: row.id, originType },
+                metadata: { sourceRowId: row.id, originType, issuanceBatchId },
               },
             });
           }
@@ -1296,7 +1312,12 @@ export class RegistryImportService {
               action: 'COMMIT_IMPORT_ROW',
               target: row.id,
               result: 'SUCCESS',
-              metadata: { graduationId: graduation.id, diplomaId, originType },
+              metadata: {
+                graduationId: graduation.id,
+                diplomaId,
+                originType,
+                issuanceBatchId,
+              },
             },
           });
           return { diplomaId };

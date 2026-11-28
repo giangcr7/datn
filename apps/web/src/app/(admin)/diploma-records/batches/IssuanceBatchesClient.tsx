@@ -20,6 +20,7 @@ import {
   Table,
   Tag,
   Typography,
+  Upload,
   message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -28,6 +29,7 @@ import {
   CheckCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
+  UploadOutlined,
 } from "@ant-design/icons";
 import PageTitle from "@/components/PageTitle";
 import DiplomaPrintDataEditor from "@/components/DiplomaPrintDataEditor";
@@ -41,6 +43,7 @@ import {
   type IssuanceBatchDetail,
   type IssuanceBatchRow,
 } from "@/lib/issuance-batches";
+import type { UploadFile } from "antd/es/upload/interface";
 
 const endpoint = "/api/cert/issuance-batches";
 function detailHref(id: string) {
@@ -55,6 +58,52 @@ function displayDate(date: string | null) {
         timeZone: "UTC",
       })
     : "Chưa ghi nhận";
+}
+
+async function uploadExcelFiles(files: File[], issuanceBatchId: string) {
+  const summary = {
+    files: 0,
+    diplomas: 0,
+    conflicts: 0,
+    failures: [] as string[],
+  };
+  for (const file of files) {
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      const stagedResponse = await fetch("/api/imports/registry", {
+        method: "POST",
+        body: form,
+      });
+      const staged = await stagedResponse.json();
+      if (!stagedResponse.ok)
+        throw new Error(staged.error || "Không thể tải file Excel");
+      const committed = await workflowJson<{
+        imported: number;
+        diplomas: number;
+        conflicts: number;
+      }>(`/api/imports/${encodeURIComponent(staged.batchId)}/commit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          originType: "ISSUANCE",
+          issuanceBatchId,
+        }),
+      });
+      summary.files++;
+      summary.diplomas += committed.diplomas || 0;
+      summary.conflicts += committed.conflicts || 0;
+    } catch (cause) {
+      summary.failures.push(`${file.name}: ${errorText(cause)}`);
+    }
+  }
+  return summary;
+}
+
+function uploadListToFiles(fileList: UploadFile[]) {
+  return fileList.flatMap((file) =>
+    file.originFileObj ? [file.originFileObj as File] : [],
+  );
 }
 
 const identityColumns: ColumnsType<IssuanceBatchRow> = [
@@ -114,6 +163,7 @@ function CreateBatchModal({
   const [form] = Form.useForm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
   async function save() {
     const values = await form.validateFields().catch(() => null);
     if (!values) return;
@@ -125,9 +175,20 @@ function CreateBatchModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(values),
       });
-      message.success(
-        "Đã lập đợt cấp văn bằng. Anh chọn hồ sơ cần đưa vào đợt.",
-      );
+      if (files.length) {
+        const uploaded = await uploadExcelFiles(files, result.data.id);
+        message.success(
+          `Đã lập đợt và xử lý ${uploaded.files}/${files.length} file Excel (${uploaded.diplomas} hồ sơ).`,
+        );
+        if (uploaded.failures.length)
+          message.warning(
+            `File chưa xử lý được: ${uploaded.failures.join("; ")}`,
+          );
+      } else {
+        message.success(
+          "Đã lập đợt cấp văn bằng. Anh chọn hồ sơ hoặc tải nhiều file Excel vào đợt.",
+        );
+      }
       onCreated(result.data.id);
     } catch (cause) {
       setError(errorText(cause));
@@ -162,8 +223,8 @@ function CreateBatchModal({
       <Alert
         type="info"
         showIcon
-        title="Đợt được xác định theo năm phát hành"
-        description="Năm phát hành có thể khác năm tốt nghiệp và phải khớp năm trên ngày cấp văn bằng. Một đợt có thể gồm nhiều quyết định và ngành đào tạo."
+        title="Đợt có thể nhận nhiều file Excel"
+        description="Các file có thể chứa nhiều năm tốt nghiệp hoặc năm cấp khác nhau. Hệ thống vẫn kiểm tra dữ liệu hồ sơ, số hiệu và số vào sổ trước khi tạo bản nháp."
         style={{ marginBottom: 16 }}
       />
       <Form
@@ -205,6 +266,35 @@ function CreateBatchModal({
             </Form.Item>
           </Col>
         </Row>
+        <Form.Item label="File Excel hồ sơ (có thể chọn nhiều file)">
+          <Upload
+            accept=".xlsx"
+            multiple
+            beforeUpload={() => false}
+            fileList={files.map((file) => ({
+              uid: `${file.name}-${file.lastModified}`,
+              name: file.name,
+              status: "done" as const,
+              originFileObj: file as UploadFile["originFileObj"],
+            }))}
+            onChange={({ fileList }) => setFiles(uploadListToFiles(fileList))}
+            onRemove={(file) => {
+              setFiles(
+                files.filter(
+                  (item) => `${item.name}-${item.lastModified}` !== file.uid,
+                ),
+              );
+            }}
+          >
+            <Button icon={<UploadOutlined aria-hidden="true" />}>
+              Chọn nhiều file .xlsx
+            </Button>
+          </Upload>
+          <Typography.Text type="secondary">
+            File được rà soát theo dữ liệu thực tế; không đối chiếu năm phát
+            hành của đợt.
+          </Typography.Text>
+        </Form.Item>
       </Form>
     </Modal>
   );
@@ -227,6 +317,7 @@ function CandidateModal({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -270,6 +361,24 @@ function CandidateModal({
         },
       );
       message.success("Đã thêm " + selected.length + " hồ sơ vào đợt");
+      onAdded();
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function uploadFiles() {
+    if (!files.length) return;
+    setBusy(true);
+    setError("");
+    try {
+      const uploaded = await uploadExcelFiles(files, batch.id);
+      setFiles([]);
+      if (uploaded.failures.length) setError(uploaded.failures.join("\n"));
+      message.success(
+        `Đã xử lý ${uploaded.files}/${files.length} file Excel (${uploaded.diplomas} hồ sơ).`,
+      );
       onAdded();
     } catch (cause) {
       setError(errorText(cause));
@@ -326,6 +435,39 @@ function CandidateModal({
         className="mb-4"
         style={{ marginBottom: 16 }}
       />
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Upload
+          accept=".xlsx"
+          multiple
+          beforeUpload={() => false}
+          fileList={files.map((file) => ({
+            uid: `${file.name}-${file.lastModified}`,
+            name: file.name,
+            status: "done" as const,
+            originFileObj: file as UploadFile["originFileObj"],
+          }))}
+          onChange={({ fileList }) => setFiles(uploadListToFiles(fileList))}
+          onRemove={(file) => {
+            setFiles(
+              files.filter(
+                (item) => `${item.name}-${item.lastModified}` !== file.uid,
+              ),
+            );
+          }}
+        >
+          <Button icon={<UploadOutlined aria-hidden="true" />} disabled={busy}>
+            Chọn nhiều file Excel
+          </Button>
+        </Upload>
+        <Button
+          type="primary"
+          onClick={uploadFiles}
+          disabled={!files.length || busy}
+          loading={busy}
+        >
+          Tải file vào đợt
+        </Button>
+      </Space>
       <Table<IssuanceBatchRow>
         rowKey="uuid"
         columns={identityColumns}

@@ -90,7 +90,12 @@ export class RegistryImportController {
     @Body() body: CommitRegistryDto,
     @Req() req: any,
   ) {
-    return this.service.commit(batchId, req.user, body.originType);
+    return this.service.commit(
+      batchId,
+      req.user,
+      body.originType,
+      body.issuanceBatchId,
+    );
   }
   @Post(':batchId/recheck') recheck(
     @Param('batchId', new ParseUUIDPipe()) batchId: string,

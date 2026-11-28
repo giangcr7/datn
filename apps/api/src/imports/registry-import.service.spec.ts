@@ -85,6 +85,9 @@ describe('Registry import origin and issuance state', () => {
         }),
         update: jest.fn(),
       },
+      diplomaIssuanceBatch: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'issuance-1' }),
+      },
       importRow: {
         findMany: jest.fn().mockResolvedValue([row]),
         groupBy: jest
@@ -169,6 +172,13 @@ describe('Registry import origin and issuance state', () => {
     expect(database.importBatch.findFirst).not.toHaveBeenCalled();
     expect(database.$transaction).not.toHaveBeenCalled();
   });
+  it('rejects an issuance batch target for digitization imports', async () => {
+    const { service, database } = setup();
+    await expect(
+      service.commit('batch-1', maker, 'DIGITIZATION', 'issuance-1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(database.importBatch.findFirst).not.toHaveBeenCalled();
+  });
   it('defaults to new records and validates the HTTP import choice', async () => {
     const defaultBody = plainToInstance(CommitRegistryDto, {});
     expect(defaultBody.originType).toBe('ISSUANCE');
@@ -178,6 +188,13 @@ describe('Registry import origin and issuance state', () => {
         plainToInstance(CommitRegistryDto, { originType: 'ACTIVE' }),
       ),
     ).not.toEqual([]);
+  });
+  it('attaches committed Excel diplomas to the requested issuance batch', async () => {
+    const { service, transaction } = setup();
+    await service.commit('batch-1', maker, 'ISSUANCE', 'issuance-1');
+    expect(transaction.diploma.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ issuanceBatchId: 'issuance-1' }),
+    });
   });
 });
 

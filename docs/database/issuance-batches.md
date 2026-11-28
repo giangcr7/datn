@@ -4,14 +4,14 @@
 
 - Mở **Hồ sơ cấp văn bằng → Phát hành văn bằng** tại `/issue`. Đường dẫn cũ `/diploma-records/batches` tự chuyển đến trang mới.
 - Giữ mô hình một cơ sở chính, một cán bộ duyệt. Admin, sinh viên và cán bộ cơ sở cũ không có quyền quản lý đợt.
-- Đợt là nhóm nghiệp vụ, khác với đợt nhập Excel và khác với block blockchain. Đợt mới được xác định bằng năm phát hành và số đợt; có thể gồm hồ sơ từ nhiều tệp, quyết định, năm tốt nghiệp và ngành. Đợt cũ vẫn giữ phạm vi quyết định, năm tốt nghiệp và ngành ban đầu.
+- Đợt là nhóm nghiệp vụ, khác với đợt nhập Excel và khác với block blockchain. Đợt mới được xác định bằng năm phát hành và số đợt; có thể nhận nhiều tệp Excel, quyết định, năm tốt nghiệp và ngành. Đợt cũ vẫn giữ phạm vi quyết định, năm tốt nghiệp và ngành ban đầu.
 - Không tự gom dữ liệu cũ, sửa nội dung quyết định, ghi ledger, ký lại hoặc thay đổi PDF đã phát hành khi tạo đợt.
 
 ## Sử dụng
 
 1. Nhập/rà soát và lưu hồ sơ tốt nghiệp bằng chức năng hiện có.
-2. Chọn **Lập đợt cấp văn bằng**, nhập năm phát hành và số đợt. Hệ thống tự đặt tên và mã; không cho tạo trùng số đợt trong cùng năm và nhà trường. Năm phát hành có thể khác năm tốt nghiệp nhưng phải trùng năm trên ngày cấp của từng văn bằng.
-3. Mở đợt, chọn **Thêm hồ sơ**. Danh sách chỉ có bản nháp chưa ký, chưa thuộc đợt khác, không phải văn bằng thay thế và đúng phạm vi đợt. Hồ sơ chưa đủ dữ liệu vẫn được gom để xử lý nhưng chưa được ký.
+2. Chọn **Lập đợt cấp văn bằng**, nhập năm phát hành và số đợt, rồi có thể chọn nhiều file Excel ngay trong hộp thoại. Hệ thống tự đặt tên và mã; không cho tạo trùng số đợt trong cùng năm và nhà trường. File được rà soát theo dữ liệu thực tế, không đối chiếu năm cấp với năm phát hành của đợt.
+3. Mở đợt, chọn **Thêm hồ sơ** để chọn thêm nhiều file Excel hoặc bản nháp có sẵn. Danh sách chỉ có bản nháp chưa ký, chưa thuộc đợt khác, không phải văn bằng thay thế và đúng phạm vi đợt. Hồ sơ chưa đủ dữ liệu vẫn được gom để xử lý nhưng chưa được ký.
 4. **Kiểm tra lại đợt** đọc toàn bộ hồ sơ trong một snapshot CSDL nhất quán. Bảng ghi cụ thể các lỗi; liên kết sửa dữ liệu nhập mở đúng đợt/dòng nguồn. Có thể bổ sung thông tin in, xem trước PDF bằng chức năng sẵn có.
 5. Chọn các hồ sơ đủ điều kiện trên trang hiện tại, xem danh sách xác nhận rồi **Duyệt và ký**. Server kiểm tra lại quyền, liên kết đợt, thời điểm cập nhật, mã kiểm tra nội dung (kể cả thông tin sinh viên/ngành liên quan) và điều kiện ngay dưới khóa bản ghi trước khi dùng luồng ký/phát hành hiện có.
 6. Kết quả ghi riêng từng hồ sơ. Hồ sơ thành công được ký và đưa vào hàng đợi blockchain; hồ sơ lỗi có lý do riêng, không hủy kết quả của hồ sơ khác. Nếu mất kết nối, không tự gửi lại; tải lại để đối chiếu trạng thái.
@@ -48,6 +48,8 @@ Body lập đợt:
 ```json
 { "issuanceYear": 2026, "batchNumber": 1 }
 ```
+
+File Excel được staging qua `/imports/registry`, sau đó commit với body `{ "originType": "ISSUANCE", "issuanceBatchId": "<UUID đợt>" }` để các dòng hợp lệ được gắn thẳng vào đợt. Có thể lặp lại request cho nhiều file; dòng cần rà soát vẫn giữ ở màn hình **Kiểm tra dữ liệu**.
 
 Thêm/gỡ: `{ "diplomaIds": ["<UUID hồ sơ>"] }`. Duyệt/ký dùng timestamp của lần GET kiểm tra mới nhất:
 

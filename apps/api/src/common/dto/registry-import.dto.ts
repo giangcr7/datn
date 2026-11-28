@@ -3,6 +3,7 @@ import {
   IsIn,
   IsNotEmpty,
   IsObject,
+  IsOptional,
   IsString,
   IsUUID,
   MaxLength,
@@ -14,6 +15,7 @@ export class RegistryImportDto {
 export class CommitRegistryDto {
   @IsIn(['DIGITIZATION', 'ISSUANCE'])
   originType: 'DIGITIZATION' | 'ISSUANCE' = 'ISSUANCE';
+  @IsOptional() @IsUUID() issuanceBatchId?: string;
 }
 export class ReviewRegistryRowDto {
   @IsObject() corrections!: Record<string, unknown>;

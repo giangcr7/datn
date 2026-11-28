@@ -1,0 +1,6 @@
+loai_kiem_thu,nguoi_thuc_hien,man_hinh,tep_excel,noi_dung_de_nghi,du_lieu_kiem_tra,ket_qua_mong_muon
+DUNG,Can bo duyet,/issue,ho_so_2024.xlsx,Mo dot phat hanh nam 2026 va chon 1 file Excel,Tep co ngay cap nam 2024 va nam tot nghiep 2024,File duoc staging va cac dong hop le duoc gan vao dot; khong bi tu choi vi khac nam phat hanh
+DUNG,Can bo duyet,/issue,ho_so_2025.xlsx;ho_so_2026.xlsx,Tao dot moi va chon dong thoi nhieu file Excel,Moi file co nhieu sheet hoac nhieu dong hop le,He thong xu ly lan luot tat ca file va hien tong so ho so da gan vao dot
+DUNG,Can bo duyet,/issue,ho_so_2024.xlsx;ho_so_2026.xlsx,Mo dot nam 2026 nhung nap file co nam cap khac nhau,Ngay cap nam 2024 va 2026 trong cung dot,Khong co loi doi chieu nam cua dot; van giu cac kiem tra so hieu trung va du lieu bat buoc
+SAI,Can bo duyet,/issue,ho_so_loi.xlsx,Nap file khong phai Excel hoac qua gioi han,Tep .pdf hoac .xlsx tren 5 MB,Bao loi file khong hop le va khong tao ho so
+SAI,Can bo duyet,/issue,ho_so_trung.xlsx,Nap lai file da staging truoc do,Trung cung noi dung SHA-256,Khong tao ban sao va thong bao file da duoc staging

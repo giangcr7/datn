@@ -210,11 +210,9 @@ describe('issuance batch checks', () => {
     if (field === 'majorNameEn') value.graduation.program.nameEn = null;
     expect(issuanceBatchRow(value).ready).toBe(false);
   });
-  it('requires the diploma issue date to match the issuance year for new batches', () => {
+  it('allows uploaded diplomas from any issuance year in a batch', () => {
     expect(issuanceBatchRow(record(), 2024).ready).toBe(true);
-    expect(issuanceBatchRow(record(), 2026).checkErrors).toContain(
-      'Năm trên ngày cấp không trùng năm phát hành 2026 của đợt',
-    );
+    expect(issuanceBatchRow(record(), 2026).ready).toBe(true);
     expect(issuanceBatchRow(record(), null).ready).toBe(true);
   });
   it('blocks inactive programs and incomplete decisions', () => {
