@@ -33,6 +33,12 @@ import {
   showBrowserNotification,
   type BrowserNotificationPermission,
 } from "@/lib/browser-notifications";
+import {
+  isFcmConfigured,
+  listenToFcmMessages,
+  registerFcmPush,
+  unregisterFcmPush,
+} from "@/lib/firebase-messaging";
 
 interface WorkNotification {
   key: string;
@@ -72,13 +78,81 @@ export default function NotificationBell({
   const [permission, setPermission] =
     useState<BrowserNotificationPermission>("default");
   const [desktopEnabled, setDesktopEnabled] = useState(false);
+  const [fcmEnabled, setFcmEnabled] = useState(false);
   const sequence = useRef(0);
   const marking = useRef(false);
+  const loadRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     setPermission(getBrowserNotificationPermission());
     setDesktopEnabled(isDesktopNotificationsEnabled());
   }, []);
+
+  const syncFcmToken = useCallback(async (enabled: boolean) => {
+    if (!enabled || !isFcmConfigured()) return false;
+    try {
+      const token = await registerFcmPush();
+      if (!token) return false;
+      const response = await fetch("/api/notifications/push-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token,
+          platform: "WEB",
+          userAgent: navigator.userAgent,
+        }),
+      });
+      if (!response.ok) return false;
+      setFcmEnabled(true);
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (permission !== "granted" || !desktopEnabled || !isFcmConfigured())
+      return;
+    let cancelled = false;
+    let unsubscribe: () => void = () => undefined;
+    void syncFcmToken(true).then(() => {
+      if (cancelled) return;
+      void listenToFcmMessages((payload) => {
+        const data = payload.data || {};
+        const key = data.key || "notification";
+        const fingerprint = data.fingerprint || `${key}:${Date.now()}`;
+        const target = new URL(
+          data.href || "/dashboard",
+          window.location.origin,
+        );
+        const href = `${target.pathname}${target.search}${target.hash}`;
+        showBrowserNotification(
+          {
+            key,
+            title: data.title || payload.notification?.title || "DiplomaChain",
+            body:
+              data.body || payload.notification?.body || "Bạn có thông báo mới",
+            href,
+            severity:
+              data.severity === "error" || data.severity === "warning"
+                ? data.severity
+                : "info",
+            fingerprint,
+          },
+          (nextHref) => router.push(nextHref),
+        );
+        markNotificationNotified(key, fingerprint);
+        void loadRef.current?.();
+      }).then((stop) => {
+        if (cancelled) stop();
+        else unsubscribe = stop;
+      });
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [desktopEnabled, permission, router, syncFcmToken]);
 
   const dispatchDesktopAlerts = useCallback(
     (items: WorkNotification[]) => {
@@ -90,7 +164,8 @@ export default function NotificationBell({
       }
       const unreadNew = items.filter(
         (item) =>
-          !item.read && !hasNotificationBeenNotified(item.key, item.fingerprint),
+          !item.read &&
+          !hasNotificationBeenNotified(item.key, item.fingerprint),
       );
       if (unreadNew.length === 0) return;
 
@@ -161,6 +236,7 @@ export default function NotificationBell({
       if (current === sequence.current) setLoading(false);
     }
   }, [dispatchDesktopAlerts]);
+  loadRef.current = load;
 
   const invalidate = useCallback(() => {
     sequence.current++;
@@ -190,6 +266,12 @@ export default function NotificationBell({
     if (nextPermission === "granted") {
       setDesktopEnabled(true);
       setDesktopNotificationsEnabled(true);
+      const pushReady = await syncFcmToken(true);
+      if (isFcmConfigured() && !pushReady) {
+        message.warning(
+          "Đã bật thông báo trình duyệt nhưng chưa đăng ký được FCM. Kiểm tra cấu hình Firebase Web.",
+        );
+      }
       message.success("Đã bật thông báo nổi trên trình duyệt Chrome");
       showBrowserNotification(
         {
@@ -209,9 +291,20 @@ export default function NotificationBell({
     }
   }
 
-  function handleToggleDesktop(checked: boolean) {
+  async function handleToggleDesktop(checked: boolean) {
     setDesktopEnabled(checked);
     setDesktopNotificationsEnabled(checked);
+    if (checked) await syncFcmToken(true);
+    else {
+      const token = await unregisterFcmPush();
+      if (token)
+        await fetch("/api/notifications/push-token", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        }).catch(() => undefined);
+      setFcmEnabled(false);
+    }
     message.info(
       checked
         ? "Đã bật nhận thông báo nổi trên trình duyệt"
@@ -305,10 +398,7 @@ export default function NotificationBell({
         onClose={() => setOpen(false)}
         size="min(480px, 100vw)"
       >
-        <Card
-          size="small"
-          style={{ marginBottom: 16, background: "#f8fafc" }}
-        >
+        <Card size="small" style={{ marginBottom: 16, background: "#f8fafc" }}>
           <Space direction="vertical" size={8} style={{ width: "100%" }}>
             <Space
               style={{ width: "100%", justifyContent: "space-between" }}
@@ -334,8 +424,8 @@ export default function NotificationBell({
               <Space direction="vertical" size={6} style={{ width: "100%" }}>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   Bật để nhận thông báo nổi ngay trên góc màn hình Chrome khi có
-                  cảnh báo bất thường, lỗi blockchain hoặc hồ sơ mới (kể cả khi đang mở
-                  tab khác).
+                  cảnh báo bất thường, lỗi blockchain hoặc hồ sơ mới (kể cả khi
+                  đang mở tab khác).
                 </Typography.Text>
                 <Button
                   size="small"
@@ -350,7 +440,11 @@ export default function NotificationBell({
             {permission === "granted" && (
               <Space wrap size={8}>
                 <Tag color={desktopEnabled ? "green" : "default"}>
-                  {desktopEnabled ? "Đang hoạt động" : "Đang tạm tắt"}
+                  {desktopEnabled
+                    ? fcmEnabled
+                      ? "FCM đang hoạt động"
+                      : "Đang hoạt động"
+                    : "Đang tạm tắt"}
                 </Tag>
                 <Button
                   size="small"

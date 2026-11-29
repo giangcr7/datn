@@ -13,6 +13,7 @@
     "@ant-design/icons": "^6.2.2",
     "@zxing/browser": "^0.2.0",
     "antd": "^6.3.7",
+    "firebase": "^11.10.0",
     "html2canvas": "^1.4.1",
     "html5-qrcode": "^2.3.8",
     "jspdf": "^4.2.1",

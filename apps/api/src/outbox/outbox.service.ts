@@ -104,7 +104,7 @@ export class OutboxService {
                         fullName: true,
                         studentCode: true,
                         contactEmail: true,
-                        account: { select: { email: true } },
+                        account: { select: { id: true, email: true } },
                       },
                     },
                   },
@@ -206,6 +206,7 @@ export class OutboxService {
                 institutionId: event.version.diploma.institutionId,
                 diplomaId: event.version.diploma.id,
                 recipient,
+                recipientAccountId: student.account?.id,
                 payload: {
                   studentName: student.fullName,
                   mssv: student.studentCode,

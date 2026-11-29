@@ -8,6 +8,10 @@ describe('notification delivery worker', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       auditLog: { create: jest.fn().mockResolvedValue({}) },
+      pushDevice: {
+        findMany: jest.fn().mockResolvedValue([]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
     };
     const database = {
       $queryRaw: jest
@@ -35,6 +39,9 @@ describe('notification delivery worker', () => {
           ...overrides,
         }),
       },
+      pushDevice: {
+        findUnique: jest.fn(),
+      },
       $transaction: jest.fn((callback: (tx: typeof transaction) => unknown) =>
         callback(transaction),
       ),
@@ -49,11 +56,21 @@ describe('notification delivery worker', () => {
       operationalEmail: jest.fn().mockReturnValue('ops@example.test'),
       isTelegramConfigured: jest.fn().mockReturnValue(true),
     };
+    const fcm = {
+      isConfigured: jest.fn().mockReturnValue(false),
+      isInvalidTokenError: jest.fn().mockReturnValue(false),
+      send: jest.fn().mockResolvedValue('message-id'),
+    };
     return {
-      service: new NotificationDeliveryService(database as any, notify as any),
+      service: new NotificationDeliveryService(
+        database as any,
+        notify as any,
+        fcm as any,
+      ),
       database,
       transaction,
       notify,
+      fcm,
     };
   }
 
@@ -120,6 +137,89 @@ describe('notification delivery worker', () => {
         result: 'SUCCESS',
       }),
     });
+  });
+
+  it('queues one FCM delivery for each active student device', async () => {
+    const test = fixture();
+    test.fcm.isConfigured.mockReturnValue(true);
+    test.transaction.pushDevice.findMany.mockResolvedValue([
+      { id: 'device-1', tokenHash: 'a'.repeat(64) },
+    ]);
+    await expect(
+      test.service.enqueueDiplomaIssued(test.transaction as any, {
+        institutionId: 'institution-1',
+        diplomaId: 'diploma-1',
+        recipient: null,
+        recipientAccountId: 'account-1',
+        payload: {
+          studentName: 'Student',
+          mssv: '123',
+          certificateNo: 'CERT-1',
+          issueDate: null,
+          verifyUrl: 'http://localhost/verify',
+        },
+      }),
+    ).resolves.toBe(true);
+    expect(test.transaction.notificationDelivery.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          channel: 'FCM',
+          pushDeviceId: 'device-1',
+          recipient: null,
+        }),
+      }),
+    );
+  });
+
+  it('queues an anchor delay push for active operational devices', async () => {
+    const test = fixture();
+    test.fcm.isConfigured.mockReturnValue(true);
+    test.transaction.pushDevice.findMany.mockResolvedValue([
+      { id: 'device-ops', tokenHash: 'b'.repeat(64) },
+    ]);
+    await expect(
+      test.service.enqueueAnchorDelayed(test.transaction as any, {
+        institutionId: 'institution-1',
+        diplomaId: 'diploma-1',
+        anchorId: 'anchor-1',
+        pendingMinutes: 20,
+        thresholdMinutes: 15,
+      }),
+    ).resolves.toBe(1);
+    expect(test.transaction.notificationDelivery.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          channel: 'FCM',
+          eventType: 'ANCHOR_DELAYED',
+          pushDeviceId: 'device-ops',
+        }),
+      }),
+    );
+  });
+
+  it('dispatches an FCM delivery through the registered device token', async () => {
+    const test = fixture({
+      channel: 'FCM',
+      pushDeviceId: 'device-1',
+      payload: {
+        title: 'Anchor delay',
+        body: 'Pending',
+        href: '/explorer',
+        key: 'anchor-delayed',
+        severity: 'warning',
+        fingerprint: 'ANCHOR_DELAYED:anchor-1',
+      },
+    });
+    test.database.pushDevice.findUnique.mockResolvedValue({
+      token: 'fcm-token',
+      active: true,
+    });
+    test.fcm.isConfigured.mockReturnValue(true);
+    await expect(test.service.processOne()).resolves.toBe(true);
+    expect(test.fcm.send).toHaveBeenCalledWith(
+      'fcm-token',
+      expect.objectContaining({ key: 'anchor-delayed' }),
+    );
   });
 
   it('returns a failed delivery to the queue with a backoff after a send error', async () => {

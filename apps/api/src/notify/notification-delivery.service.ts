@@ -1,9 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import type { Prisma } from '../generated/prisma/client';
 import { OUTBOX_MAX_ATTEMPTS } from '../outbox/outbox-policy';
+import { FcmService, type FcmPushPayload } from './fcm.service';
 import { NotifyService } from './notify.service';
 import { NOTIFICATION_MAX_ATTEMPTS } from './notification-delivery-policy';
 
@@ -31,6 +32,7 @@ type DeliveryRecord = {
   attempts: number;
   lockToken: string | null;
   lastError: string | null;
+  pushDeviceId: string | null;
   institutionId: string | null;
   diplomaId: string | null;
   dedupeKey: string;
@@ -44,6 +46,7 @@ export class NotificationDeliveryService {
   constructor(
     private readonly database: DatabaseService,
     private readonly notify: NotifyService,
+    @Optional() private readonly fcm?: FcmService,
   ) {}
 
   async enqueueDiplomaIssued(
@@ -52,29 +55,68 @@ export class NotificationDeliveryService {
       institutionId: string;
       diplomaId: string;
       recipient: string | null | undefined;
+      recipientAccountId?: string | null;
       payload: DiplomaIssuedPayload;
     },
   ) {
     const recipient = input.recipient?.trim().toLowerCase();
-    if (!recipient || !this.notify.isEmailConfigured()) return false;
-
-    await transaction.notificationDelivery.upsert({
-      where: { dedupeKey: `DIPLOMA_ISSUED:${input.diplomaId}` },
-      create: {
-        institutionId: input.institutionId,
-        diplomaId: input.diplomaId,
-        channel: 'EMAIL',
-        eventType: 'DIPLOMA_ISSUED',
-        recipient,
-        dedupeKey: `DIPLOMA_ISSUED:${input.diplomaId}`,
-        payload: input.payload as Prisma.InputJsonValue,
-      },
-      update: {
-        recipient,
-        payload: input.payload as Prisma.InputJsonValue,
-      },
-    });
-    return true;
+    let queued = false;
+    if (recipient && this.notify.isEmailConfigured()) {
+      await transaction.notificationDelivery.upsert({
+        where: { dedupeKey: `DIPLOMA_ISSUED:${input.diplomaId}` },
+        create: {
+          institutionId: input.institutionId,
+          diplomaId: input.diplomaId,
+          channel: 'EMAIL',
+          recipient,
+          eventType: 'DIPLOMA_ISSUED',
+          dedupeKey: `DIPLOMA_ISSUED:${input.diplomaId}`,
+          payload: input.payload as Prisma.InputJsonValue,
+        },
+        update: {
+          recipient,
+          payload: input.payload as Prisma.InputJsonValue,
+        },
+      });
+      queued = true;
+    }
+    if (this.fcm?.isConfigured() && input.recipientAccountId) {
+      const devices = await transaction.pushDevice.findMany({
+        where: { accountId: input.recipientAccountId, active: true },
+        select: { id: true, tokenHash: true },
+      });
+      const pushPayload: FcmPushPayload = {
+        title: 'Văn bằng đã phát hành và có thể xác thực',
+        body: `Văn bằng ${input.payload.certificateNo} đã được ghi nhận trên blockchain.`,
+        href: '/student/dashboard',
+        key: 'student-diploma-issued',
+        severity: 'info',
+        fingerprint: `DIPLOMA_ISSUED:${input.diplomaId}`,
+      };
+      for (const device of devices) {
+        await transaction.notificationDelivery.upsert({
+          where: {
+            dedupeKey: `DIPLOMA_ISSUED:${input.diplomaId}:FCM:${device.tokenHash}`,
+          },
+          create: {
+            institutionId: input.institutionId,
+            diplomaId: input.diplomaId,
+            pushDeviceId: device.id,
+            channel: 'FCM',
+            eventType: 'DIPLOMA_ISSUED',
+            recipient: null,
+            dedupeKey: `DIPLOMA_ISSUED:${input.diplomaId}:FCM:${device.tokenHash}`,
+            payload: pushPayload as Prisma.InputJsonValue,
+          },
+          update: {
+            recipient: null,
+            payload: pushPayload as Prisma.InputJsonValue,
+          },
+        });
+        queued = true;
+      }
+    }
+    return queued;
   }
 
   async enqueueBlockchainFailure(
@@ -139,6 +181,111 @@ export class NotificationDeliveryService {
       queued++;
     }
 
+    if (this.fcm?.isConfigured()) {
+      const devices = await transaction.pushDevice.findMany({
+        where: {
+          active: true,
+          account: {
+            memberships: {
+              some: {
+                active: true,
+                role: { in: ['ADMIN', 'UNIVERSITY'] },
+                campus: { institutionId: input.institutionId, active: true },
+              },
+            },
+          },
+        },
+        select: { id: true, tokenHash: true },
+      });
+      const pushPayload: FcmPushPayload = {
+        title: exhausted
+          ? 'Blockchain hết lượt retry'
+          : 'Blockchain gặp lỗi, đã xếp hàng retry',
+        body: payload.lines.join(' · '),
+        href: '/explorer',
+        key: exhausted ? 'blockchain-failed' : 'blockchain-delayed',
+        severity: exhausted ? 'error' : 'warning',
+        fingerprint: `${baseKey}:FCM`,
+      };
+      for (const device of devices) {
+        const dedupeKey = `${baseKey}:FCM:${device.tokenHash}`;
+        await transaction.notificationDelivery.upsert({
+          where: { dedupeKey },
+          create: {
+            institutionId: input.institutionId,
+            diplomaId: input.diplomaId,
+            pushDeviceId: device.id,
+            channel: 'FCM',
+            eventType,
+            recipient: null,
+            dedupeKey,
+            payload: pushPayload as Prisma.InputJsonValue,
+          },
+          update: {
+            recipient: null,
+            payload: pushPayload as Prisma.InputJsonValue,
+          },
+        });
+        queued++;
+      }
+    }
+
+    return queued;
+  }
+
+  async enqueueAnchorDelayed(
+    transaction: TransactionClient,
+    input: {
+      institutionId: string;
+      diplomaId: string;
+      anchorId: string;
+      pendingMinutes: number;
+      thresholdMinutes: number;
+    },
+  ) {
+    if (!this.fcm?.isConfigured()) return 0;
+    const devices = await transaction.pushDevice.findMany({
+      where: {
+        active: true,
+        account: {
+          memberships: {
+            some: {
+              active: true,
+              role: { in: ['ADMIN', 'UNIVERSITY'] },
+              campus: { institutionId: input.institutionId, active: true },
+            },
+          },
+        },
+      },
+      select: { id: true, tokenHash: true },
+    });
+    const payload: FcmPushPayload = {
+      title: 'Anchor blockchain chờ xử lý',
+      body: `Anchor của văn bằng đang chờ ${input.pendingMinutes} phút (ngưỡng ${input.thresholdMinutes} phút).`,
+      href: '/explorer',
+      key: 'anchor-delayed',
+      severity: input.thresholdMinutes >= 1440 ? 'error' : 'warning',
+      fingerprint: `ANCHOR_DELAYED:${input.anchorId}:${input.thresholdMinutes}`,
+    };
+    let queued = 0;
+    for (const device of devices) {
+      const dedupeKey = `ANCHOR_DELAYED:${input.anchorId}:${input.thresholdMinutes}:FCM:${device.tokenHash}`;
+      await transaction.notificationDelivery.upsert({
+        where: { dedupeKey },
+        create: {
+          institutionId: input.institutionId,
+          diplomaId: input.diplomaId,
+          pushDeviceId: device.id,
+          channel: 'FCM',
+          eventType: 'ANCHOR_DELAYED',
+          recipient: null,
+          dedupeKey,
+          payload: payload as Prisma.InputJsonValue,
+        },
+        update: { recipient: null, payload: payload as Prisma.InputJsonValue },
+      });
+      queued++;
+    }
     return queued;
   }
 
@@ -192,9 +339,10 @@ export class NotificationDeliveryService {
     `;
     if (!claimed[0]) return false;
     if (claimed[0].status === 'FAILED') {
-      const delivery = (await this.database.notificationDelivery.findUniqueOrThrow({
-        where: { id: claimed[0].id },
-      })) as DeliveryRecord;
+      const delivery =
+        (await this.database.notificationDelivery.findUniqueOrThrow({
+          where: { id: claimed[0].id },
+        })) as DeliveryRecord;
       await this.database.$transaction(async (transaction) => {
         await transaction.auditLog.create({
           data: {
@@ -281,6 +429,16 @@ export class NotificationDeliveryService {
             lastError: message,
           },
         });
+        if (
+          delivery.channel === 'FCM' &&
+          this.fcm?.isInvalidTokenError(error) &&
+          delivery.pushDeviceId
+        ) {
+          await transaction.pushDevice.updateMany({
+            where: { id: delivery.pushDeviceId },
+            data: { active: false, lastSeenAt: new Date() },
+          });
+        }
         if (changed.count && exhausted)
           await transaction.auditLog.create({
             data: {
@@ -329,6 +487,16 @@ export class NotificationDeliveryService {
       );
       if (!result.sent) throw new Error(result.message);
       return result;
+    }
+    if (delivery.channel === 'FCM') {
+      if (!delivery.pushDeviceId) throw new Error('Missing FCM push device');
+      const device = await this.database.pushDevice.findUnique({
+        where: { id: delivery.pushDeviceId },
+        select: { token: true, active: true },
+      });
+      if (!device?.active) throw new Error('FCM push device is inactive');
+      if (!this.fcm) throw new Error('FCM service is unavailable');
+      return this.fcm.send(device.token, delivery.payload as FcmPushPayload);
     }
     throw new Error(`Unsupported notification channel: ${delivery.channel}`);
   }

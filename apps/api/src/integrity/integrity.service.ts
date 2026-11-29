@@ -19,6 +19,7 @@ import {
   legacyHash,
 } from '../database/diploma-hash';
 import { OUTBOX_MAX_ATTEMPTS } from '../outbox/outbox-policy';
+import { NotificationDeliveryService } from '../notify/notification-delivery.service';
 import type { AuthActor } from '../auth/auth-actor';
 import {
   aggregateRisk,
@@ -134,6 +135,7 @@ export class IntegrityService {
     private readonly database: DatabaseService,
     private readonly fabric: FabricService,
     @Optional() private readonly notify?: NotifyService,
+    @Optional() private readonly notifications?: NotificationDeliveryService,
   ) {}
 
   @Cron('0 2 * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -161,12 +163,14 @@ export class IntegrityService {
       orderBy: { createdAt: 'asc' },
       take: MAX_SCAN_LIMIT,
       select: {
+        id: true,
         createdAt: true,
         version: {
           select: {
             diploma: {
               select: {
                 id: true,
+                institutionId: true,
                 status: true,
                 workflowStatus: true,
                 approvedAt: true,
@@ -181,7 +185,7 @@ export class IntegrityService {
       const diploma = anchor.version.diploma;
       const pendingSince = diploma.approvedAt || anchor.createdAt;
       const delayed = Date.now() - pendingSince.getTime() >= ANCHOR_GRACE_MS;
-      await this.persistCandidate(
+      const candidateResult = await this.persistCandidate(
         makeCandidate({
           diplomaId: diploma.id,
           type: delayed ? 'ANCHOR_PENDING_TOO_LONG' : 'ANCHOR_NOT_COMMITTED',
@@ -199,6 +203,41 @@ export class IntegrityService {
           },
         }),
       );
+      if (this.notifications && candidateResult.created) {
+        const pendingMinutes = Math.max(
+          0,
+          Math.round((Date.now() - pendingSince.getTime()) / 60000),
+        );
+        await this.database.$transaction(async (transaction) => {
+          const queued = await this.notifications!.enqueueAnchorDelayed(
+            transaction,
+            {
+              institutionId: diploma.institutionId,
+              diplomaId: diploma.id,
+              anchorId: anchor.id,
+              pendingMinutes,
+              thresholdMinutes: delayed ? 1440 : 15,
+            },
+          );
+          if (queued > 0) {
+            await transaction.auditLog.create({
+              data: {
+                actorEmail: 'system',
+                institutionId: diploma.institutionId,
+                action: 'QUEUE_NOTIFICATION',
+                target: diploma.id,
+                result: 'SUCCESS',
+                metadata: {
+                  eventType: 'ANCHOR_DELAYED',
+                  channel: 'FCM',
+                  channels: queued,
+                  anchorId: anchor.id,
+                },
+              },
+            });
+          }
+        });
+      }
     }
   }
 
