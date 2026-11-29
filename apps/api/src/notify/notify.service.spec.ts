@@ -98,4 +98,26 @@ describe('NotifyService email transport', () => {
 
     expect(nodemailer.createTransport).not.toHaveBeenCalled();
   });
+
+  it('escapes dynamic values in automation email HTML', async () => {
+    const service = new NotifyService();
+    await service.sendDiplomaIssued('student@school.edu', {
+      studentName: '<Student>',
+      mssv: '123',
+      certificateNo: 'CERT-1',
+      issueDate: '2026-11-29',
+      verifyUrl: 'https://school.example/verify?proof=1&x=2',
+    });
+
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        html: expect.stringContaining('&lt;Student&gt;'),
+      }),
+    );
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        html: expect.stringContaining('proof=1&amp;x=2'),
+      }),
+    );
+  });
 });

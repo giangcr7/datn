@@ -8,6 +8,8 @@ export function inboxQuery(actor: AuthActor, now: Date) {
   const technical = actor.role !== 'student';
   const studentScope = Prisma.sql`${actor.role === 'student'} AND d.institution_id = ${actor.institutionId}::uuid
     AND r.requester_id = ${actor.id}::uuid AND g.student_id = ${actor.studentId}::uuid`;
+  const studentDiplomaScope = Prisma.sql`${actor.role === 'student'} AND d.institution_id = ${actor.institutionId}::uuid
+    AND g.student_id = ${actor.studentId}::uuid`;
   const delayedBefore = new Date(now.getTime() - 15 * 60 * 1000);
   const resultsAfter = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
   return Prisma.sql`
@@ -38,6 +40,14 @@ export function inboxQuery(actor: AuthActor, now: Date) {
         r.id, r.revision::text FROM diploma_change_requests r JOIN diplomas d ON d.id = r.diploma_id
       JOIN graduation_records g ON g.id = d.graduation_id
       WHERE ${studentScope} AND (r.status IN ('NEEDS_INFORMATION','IN_REVIEW') OR (r.status IN ('RESOLVED','REJECTED') AND r.updated_at >= ${resultsAfter}))
+      UNION ALL
+      SELECT 'student-diploma-issued', e.id, e.created_at::text
+      FROM diploma_events e JOIN diplomas d ON d.id = e.diploma_id
+      JOIN graduation_records g ON g.id = d.graduation_id
+      WHERE ${studentDiplomaScope}
+        AND e.event_type = 'ANCHOR_COMMITTED'
+        AND e.metadata->>'action' = 'ISSUE'
+        AND e.created_at >= ${resultsAfter}
       UNION ALL
       SELECT 'student-share-viewed', s.id, s.last_accessed_at::text
       FROM diploma_shares s

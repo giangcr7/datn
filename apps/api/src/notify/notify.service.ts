@@ -27,6 +27,31 @@ export class NotifyService {
       : pass;
   }
 
+  private escapeHtml(value: string) {
+    return value.replace(
+      /[&<>"']/g,
+      (character) =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+          character
+        ] || character,
+    );
+  }
+
+  isEmailConfigured() {
+    const user = this.emailUser();
+    const pass = this.emailPassword();
+    return !!(
+      user &&
+      pass &&
+      !/@(example\.com|example\.test|invalid)$/i.test(user) &&
+      !/^(secret123|password|changeme)$/i.test(pass)
+    );
+  }
+
+  operationalEmail() {
+    return process.env.NOTIFICATION_ADMIN_EMAIL?.trim() || this.emailUser();
+  }
+
   private ensureConfigured() {
     const user = this.emailUser();
     const pass = this.emailPassword();
@@ -370,6 +395,68 @@ export class NotifyService {
     }
   }
 
+  async sendDiplomaIssued(
+    to: string,
+    data: {
+      studentName: string;
+      mssv: string;
+      certificateNo: string;
+      issueDate: string | null;
+      verifyUrl: string;
+    },
+  ) {
+    const studentName = this.escapeHtml(data.studentName || 'Sinh vien');
+    const certificateNo = this.escapeHtml(data.certificateNo);
+    const issueDate = this.escapeHtml(data.issueDate || 'Chua cap nhat');
+    const verifyUrl = this.escapeHtml(data.verifyUrl);
+    await this.getTransporter().sendMail({
+      from: this.emailFrom(),
+      to,
+      subject: 'Van bang da duoc phat hanh - DiplomaChain',
+      text:
+        `Xin chao ${data.studentName || 'Sinh vien'},\n\n` +
+        'Van bang cua ban da duoc phat hanh va ghi nhan tren blockchain.\n' +
+        `So hieu: ${data.certificateNo}\n` +
+        `Ngay cap: ${data.issueDate || 'Chua cap nhat'}\n\n` +
+        `Xac thuc van bang: ${data.verifyUrl}`,
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto">
+          <div style="background:#0056b3;padding:24px;text-align:center;color:#fff">
+            <h2 style="margin:0">DiplomaChain</h2>
+          </div>
+          <div style="padding:28px;background:#fff;color:#333">
+            <p>Xin chao <strong>${studentName}</strong>,</p>
+            <p>Van bang cua ban da duoc phat hanh va co the xac thuc tren blockchain.</p>
+            <p><strong>So hieu:</strong> ${certificateNo}</p>
+            <p><strong>Ngay cap:</strong> ${issueDate}</p>
+            <p><a href="${verifyUrl}" style="display:inline-block;background:#0056b3;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">Xac thuc van bang</a></p>
+          </div>
+        </div>
+      `,
+    });
+  }
+
+  async sendOperationalAlertEmail(to: string, title: string, lines: string[]) {
+    const safeTitle = this.escapeHtml(title);
+    const safeLines = lines.map((line) => this.escapeHtml(line));
+    await this.getTransporter().sendMail({
+      from: this.emailFrom(),
+      to,
+      subject: `[DiplomaChain] ${title}`,
+      text: [title, '', ...lines].join('\n'),
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:650px;margin:0 auto">
+          <div style="background:#b42318;padding:20px;color:#fff">
+            <h2 style="margin:0">${safeTitle}</h2>
+          </div>
+          <div style="padding:24px;background:#fff;color:#333">
+            <ul>${safeLines.map((line) => `<li>${line}</li>`).join('')}</ul>
+          </div>
+        </div>
+      `,
+    });
+  }
+
   isTelegramConfigured(): boolean {
     return !!(
       process.env.TELEGRAM_BOT_TOKEN?.trim() &&
@@ -415,10 +502,15 @@ export class NotifyService {
       );
       if (!response.ok) {
         const body = await response.text().catch(() => '');
-        throw new Error(`Telegram HTTP ${response.status}: ${body.slice(0, 120)}`);
+        throw new Error(
+          `Telegram HTTP ${response.status}: ${body.slice(0, 120)}`,
+        );
       }
       this.logger.log(`Đã gửi cảnh báo Telegram: ${title}`);
-      return { sent: true, message: 'Đã gửi thông báo qua Telegram thành công' };
+      return {
+        sent: true,
+        message: 'Đã gửi thông báo qua Telegram thành công',
+      };
     } catch (error: any) {
       this.logger.warn(`Gửi Telegram thất bại: ${error?.message || error}`);
       if (options.strict) {

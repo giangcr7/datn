@@ -392,6 +392,30 @@ model DiplomaShare {
   @@map("diploma_shares")
 }
 
+model NotificationDelivery {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  institutionId String? @map("institution_id") @db.Uuid
+  diplomaId    String?  @map("diploma_id") @db.Uuid
+  channel      String   @db.VarChar(20)
+  eventType    String   @map("event_type") @db.VarChar(80)
+  recipient    String?  @db.VarChar(320)
+  dedupeKey    String   @unique @map("dedupe_key") @db.VarChar(180)
+  payload      Json     @db.JsonB
+  status       String   @default("PENDING") @db.VarChar(20)
+  attempts     Int      @default(0)
+  availableAt  DateTime @default(now()) @map("available_at") @db.Timestamptz(3)
+  lockedUntil  DateTime? @map("locked_until") @db.Timestamptz(3)
+  lockToken    String?  @map("lock_token") @db.Uuid
+  lastError    String?  @map("last_error") @db.Text
+  sentAt       DateTime? @map("sent_at") @db.Timestamptz(3)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, availableAt, lockedUntil])
+  @@index([institutionId, createdAt])
+  @@index([diplomaId, createdAt])
+  @@map("notification_deliveries")
+}
+
 model DiplomaVersion {
   id            String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   diplomaId     String             @map("diploma_id") @db.Uuid

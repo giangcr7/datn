@@ -148,6 +148,60 @@ export class IntegrityService {
     await this.runAnomalyScan(7, 500);
   }
 
+  @Cron('*/5 * * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
+  async runAnchorSlaCheck() {
+    if (!this.fabric.enabled) return;
+    const delayedBefore = new Date(Date.now() - 15 * 60 * 1000);
+    const anchors = await this.database.blockchainAnchor.findMany({
+      where: {
+        eventType: 'ISSUE',
+        status: { in: ['QUEUED', 'SUBMITTED'] },
+        createdAt: { lte: delayedBefore },
+      },
+      orderBy: { createdAt: 'asc' },
+      take: MAX_SCAN_LIMIT,
+      select: {
+        createdAt: true,
+        version: {
+          select: {
+            diploma: {
+              select: {
+                id: true,
+                status: true,
+                workflowStatus: true,
+                approvedAt: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    for (const anchor of anchors) {
+      const diploma = anchor.version.diploma;
+      const pendingSince = diploma.approvedAt || anchor.createdAt;
+      const delayed = Date.now() - pendingSince.getTime() >= ANCHOR_GRACE_MS;
+      await this.persistCandidate(
+        makeCandidate({
+          diplomaId: diploma.id,
+          type: delayed ? 'ANCHOR_PENDING_TOO_LONG' : 'ANCHOR_NOT_COMMITTED',
+          riskScore: delayed ? 65 : 30,
+          source: 'INTEGRITY',
+          evidence: {
+            workflowStatus: diploma.workflowStatus,
+            diplomaStatus: diploma.status,
+            anchorStatus: 'PENDING',
+            pendingMinutes: Math.max(
+              0,
+              Math.round((Date.now() - pendingSince.getTime()) / 60000),
+            ),
+            thresholdMinutes: delayed ? 1440 : 15,
+          },
+        }),
+      );
+    }
+  }
+
   async debugCount() {
     return {
       total: await this.database.diploma.count(),

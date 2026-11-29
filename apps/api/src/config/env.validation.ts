@@ -21,9 +21,12 @@ export const envValidationSchema = Joi.object({
   DATABASE_URL: Joi.string().uri().required(),
   JWT_SECRET: Joi.string().min(32).required(),
   EMAIL_USER: Joi.string().allow('').optional(),
+  NOTIFICATION_ADMIN_EMAIL: Joi.string().allow('').optional(),
   EMAIL_PASS: Joi.string().allow('').optional(),
   EMAIL_FROM: Joi.string().allow('').optional(),
   EMAIL_SERVICE: Joi.string().allow('').optional(),
+  TELEGRAM_BOT_TOKEN: Joi.string().allow('').optional(),
+  TELEGRAM_CHAT_ID: Joi.string().allow('').optional(),
   SMTP_HOST: Joi.string().allow('').optional(),
   SMTP_PORT: Joi.number().integer().min(1).max(65535).default(587),
   SMTP_SECURE: Joi.boolean().default(false),
@@ -52,6 +55,7 @@ export const envValidationSchema = Joi.object({
   LOG_LEVEL: Joi.string().valid('error', 'warn', 'info', 'debug').optional(),
   PUBLIC_DIRECTORY_ENABLED: Joi.boolean().default(false),
   OUTBOX_ENABLED: Joi.boolean().default(true),
+  NOTIFICATIONS_ENABLED: Joi.boolean().default(true),
   PDF_SIGNING_MODE: Joi.string()
     .valid('disabled', 'demo', 'certificate')
     .default('disabled'),

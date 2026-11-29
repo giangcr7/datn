@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import { FabricService } from '../fabric/fabric.service';
+import { NotificationDeliveryService } from '../notify/notification-delivery.service';
 import { OUTBOX_MAX_ATTEMPTS } from './outbox-policy';
 
 @Injectable()
@@ -12,6 +13,7 @@ export class OutboxService {
   constructor(
     private readonly database: DatabaseService,
     private readonly fabric: FabricService,
+    @Optional() private readonly notifications?: NotificationDeliveryService,
   ) {}
   @Interval(5000)
   async tick() {
@@ -35,7 +37,13 @@ export class OutboxService {
   async processOne() {
     const lockToken = randomUUID();
     const claimed = await this.database.$queryRaw<
-      { id: string; status: string }[]
+      {
+        id: string;
+        status: string;
+        versionId: string;
+        eventType: string;
+        lastError: string | null;
+      }[]
     >`
       WITH candidate AS (
         SELECT candidate_event.id FROM outbox_events candidate_event
@@ -67,15 +75,43 @@ export class OutboxService {
         FROM claimed WHERE claimed.status = 'FAILED' AND anchor.version_id = claimed.version_id
           AND anchor.event_type = claimed.event_type AND anchor.status <> 'COMMITTED'
         RETURNING anchor.id
-      ) SELECT id, status FROM claimed
+      ) SELECT id, status, version_id AS "versionId", event_type AS "eventType", last_error AS "lastError" FROM claimed
     `;
     if (!claimed[0]) return false;
-    if (claimed[0].status === 'FAILED') return true;
+    if (claimed[0].status === 'FAILED') {
+      await this.enqueueFailureAlert(
+        claimed[0].id,
+        claimed[0].lastError || 'Retry exhausted',
+        true,
+      );
+      return true;
+    }
     const event = await this.database.outboxEvent.findUniqueOrThrow({
       where: { id: claimed[0].id },
       include: {
         version: {
-          include: { diploma: { select: { institutionId: true } } },
+          include: {
+            diploma: {
+              select: {
+                id: true,
+                institutionId: true,
+                certificateNo: true,
+                issuedOn: true,
+                graduation: {
+                  select: {
+                    student: {
+                      select: {
+                        fullName: true,
+                        studentCode: true,
+                        contactEmail: true,
+                        account: { select: { email: true } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
       },
     });
@@ -154,6 +190,50 @@ export class OutboxService {
             },
           },
         });
+        if (event.eventType === 'ISSUE' && this.notifications) {
+          const student = event.version.diploma.graduation.student;
+          const recipient = student.account?.email || student.contactEmail;
+          const verifyUrl = new URL(
+            '/verify',
+            (process.env.WEB_URL || 'http://localhost:3000').replace(/\/$/, ''),
+          );
+          verifyUrl.searchParams.set(
+            'proof',
+            JSON.stringify({ uuid: event.version.diploma.id }),
+          );
+          const queued = this.notifications
+            ? await this.notifications.enqueueDiplomaIssued(transaction, {
+                institutionId: event.version.diploma.institutionId,
+                diplomaId: event.version.diploma.id,
+                recipient,
+                payload: {
+                  studentName: student.fullName,
+                  mssv: student.studentCode,
+                  certificateNo: event.version.diploma.certificateNo,
+                  issueDate:
+                    event.version.diploma.issuedOn
+                      ?.toISOString()
+                      .slice(0, 10) || null,
+                  verifyUrl: verifyUrl.toString(),
+                },
+              })
+            : false;
+          if (queued)
+            await transaction.auditLog.create({
+              data: {
+                actorEmail: 'system',
+                institutionId: event.version.diploma.institutionId,
+                action: 'QUEUE_NOTIFICATION',
+                target: event.version.diploma.id,
+                result: 'SUCCESS',
+                metadata: {
+                  eventType: 'DIPLOMA_ISSUED',
+                  channel: 'EMAIL',
+                  outboxId: event.id,
+                },
+              },
+            });
+        }
         await transaction.auditLog.create({
           data: {
             actorEmail: 'system',
@@ -180,6 +260,7 @@ export class OutboxService {
         error instanceof Error
           ? error.message.slice(0, 1500)
           : 'Unknown blockchain error';
+      const notifications = this.notifications;
       await this.database.$transaction(async (transaction) => {
         const changed = await transaction.outboxEvent.updateMany({
           where: { id: event.id, lockToken, status: 'PROCESSING' },
@@ -195,7 +276,7 @@ export class OutboxService {
             lastError: message,
           },
         });
-        if (changed.count)
+        if (changed.count) {
           await transaction.blockchainAnchor.update({
             where: {
               versionId_eventType: {
@@ -205,11 +286,89 @@ export class OutboxService {
             },
             data: { status: 'FAILED', lastError: message },
           });
+          if (event.attempts === 1 || event.attempts >= OUTBOX_MAX_ATTEMPTS) {
+            const queued = notifications
+              ? await notifications.enqueueBlockchainFailure(transaction, {
+                  institutionId: event.version.diploma.institutionId,
+                  diplomaId: event.version.diploma.id,
+                  outboxId: event.id,
+                  attempts: event.attempts,
+                  error: message,
+                  exhausted: event.attempts >= OUTBOX_MAX_ATTEMPTS,
+                })
+              : 0;
+            if (queued)
+              await transaction.auditLog.create({
+                data: {
+                  actorEmail: 'system',
+                  institutionId: event.version.diploma.institutionId,
+                  action: 'QUEUE_NOTIFICATION',
+                  target: event.version.diploma.id,
+                  result: 'SUCCESS',
+                  metadata: {
+                    eventType:
+                      event.attempts >= OUTBOX_MAX_ATTEMPTS
+                        ? 'BLOCKCHAIN_RETRY_EXHAUSTED'
+                        : 'BLOCKCHAIN_FAILURE',
+                    channels: queued,
+                    outboxId: event.id,
+                  },
+                },
+              });
+          }
+        }
       });
       this.logger.warn(
         'Anchor chưa đồng bộ; đã lưu retry/dead-letter vào outbox',
       );
     }
     return true;
+  }
+
+  private async enqueueFailureAlert(
+    outboxId: string,
+    error: string,
+    exhausted = false,
+  ) {
+    const notifications = this.notifications;
+    if (!notifications) return;
+    const event = await this.database.outboxEvent.findUnique({
+      where: { id: outboxId },
+      include: {
+        version: {
+          include: {
+            diploma: { select: { id: true, institutionId: true } },
+          },
+        },
+      },
+    });
+    if (!event) return;
+    await this.database.$transaction(async (transaction) => {
+      const queued = await notifications.enqueueBlockchainFailure(transaction, {
+        institutionId: event.version.diploma.institutionId,
+        diplomaId: event.version.diploma.id,
+        outboxId: event.id,
+        attempts: event.attempts,
+        error,
+        exhausted,
+      });
+      if (queued)
+        await transaction.auditLog.create({
+          data: {
+            actorEmail: 'system',
+            institutionId: event.version.diploma.institutionId,
+            action: 'QUEUE_NOTIFICATION',
+            target: event.version.diploma.id,
+            result: 'SUCCESS',
+            metadata: {
+              eventType: exhausted
+                ? 'BLOCKCHAIN_RETRY_EXHAUSTED'
+                : 'BLOCKCHAIN_FAILURE',
+              channels: queued,
+              outboxId: event.id,
+            },
+          },
+        });
+    });
   }
 }

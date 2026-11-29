@@ -58,6 +58,15 @@ describe('work inbox', () => {
         .href,
     ).toBe('/student/requests?status=NEEDS_INFORMATION');
   });
+  it('student issuance notices link to the dashboard', () => {
+    const item = inboxItems(
+      [{ key: 'student-diploma-issued', count: 1, version: 'anchor-1' }],
+      [],
+    )[0];
+    expect(item.title).toBe('Văn bằng đã phát hành và có thể xác thực');
+    expect(item.href).toBe('/student/dashboard');
+    expect(item.severity).toBe('info');
+  });
   it('validates read markers and rejects spoofed keys / fingerprints', async () => {
     expect(
       await validate(

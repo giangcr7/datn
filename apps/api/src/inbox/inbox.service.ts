@@ -90,6 +90,12 @@ export const inboxDefinitions: Record<
     priority: 3,
     severity: 'info',
   },
+  'student-diploma-issued': {
+    title: 'Văn bằng đã phát hành và có thể xác thực',
+    href: '/student/dashboard',
+    priority: 1,
+    severity: 'info',
+  },
   'student-share-viewed': {
     title: 'Nhà tuyển dụng vừa xem văn bằng bạn chia sẻ',
     href: '/student/dashboard',

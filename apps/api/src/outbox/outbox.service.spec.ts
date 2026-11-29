@@ -1,7 +1,7 @@
 import { OutboxService } from './outbox.service';
 
 describe('outbox commit handling', () => {
-  function fixture(response: any, fail = false) {
+  function fixture(response: any, fail = false, notifications?: any) {
     const transaction = {
       outboxEvent: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       blockchainAnchor: {
@@ -31,7 +31,10 @@ describe('outbox commit handling', () => {
     };
     const database = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'event-id' }]),
-      outboxEvent: { findUniqueOrThrow: jest.fn().mockResolvedValue(event) },
+      outboxEvent: {
+        findUniqueOrThrow: jest.fn().mockResolvedValue(event),
+        findUnique: jest.fn().mockResolvedValue(event),
+      },
       $transaction: jest.fn((fn) => fn(transaction)),
     };
     const fabric = {
@@ -41,7 +44,11 @@ describe('outbox commit handling', () => {
         : jest.fn().mockResolvedValue(response),
     };
     return {
-      service: new OutboxService(database as any, fabric as any),
+      service: new OutboxService(
+        database as any,
+        fabric as any,
+        notifications as any,
+      ),
       database,
       transaction,
       fabric,
@@ -141,6 +148,44 @@ describe('outbox commit handling', () => {
     await expect(test.service.processOne()).resolves.toBe(true);
     expect(test.fabric.executeForMsp).not.toHaveBeenCalled();
     expect(test.database.outboxEvent.findUniqueOrThrow).not.toHaveBeenCalled();
+  });
+
+  it('queues an operational notification on the first blockchain failure', async () => {
+    const notifications = {
+      enqueueBlockchainFailure: jest.fn().mockResolvedValue(2),
+    };
+    const test = fixture(null, true, notifications);
+    await test.service.processOne();
+
+    expect(notifications.enqueueBlockchainFailure).toHaveBeenCalledWith(
+      test.transaction,
+      expect.objectContaining({
+        outboxId: 'event-id',
+        attempts: 1,
+        exhausted: false,
+      }),
+    );
+  });
+
+  it('queues an exhausted retry notification after the final blockchain attempt', async () => {
+    const notifications = {
+      enqueueBlockchainFailure: jest.fn().mockResolvedValue(2),
+    };
+    const test = fixture(null, true, notifications);
+    test.database.$queryRaw.mockResolvedValue([
+      { id: 'event-id', status: 'FAILED', lastError: 'final failure' },
+    ]);
+    test.event.attempts = 10;
+    await test.service.processOne();
+
+    expect(notifications.enqueueBlockchainFailure).toHaveBeenCalledWith(
+      test.transaction,
+      expect.objectContaining({
+        outboxId: 'event-id',
+        attempts: 10,
+        exhausted: true,
+      }),
+    );
   });
 
   it.each([
