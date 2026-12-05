@@ -13,6 +13,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Progress,
   Row,
   Select,
   Space,
@@ -29,6 +30,7 @@ import {
   CheckCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
+  ThunderboltOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
 import PageTitle from "@/components/PageTitle";
@@ -547,6 +549,77 @@ function BatchDetail({ id }: { id: string }) {
     setRevision((value) => value + 1);
   }
   const [operationError, setOperationError] = useState("");
+  const [liveProgress, setLiveProgress] = useState<{
+    total: number;
+    ready: number;
+    anchorPending: number;
+    anchorFailed: number;
+    onChain: number;
+    completed: number;
+    percent: number;
+    inProgress: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    const anchorPending = detail?.summary?.ANCHOR_PENDING ?? 0;
+    if (!anchorPending) {
+      setLiveProgress(null);
+      return;
+    }
+    let active = true;
+    const poll = async () => {
+      try {
+        const res = await fetch(
+          endpoint + "/" + encodeURIComponent(id) + "/progress",
+          { cache: "no-store" },
+        );
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        if (!active) return;
+        setLiveProgress(data);
+        if (!data.inProgress) {
+          setRevision((v) => v + 1);
+        }
+      } catch {
+        // Ignore transient polling error
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 3500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [id, detail?.summary?.ANCHOR_PENDING]);
+
+  async function quickPublishAllReady() {
+    setBusy(true);
+    setError("");
+    setOperationError("");
+    try {
+      const response = await workflowJson<{
+        total: number;
+        succeeded: number;
+        failed: number;
+        results: WorkflowResult[];
+      }>(endpoint + "/" + encodeURIComponent(id) + "/quick-publish", {
+        method: "POST",
+      });
+      if (response.total === 0) {
+        message.info("Không có hồ sơ nào sẵn sàng để ký phát hành ngay.");
+      } else {
+        message.success(
+          `Đã ký số & đưa ${response.succeeded}/${response.total} văn bằng vào hàng đợi neo Blockchain.`,
+        );
+        setResults(response.results);
+      }
+    } catch (cause) {
+      setOperationError(errorText(cause));
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  }
   async function publish() {
     if (!confirmation) return;
     setBusy(true);
@@ -790,11 +863,68 @@ function BatchDetail({ id }: { id: string }) {
             showIcon
             title="Chỉ ghi nhận đã phát hành khi blockchain xác nhận"
             description={
-              "Kết quả kiểm tra toàn đợt: " +
-              new Date(detail.checkedAt).toLocaleString("vi-VN") +
-              ". Sẵn sàng duyệt và Cần bổ sung là các nhóm trong hồ sơ chưa duyệt, không cộng thêm vào tổng. Chọn hồ sơ cụ thể và xác nhận trước khi ký."
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  {"Kết quả kiểm tra toàn đợt: " +
+                    new Date(detail.checkedAt).toLocaleString("vi-VN") +
+                    ". Sẵn sàng duyệt và Cần bổ sung là các nhóm trong hồ sơ chưa duyệt, không cộng thêm vào tổng."}
+                </span>
+                {(summary?.ready ?? 0) > 0 && (
+                  <Button
+                    type="primary"
+                    icon={<ThunderboltOutlined />}
+                    loading={busy}
+                    onClick={() => {
+                      Modal.confirm({
+                        title: `Ký số & Phát hành ngay ${summary?.ready} hồ sơ sẵn sàng?`,
+                        content:
+                          "Hệ thống sẽ tự động duyệt, sinh PDF ký số PAdES và xếp hàng đợi neo lên Hyperledger Fabric cho toàn bộ hồ sơ đã đạt kiểm tra trong đợt này.",
+                        okText: "Ký số & Phát hành ngay",
+                        cancelText: "Hủy",
+                        onOk: () => quickPublishAllReady(),
+                      });
+                    }}
+                  >
+                    Ký số & Phát hành ngay ({summary?.ready})
+                  </Button>
+                )}
+              </div>
             }
           />
+          {liveProgress && (liveProgress.inProgress || liveProgress.anchorPending > 0) && (
+            <Card
+              size="small"
+              className="mb-4"
+              style={{
+                marginBottom: 16,
+                borderColor: "#91caff",
+                background: "#f0f7ff",
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <Typography.Text strong>
+                  Đang ký & neo Blockchain: {liveProgress.completed}/
+                  {liveProgress.completed +
+                    liveProgress.anchorPending +
+                    liveProgress.anchorFailed}{" "}
+                  văn bằng
+                </Typography.Text>
+                <Space wrap size="small">
+                  <Tag color="processing">
+                    Chờ Fabric: {liveProgress.anchorPending}
+                  </Tag>
+                  <Tag color="success">Đã lên chuỗi: {liveProgress.onChain}</Tag>
+                  {liveProgress.anchorFailed > 0 && (
+                    <Tag color="error">Lỗi: {liveProgress.anchorFailed}</Tag>
+                  )}
+                </Space>
+              </div>
+              <Progress
+                percent={liveProgress.percent}
+                status={liveProgress.anchorFailed > 0 ? "exception" : "active"}
+              />
+            </Card>
+          )}
           <Row gutter={[12, 12]} className="mb-4" style={{ marginBottom: 16 }}>
             <Col xs={24} lg={10}>
               <Input.Search

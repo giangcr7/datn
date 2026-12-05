@@ -168,13 +168,29 @@ export default function StudentDashboardClient({ initialCertificates }: Props) {
       const data = await response.json();
       if (!response.ok || !data.success)
         throw new Error(data.error || "Không tạo được liên kết chia sẻ.");
-      setShareUrl(data.shareUrl || "");
+      const url = data.shareUrl || "";
+      setShareUrl(url);
       void loadShares();
+      let copied = false;
+      if (url && typeof navigator !== "undefined" && navigator.clipboard) {
+        try {
+          await navigator.clipboard.writeText(url);
+          copied = true;
+        } catch {
+          // Clipboard permission may be restricted
+        }
+      }
       if (data.emailSent)
-        message.success("Đã gửi liên kết tới Gmail người nhận.");
+        message.success(
+          copied
+            ? "Đã tạo, gửi Gmail và tự động sao chép liên kết chia sẻ!"
+            : "Đã gửi liên kết tới Gmail người nhận.",
+        );
       else
         message.warning(
-          "Email chưa gửi được; hãy sao chép liên kết để gửi thủ công.",
+          copied
+            ? "Đã tạo và sao chép liên kết vào bộ nhớ tạm (chưa gửi được email)."
+            : "Email chưa gửi được; hãy sao chép liên kết để gửi thủ công.",
         );
     } catch (error) {
       message.error(
@@ -558,17 +574,42 @@ export default function StudentDashboardClient({ initialCertificates }: Props) {
               type="email"
               size="large"
             />
-            <Select
-              value={expiresInHours}
-              onChange={setExpiresInHours}
-              size="large"
-              style={{ width: "100%" }}
-              options={[
-                { value: 24, label: "Hết hạn sau 24 giờ" },
-                { value: 72, label: "Hết hạn sau 3 ngày" },
-                { value: 168, label: "Hết hạn sau 7 ngày" },
-              ]}
-            />
+            <div className="w-full">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <Text type="secondary" className="text-xs">
+                  Chọn nhanh thời hạn:
+                </Text>
+                {[
+                  { hours: 24, label: "24 giờ" },
+                  { hours: 72, label: "3 ngày" },
+                  { hours: 168, label: "7 ngày" },
+                  { hours: 336, label: "14 ngày" },
+                  { hours: 720, label: "30 ngày" },
+                ].map((preset) => (
+                  <Button
+                    key={preset.hours}
+                    size="small"
+                    type={expiresInHours === preset.hours ? "primary" : "default"}
+                    onClick={() => setExpiresInHours(preset.hours)}
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </div>
+              <Select
+                value={expiresInHours}
+                onChange={setExpiresInHours}
+                size="large"
+                style={{ width: "100%" }}
+                options={[
+                  { value: 24, label: "Hết hạn sau 24 giờ" },
+                  { value: 72, label: "Hết hạn sau 3 ngày" },
+                  { value: 168, label: "Hết hạn sau 7 ngày" },
+                  { value: 336, label: "Hết hạn sau 14 ngày" },
+                  { value: 720, label: "Hết hạn sau 30 ngày" },
+                ]}
+              />
+            </div>
             {shareUrl && (
               <QRCode
                 value={shareUrl}

@@ -384,6 +384,20 @@ export default function ChangeRequestsWorkspace({
             />
             {!student && (
               <Space wrap>
+                {!selected.resolvedDiplomaId && (
+                  <Link
+                    href={
+                      "/pending?view=replacements&search=" +
+                      encodeURIComponent(selected.certificateNo) +
+                      "&requestId=" +
+                      encodeURIComponent(selected.id)
+                    }
+                  >
+                    <Button type="primary">
+                      Chấp thuận & Tạo hồ sơ thay thế
+                    </Button>
+                  </Link>
+                )}
                 <Link
                   href={
                     "/certificates?search=" +

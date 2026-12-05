@@ -573,4 +573,76 @@ export class IssuanceBatchService {
       results,
     };
   }
+
+  async progress(id: string, actor: AuthActor) {
+    const scope = this.scope(actor);
+    const batch = await this.batch(this.database, id, actor);
+    const records = await this.database.diploma.findMany({
+      where: { ...scope, issuanceBatchId: id, supersedesId: null },
+      include: checkedInclude,
+    });
+    const summary = emptyBatchSummary();
+    let ready = 0;
+    for (const record of records) {
+      const row = issuanceBatchRow(record, batch.issuanceYear);
+      summary.total++;
+      summary[row.batchState]++;
+      if (row.ready) ready++;
+    }
+    const issuedOrCompleted =
+      summary.ON_CHAIN + summary.REVOKED + summary.REPLACED;
+    const processedScope =
+      issuedOrCompleted + summary.ANCHOR_PENDING + summary.ANCHOR_FAILED;
+    const percent =
+      processedScope > 0
+        ? Math.round((issuedOrCompleted / processedScope) * 100)
+        : summary.total > 0 && ready === 0
+          ? 100
+          : 0;
+    return {
+      batchId: batch.id,
+      code: batch.code,
+      total: summary.total,
+      ready,
+      draft: summary.DRAFT,
+      pending: summary.PENDING,
+      anchorPending: summary.ANCHOR_PENDING,
+      anchorFailed: summary.ANCHOR_FAILED,
+      onChain: summary.ON_CHAIN,
+      completed: issuedOrCompleted,
+      percent,
+      inProgress: summary.ANCHOR_PENDING > 0,
+      checkedAt: new Date().toISOString(),
+    };
+  }
+
+  async quickPublish(id: string, actor: AuthActor, ip?: string) {
+    const scope = this.scope(actor);
+    const batch = await this.batch(this.database, id, actor);
+    const records = await this.database.diploma.findMany({
+      where: { ...scope, issuanceBatchId: id, supersedesId: null },
+      include: checkedInclude,
+    });
+    const entries = records
+      .map((record) => ({
+        record,
+        row: issuanceBatchRow(record, batch.issuanceYear),
+      }))
+      .filter(({ row }) => row.ready)
+      .map(({ record, row }) => ({
+        uuid: record.id,
+        expectedUpdatedAt: record.updatedAt.toISOString(),
+        expectedReviewToken: row.reviewToken,
+      }));
+    if (entries.length === 0) {
+      return {
+        success: true,
+        total: 0,
+        succeeded: 0,
+        failed: 0,
+        results: [],
+      };
+    }
+    return this.publish(id, { entries }, actor, ip);
+  }
 }

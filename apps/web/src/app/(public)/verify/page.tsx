@@ -504,6 +504,23 @@ function VerifyContent() {
     };
   }, [shareToken]);
 
+  const [quickInput, setQuickInput] = useState("");
+  const [activeTab, setActiveTab] = useState("qr");
+
+  function handleQuickVerify(raw: string) {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    let extractedToken = trimmed;
+    try {
+      const parsed = new URL(trimmed);
+      const fromQuery = parsed.searchParams.get("share");
+      if (fromQuery) extractedToken = fromQuery;
+    } catch {
+      // Raw token or code
+    }
+    window.location.href = `/verify?share=${encodeURIComponent(extractedToken)}`;
+  }
+
   return (
     <div className={styles.content}>
       <section className={styles.introduction} aria-labelledby="verify-title">
@@ -517,6 +534,28 @@ function VerifyContent() {
       <div className={styles.panel}>
         {!shareToken && (
           <>
+            <Card size="small" className="mb-4" style={{ background: "#f8fafc" }}>
+              <div className="flex flex-col gap-2">
+                <Text strong>Xác thực nhanh bằng liên kết hoặc mã chia sẻ</Text>
+                <div className="flex flex-wrap gap-2">
+                  <Input.Search
+                    value={quickInput}
+                    onChange={(e) => setQuickInput(e.target.value)}
+                    onSearch={(val) => handleQuickVerify(val)}
+                    placeholder="Dán liên kết /verify?share=... hoặc mã chia sẻ của sinh viên"
+                    enterButton="Xác thực ngay"
+                    allowClear
+                    style={{ flex: "1 1 260px" }}
+                  />
+                  <Button
+                    icon={<FilePdfOutlined />}
+                    onClick={() => setActiveTab("pdf")}
+                  >
+                    Kéo-thả tệp PDF
+                  </Button>
+                </div>
+              </div>
+            </Card>
             <Alert
               showIcon
               type="info"
@@ -525,7 +564,8 @@ function VerifyContent() {
             />
             <Tabs
               className="mt-4"
-              defaultActiveKey="qr"
+              activeKey={activeTab}
+              onChange={setActiveTab}
               items={[
                 {
                   key: "qr",

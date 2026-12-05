@@ -93,4 +93,19 @@ export class IssuanceBatchController {
   ) {
     return this.service.publish(id, body, req.user, req.ip);
   }
+  @Get(':id/progress')
+  @Header('Cache-Control', 'private, no-store')
+  progress(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() req: { user: AuthActor },
+  ) {
+    return this.service.progress(id, req.user);
+  }
+  @Post(':id/quick-publish')
+  quickPublish(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() req: { user: AuthActor; ip?: string },
+  ) {
+    return this.service.quickPublish(id, req.user, req.ip);
+  }
 }

@@ -11,6 +11,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { IntegrityService } from './integrity.service';
+import { CertificateWatchdogService } from './certificate-watchdog.service';
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -22,7 +23,10 @@ import { Roles } from '../auth/decorators/roles.decorator';
 @ApiBearerAuth()
 @SkipThrottle()
 export class IntegrityController {
-  constructor(private readonly integrityService: IntegrityService) {}
+  constructor(
+    private readonly integrityService: IntegrityService,
+    private readonly certificateWatchdog: CertificateWatchdogService,
+  ) {}
 
   @Post('check')
   runCheck(
@@ -101,6 +105,16 @@ export class IntegrityController {
   @Get('system-health')
   getSystemHealth(@Req() req: any) {
     return this.integrityService.getSystemHealth(req.user);
+  }
+
+  @Get('certificate-watchdog')
+  getCertificateWatchdog() {
+    return this.certificateWatchdog.inspectConfiguredCertificates();
+  }
+
+  @Post('certificate-watchdog/run')
+  runCertificateWatchdog() {
+    return this.certificateWatchdog.runDailyWatchdog();
   }
 
   @Post('telegram-test')

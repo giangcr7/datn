@@ -15,6 +15,18 @@ export class OutboxService {
     private readonly fabric: FabricService,
     @Optional() private readonly notifications?: NotificationDeliveryService,
   ) {}
+  private batchSize() {
+    const raw = Number(process.env.OUTBOX_BATCH_SIZE || 10);
+    if (!Number.isFinite(raw) || raw < 1) return 10;
+    return Math.min(Math.floor(raw), 100);
+  }
+
+  private concurrency() {
+    const raw = Number(process.env.OUTBOX_CONCURRENCY || 1);
+    if (!Number.isFinite(raw) || raw < 1) return 1;
+    return Math.min(Math.floor(raw), 5);
+  }
+
   @Interval(5000)
   async tick() {
     if (
@@ -25,8 +37,22 @@ export class OutboxService {
       return;
     this.busy = true;
     try {
-      for (let count = 0; count < 10; count++) {
-        if (!(await this.processOne())) break;
+      const limit = this.batchSize();
+      const workers = this.concurrency();
+      let processed = 0;
+      if (workers <= 1) {
+        for (let count = 0; count < limit; count++) {
+          if (!(await this.processOne())) break;
+        }
+      } else {
+        const runWorker = async () => {
+          while (processed < limit) {
+            processed++;
+            const claimed = await this.processOne();
+            if (!claimed) break;
+          }
+        };
+        await Promise.all(Array.from({ length: workers }, () => runWorker()));
       }
     } catch {
       this.logger.error('Outbox worker không truy cập được database');

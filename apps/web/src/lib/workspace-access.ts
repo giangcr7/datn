@@ -99,12 +99,7 @@ export function getWorkspace(user?: WorkspaceUser | null): {
             {
               path: "/students",
               label: "Hồ sơ sinh viên",
-              description: "Quản lý và đối soát thông tin sinh viên.",
-            },
-            {
-              path: "/students/import",
-              label: "Nhập sinh viên",
-              description: "Nhập hồ sơ sinh viên và tài khoản.",
+              description: "Quản lý, nhập từ Excel và đối soát thông tin sinh viên.",
             },
             {
               path: "/import",
@@ -200,6 +195,7 @@ export function canAccessWorkspacePath(
   const kind = getWorkspaceKind(user);
   const path = pathname.split("?")[0]?.replace(/\/$/, "") || "/";
   if (path === "/dashboard") return ["admin", "approver"].includes(kind);
+  if (path === "/students/import") return kind === "approver";
   return (
     kind !== "none" &&
     getWorkspaceLinks(user).some((link) => link.path === path)

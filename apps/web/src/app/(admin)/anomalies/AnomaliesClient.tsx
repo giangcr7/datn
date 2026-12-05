@@ -317,6 +317,50 @@ export default function AnomaliesClient() {
   const [scanning, setScanning] = useState(false);
   const [checkingFabric, setCheckingFabric] = useState(false);
   const [testingTelegram, setTestingTelegram] = useState(false);
+  const [watchdogLoading, setWatchdogLoading] = useState(false);
+  const [watchdogOpen, setWatchdogOpen] = useState(false);
+  const [watchdogReport, setWatchdogReport] = useState<{
+    checkedAt: string;
+    overallStatus: string;
+    summary: {
+      total: number;
+      ok: number;
+      expiringSoon: number;
+      expiredOrError: number;
+    };
+    certificates: Array<{
+      id: string;
+      label: string;
+      source: string;
+      validTo: string | null;
+      daysRemaining: number | null;
+      severity: string;
+      message: string;
+    }>;
+  } | null>(null);
+
+  const runCertWatchdog = async () => {
+    setWatchdogLoading(true);
+    try {
+      const response = await fetch("/api/integrity/certificate-watchdog/run", {
+        method: "POST",
+      });
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.error || "Không kiểm tra được chứng thư PKI/Fabric");
+      setWatchdogReport(result);
+      setWatchdogOpen(true);
+      message.success(
+        `Đã kiểm tra ${result.summary?.total ?? 0} chứng thư (Trạng thái: ${result.overallStatus}).`,
+      );
+    } catch (e) {
+      message.error(
+        e instanceof Error ? e.message : "Không kiểm tra được chứng thư",
+      );
+    } finally {
+      setWatchdogLoading(false);
+    }
+  };
   const [error, setError] = useState("");
 
   const [selected, setSelected] = useState<AlertItem | null>(null);
@@ -719,6 +763,14 @@ export default function AnomaliesClient() {
               loading={checkingFabric}
             >
               Đối chiếu Fabric
+            </Button>
+          </Tooltip>
+          <Tooltip title="Kiểm tra hạn chứng thư số PDF PAdES và ví Hyperledger Fabric (chạy tự động 07:00 mỗi ngày)">
+            <Button
+              onClick={() => void runCertWatchdog()}
+              loading={watchdogLoading}
+            >
+              Kiểm tra hạn chứng thư
             </Button>
           </Tooltip>
           <Tooltip
@@ -1538,6 +1590,81 @@ export default function AnomaliesClient() {
           onChange={(e) => setBulkNote(e.target.value)}
           placeholder="Ví dụ: Đã đối chiếu quyết định tốt nghiệp đợt 1/2026 và xác nhận hợp lệ..."
         />
+      </Modal>
+      <Modal
+        title="Giám sát hạn chứng thư số PKI & Ví Hyperledger Fabric"
+        open={watchdogOpen}
+        onCancel={() => setWatchdogOpen(false)}
+        footer={[
+          <Button key="close" onClick={() => setWatchdogOpen(false)}>
+            Đóng
+          </Button>,
+          <Button
+            key="rerun"
+            type="primary"
+            loading={watchdogLoading}
+            onClick={() => void runCertWatchdog()}
+          >
+            Kiểm tra lại
+          </Button>,
+        ]}
+        width="min(760px, 100vw)"
+      >
+        {watchdogReport && (
+          <div className="space-y-3">
+            <Alert
+              showIcon
+              type={
+                watchdogReport.overallStatus === "OK"
+                  ? "success"
+                  : watchdogReport.overallStatus === "NOTICE" ||
+                      watchdogReport.overallStatus === "WARNING"
+                    ? "warning"
+                    : "error"
+              }
+              title={`Trạng thái tổng thể: ${watchdogReport.overallStatus}`}
+              description={`Tổng ${watchdogReport.summary.total} chứng thư · Hợp lệ: ${watchdogReport.summary.ok} · Sắp hết hạn: ${watchdogReport.summary.expiringSoon} · Hết hạn/Lỗi: ${watchdogReport.summary.expiredOrError}`}
+            />
+            <Table
+              size="small"
+              rowKey="id"
+              pagination={false}
+              scroll={{ x: 560 }}
+              dataSource={watchdogReport.certificates}
+              columns={[
+                { title: "Chứng thư", dataIndex: "label" },
+                {
+                  title: "Mức độ",
+                  dataIndex: "severity",
+                  width: 110,
+                  render: (val: string) => (
+                    <Tag
+                      color={
+                        val === "OK"
+                          ? "green"
+                          : val === "NOTICE"
+                            ? "blue"
+                            : val === "WARNING"
+                              ? "orange"
+                              : "red"
+                      }
+                    >
+                      {val}
+                    </Tag>
+                  ),
+                },
+                {
+                  title: "Còn lại",
+                  dataIndex: "daysRemaining",
+                  width: 100,
+                  render: (d: number | null) =>
+                    d === null ? "—" : `${d} ngày`,
+                },
+                { title: "Chi tiết", dataIndex: "message" },
+              ]}
+            />
+          </div>
+        )}
       </Modal>
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import PageTitle from "@/components/PageTitle";
+import ImportStudentsClient from "./import/ImportStudentsClient";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   Table,
@@ -66,6 +67,7 @@ export default function StudentsClient({
   const [studentDetailError, setStudentDetailError] = useState("");
   const [studentForm] = Form.useForm<StudentFormValues>();
   const [studentFormOpen, setStudentFormOpen] = useState(false);
+  const [importDrawerOpen, setImportDrawerOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<any>(null);
   const [studentFormLoading, setStudentFormLoading] = useState(false);
   const studentDetailRequestId = useRef(0);
@@ -343,9 +345,9 @@ export default function StudentsClient({
             </Button>
             <Button
               icon={<FileExcelOutlined />}
-              onClick={() => router.push("/students/import")}
+              onClick={() => setImportDrawerOpen(true)}
             >
-              Nhập danh sách sinh viên
+              Nhập từ Excel
             </Button>
             <Button
               icon={<ReloadOutlined />}
@@ -671,6 +673,18 @@ export default function StudentsClient({
             onChange: (page, pageSize) => fetchStudents(page, pageSize, search),
           }}
         />
+        <Drawer
+          title="Nhập danh sách sinh viên từ Excel"
+          open={importDrawerOpen}
+          width="min(920px, 100vw)"
+          onClose={() => {
+            setImportDrawerOpen(false);
+            void fetchStudents(1, pagination.pageSize, search);
+          }}
+          destroyOnHidden
+        >
+          <ImportStudentsClient />
+        </Drawer>
       </div>
     </div>
   );
