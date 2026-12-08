@@ -50,7 +50,8 @@ export function getWorkspace(user?: WorkspaceUser | null): {
         {
           path: "/users",
           label: "Tài khoản & phân quyền",
-          description: "Xem tài khoản, vai trò và trạng thái kích hoạt.",
+          description:
+            "Tạo tài khoản, khóa/mở khóa, cấp quyền duyệt, quản lý phiên và đơn vị.",
         },
         {
           path: "/explorer",

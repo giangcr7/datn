@@ -12,17 +12,34 @@ async function proxy(request: Request, context: Context) {
     ?.accessToken;
   if (!token)
     return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
-  if (!["admin", "approver"].includes(getWorkspaceKind(session?.user)))
+  const kind = getWorkspaceKind(session?.user);
+  if (!["admin", "approver"].includes(kind))
     return NextResponse.json(
       { error: "Không có quyền xem cảnh báo bất thường" },
       { status: 403 },
     );
 
   const parts = (await context.params).path || [];
+  const adminOnlyAction =
+    (request.method === "POST" &&
+      parts.length === 1 &&
+      parts[0] === "telegram-test") ||
+    (request.method === "POST" &&
+      parts.length === 2 &&
+      parts[0] === "certificate-watchdog" &&
+      parts[1] === "run");
+  if (adminOnlyAction && kind !== "admin")
+    return NextResponse.json(
+      { error: "Chỉ Quản trị viên hệ thống được thực hiện thao tác này" },
+      { status: 403 },
+    );
+
   const validPath =
     (request.method === "GET" &&
       parts.length === 1 &&
-      (parts[0] === "anomalies" || parts[0] === "system-health")) ||
+      (parts[0] === "anomalies" ||
+        parts[0] === "system-health" ||
+        parts[0] === "certificate-watchdog")) ||
     (request.method === "GET" &&
       parts.length === 3 &&
       parts[0] === "diplomas" &&
@@ -35,6 +52,10 @@ async function proxy(request: Request, context: Context) {
       (parts[0] === "anomaly-scan" ||
         parts[0] === "check" ||
         parts[0] === "telegram-test")) ||
+    (request.method === "POST" &&
+      parts.length === 2 &&
+      parts[0] === "certificate-watchdog" &&
+      parts[1] === "run") ||
     (request.method === "POST" &&
       parts.length === 2 &&
       parts[0] === "anomalies" &&
@@ -56,7 +77,9 @@ async function proxy(request: Request, context: Context) {
         parts.map(encodeURIComponent).join("/") +
         new URL(request.url).search,
       request.method as "GET" | "POST",
-      request.method === "POST" ? await request.json() : undefined,
+      request.method === "POST"
+        ? await request.json().catch(() => undefined)
+        : undefined,
       token,
     );
     return NextResponse.json(result, {

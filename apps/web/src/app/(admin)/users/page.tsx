@@ -2,27 +2,30 @@
 import React from "react";
 import { requireWorkspaceAccess } from "@/lib/workspace-session";
 import { apiCall } from "@/lib/api";
-import UserTable from "./UserTable";
+import UserTable, {
+  type AdminInstitutionInfo,
+  type AdminUserItem,
+} from "./UserTable";
+
+export const dynamic = "force-dynamic";
 
 export default async function ListUserPage() {
-  const { accessToken: token } = await requireWorkspaceAccess("/users");
+  const { user, accessToken: token } = await requireWorkspaceAccess("/users");
 
-  const rawUsers = await apiCall("/auth/users", "GET", undefined, token);
-
-  const users = rawUsers.map((user: any, index: number) => ({
-    key: user.id,
-    stt: index + 1,
-    fullName: user.displayName,
-    email: user.email,
-    role: user.memberships
-      .map((membership: any) => membership.role)
-      .join(" / "),
-    active: user.active,
-  }));
+  const [rawUsers, institution] = await Promise.all([
+    apiCall("/auth/users", "GET", undefined, token) as Promise<AdminUserItem[]>,
+    apiCall("/auth/admin/institution", "GET", undefined, token).catch(
+      () => null,
+    ) as Promise<AdminInstitutionInfo | null>,
+  ]);
 
   return (
     <div className="workspace-page">
-      <UserTable data={users} />
+      <UserTable
+        initialUsers={rawUsers}
+        initialInstitution={institution}
+        currentUserId={user.id || ""}
+      />
     </div>
   );
 }

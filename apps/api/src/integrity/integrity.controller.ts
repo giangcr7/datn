@@ -38,6 +38,7 @@ export class IntegrityController {
   }
 
   @Get('debug')
+  @Roles('admin')
   async debug() {
     return this.integrityService.debugCount();
   }
@@ -113,11 +114,13 @@ export class IntegrityController {
   }
 
   @Post('certificate-watchdog/run')
+  @Roles('admin')
   runCertificateWatchdog() {
     return this.certificateWatchdog.runDailyWatchdog();
   }
 
   @Post('telegram-test')
+  @Roles('admin')
   testTelegram(@Req() req: any) {
     return this.integrityService.sendTestTelegramAlert(req.user);
   }

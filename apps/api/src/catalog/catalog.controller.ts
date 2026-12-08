@@ -22,7 +22,6 @@ import { SaveDiplomaTypeDto, SaveProgramDto } from './catalog.dto';
 @ApiTags('catalog')
 @Controller('catalog')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('admin', 'university')
 @ApiBearerAuth()
 export class CatalogController {
   constructor(
@@ -31,21 +30,25 @@ export class CatalogController {
   ) {}
 
   @Get('programs')
+  @Roles('admin', 'university')
   list(@Req() req: { user: AuthActor }) {
     return this.service.list(req.user);
   }
 
   @Get('diploma-types/active')
+  @Roles('admin', 'university')
   activeDiplomaTypes(@Req() req: { user: AuthActor }) {
     return this.service.listActiveDiplomaTypes(req.user);
   }
 
   @Get('diploma-types')
+  @Roles('admin', 'university')
   diplomaTypes(@Req() req: { user: AuthActor }) {
     return this.service.listDiplomaTypes(req.user);
   }
 
   @Post('diploma-types')
+  @Roles('university')
   createDiplomaType(
     @Body() body: SaveDiplomaTypeDto,
     @Req() req: { user: AuthActor },
@@ -54,6 +57,7 @@ export class CatalogController {
   }
 
   @Patch('diploma-types/:id')
+  @Roles('university')
   updateDiplomaType(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() body: SaveDiplomaTypeDto,
@@ -63,11 +67,13 @@ export class CatalogController {
   }
 
   @Post('programs')
+  @Roles('university')
   create(@Body() body: SaveProgramDto, @Req() req: { user: AuthActor }) {
     return this.service.save(body, req.user);
   }
 
   @Patch('programs/:id')
+  @Roles('university')
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() body: SaveProgramDto,
@@ -77,6 +83,7 @@ export class CatalogController {
   }
 
   @Post('program-aliases')
+  @Roles('university')
   alias(@Body() body: ProgramAliasDto, @Req() req: { user: AuthActor }) {
     return this.imports.addProgramAlias(
       body.programId,

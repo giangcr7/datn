@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   Col,
+  message,
   Row,
   Space,
   Statistic,
@@ -15,11 +16,13 @@ import {
 } from "antd";
 import type { TableColumnsType } from "antd";
 import {
+  BellOutlined,
   CheckCircleOutlined,
   CloudServerOutlined,
   DatabaseOutlined,
   KeyOutlined,
   ReloadOutlined,
+  SafetyCertificateOutlined,
   SyncOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
@@ -76,10 +79,20 @@ function formatUptime(seconds: number): string {
   return h > 0 ? `${h} giờ ${m} phút` : `${m} phút`;
 }
 
-export default function SystemHealthPkiPanel() {
+export default function SystemHealthPkiPanel({
+  isAdmin = false,
+}: {
+  isAdmin?: boolean;
+}) {
   const [health, setHealth] = useState<SystemHealthPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [runningWatchdog, setRunningWatchdog] = useState(false);
+  const [testingTelegram, setTestingTelegram] = useState(false);
   const [error, setError] = useState("");
+  const [actionNotice, setActionNotice] = useState<{
+    type: "success" | "info" | "warning" | "error";
+    text: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -98,6 +111,59 @@ export default function SystemHealthPkiPanel() {
       );
     } finally {
       setLoading(false);
+    }
+  }, []);
+
+  const runWatchdog = useCallback(async () => {
+    setRunningWatchdog(true);
+    setActionNotice(null);
+    try {
+      const response = await fetch("/api/integrity/certificate-watchdog/run", {
+        method: "POST",
+      });
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error || "Không thể chạy kiểm tra chứng thư PKI");
+      const summary =
+        data?.summary ||
+        `Đã kiểm tra chứng thư số PKI (${Array.isArray(data?.certificates) ? data.certificates.length : 0} chứng thư cấu hình).`;
+      setActionNotice({ type: "success", text: summary });
+      message.success("Đã hoàn tất kiểm tra chứng thư số PKI");
+      await load();
+    } catch (err) {
+      const text =
+        err instanceof Error ? err.message : "Lỗi chạy kiểm tra chứng thư PKI";
+      setActionNotice({ type: "error", text });
+      message.error(text);
+    } finally {
+      setRunningWatchdog(false);
+    }
+  }, [load]);
+
+  const sendTelegramTest = useCallback(async () => {
+    setTestingTelegram(true);
+    setActionNotice(null);
+    try {
+      const response = await fetch("/api/integrity/telegram-test", {
+        method: "POST",
+      });
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error || "Không gửi được cảnh báo thử Telegram");
+      const text =
+        data?.message ||
+        (data?.sent
+          ? "Đã gửi tin nhắn kiểm thử tới kênh Telegram quản trị."
+          : "Chưa cấu hình Telegram Bot (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID).");
+      setActionNotice({ type: data?.sent === false ? "warning" : "success", text });
+      message.info(text);
+    } catch (err) {
+      const text =
+        err instanceof Error ? err.message : "Lỗi kiểm thử kênh Telegram";
+      setActionNotice({ type: "error", text });
+      message.error(text);
+    } finally {
+      setTestingTelegram(false);
     }
   }, []);
 
@@ -161,12 +227,32 @@ export default function SystemHealthPkiPanel() {
         </Space>
       }
       extra={
-        <Space>
+        <Space wrap>
           {health && (
             <Text type="secondary" className="text-xs">
               Kiểm tra lúc{" "}
               {new Date(health.checkedAt).toLocaleTimeString("vi-VN")}
             </Text>
+          )}
+          {isAdmin && (
+            <>
+              <Button
+                size="small"
+                icon={<SafetyCertificateOutlined />}
+                loading={runningWatchdog}
+                onClick={() => void runWatchdog()}
+              >
+                Quét chứng thư PKI
+              </Button>
+              <Button
+                size="small"
+                icon={<BellOutlined />}
+                loading={testingTelegram}
+                onClick={() => void sendTelegramTest()}
+              >
+                Thử Telegram
+              </Button>
+            </>
           )}
           <Button
             size="small"
@@ -179,6 +265,16 @@ export default function SystemHealthPkiPanel() {
         </Space>
       }
     >
+      {actionNotice && (
+        <Alert
+          type={actionNotice.type}
+          showIcon
+          closable
+          onClose={() => setActionNotice(null)}
+          message={actionNotice.text}
+          className="mb-4"
+        />
+      )}
       {error && <Alert type="warning" showIcon message={error} className="mb-4" />}
       {health && (
         <>

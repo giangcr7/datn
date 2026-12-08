@@ -2,9 +2,11 @@ import {
   Controller,
   Delete,
   Get,
+  Patch,
   Post,
   Body,
   Param,
+  ParseUUIDPipe,
   Req,
   UseGuards,
   ForbiddenException,
@@ -13,6 +15,14 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { AuthService } from './auth.service';
+import { AdminUsersService } from './admin-users.service';
+import {
+  CreateAdminUserDto,
+  ResetUserPasswordDto,
+  UpdateInstitutionDto,
+  UpdateUserPermissionDto,
+  UpdateUserStatusDto,
+} from './admin-users.dto';
 import { LoginDto } from '../common/dto/login.dto';
 import { ChangePasswordDto } from '../common/dto/change-password.dto';
 import { RefreshTokenDto } from '../common/dto/refresh-token.dto';
@@ -26,7 +36,10 @@ import { AllowPasswordChange } from './decorators/allow-password-change.decorato
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly adminUsersService: AdminUsersService,
+  ) {}
 
   @Post('login')
   @Throttle({ short: { ttl: 60000, limit: 5 } })
@@ -156,6 +169,116 @@ export class AuthController {
   @Roles('admin')
   @ApiBearerAuth()
   listUsers(@Req() req: any) {
-    return this.authService.findAllUsers(req.user);
+    return this.adminUsersService.listUsers(req.user);
+  }
+
+  @Post('users')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Throttle({ medium: { ttl: 60000, limit: 20 } })
+  @ApiBearerAuth()
+  createUser(@Body() body: CreateAdminUserDto, @Req() req: any) {
+    const ip = req.ip || (req.headers['x-forwarded-for'] as string);
+    return this.adminUsersService.createUser(body, req.user, ip);
+  }
+
+  @Patch('users/:id/status')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Throttle({ medium: { ttl: 60000, limit: 30 } })
+  @ApiBearerAuth()
+  updateUserStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateUserStatusDto,
+    @Req() req: any,
+  ) {
+    const ip = req.ip || (req.headers['x-forwarded-for'] as string);
+    return this.adminUsersService.updateUserStatus(id, body, req.user, ip);
+  }
+
+  @Patch('users/:id/permission')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Throttle({ medium: { ttl: 60000, limit: 20 } })
+  @ApiBearerAuth()
+  updateUserPermission(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateUserPermissionDto,
+    @Req() req: any,
+  ) {
+    const ip = req.ip || (req.headers['x-forwarded-for'] as string);
+    return this.adminUsersService.updateUserPermission(id, body, req.user, ip);
+  }
+
+  @Post('users/:id/reset-password')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Throttle({ medium: { ttl: 60000, limit: 15 } })
+  @ApiBearerAuth()
+  resetUserPassword(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ResetUserPasswordDto,
+    @Req() req: any,
+  ) {
+    const ip = req.ip || (req.headers['x-forwarded-for'] as string);
+    return this.adminUsersService.resetUserPassword(id, body, req.user, ip);
+  }
+
+  @Post('users/:id/force-logout')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Throttle({ medium: { ttl: 60000, limit: 20 } })
+  @ApiBearerAuth()
+  forceLogoutUser(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    const ip = req.ip || (req.headers['x-forwarded-for'] as string);
+    return this.adminUsersService.forceLogoutUser(id, req.user, ip);
+  }
+
+  @Get('users/:id/sessions')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @ApiBearerAuth()
+  listUserSessions(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.adminUsersService.listUserSessions(id, req.user);
+  }
+
+  @Delete('users/:id/sessions/:sessionId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Throttle({ medium: { ttl: 60000, limit: 30 } })
+  @ApiBearerAuth()
+  revokeUserSession(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sessionId', ParseUUIDPipe) sessionId: string,
+    @Req() req: any,
+  ) {
+    const ip = req.ip || (req.headers['x-forwarded-for'] as string);
+    return this.adminUsersService.revokeUserSession(
+      id,
+      sessionId,
+      req.user,
+      ip,
+    );
+  }
+
+  @Get('admin/institution')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @ApiBearerAuth()
+  getInstitutionInfo(@Req() req: any) {
+    return this.adminUsersService.getInstitutionInfo(req.user);
+  }
+
+  @Patch('admin/institution')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Throttle({ medium: { ttl: 60000, limit: 10 } })
+  @ApiBearerAuth()
+  updateInstitutionInfo(
+    @Body() body: UpdateInstitutionDto,
+    @Req() req: any,
+  ) {
+    const ip = req.ip || (req.headers['x-forwarded-for'] as string);
+    return this.adminUsersService.updateInstitutionInfo(body, req.user, ip);
   }
 }

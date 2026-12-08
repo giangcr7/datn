@@ -2,6 +2,7 @@
 
 import PageTitle from "@/components/PageTitle";
 import ReportsPanel from "@/components/ReportsPanel";
+import SystemHealthPkiPanel from "@/components/SystemHealthPkiPanel";
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -133,6 +134,7 @@ export default function DashboardClient({
           description="Không thể lấy số liệu hiện tại. Các ô chưa có dữ liệu hiển thị —, không phải 0. Anh có thể làm mới để thử lại."
         />
       )}
+      {workspace.kind === "admin" && <SystemHealthPkiPanel isAdmin />}
       <Row gutter={[16, 16]} className="mb-4">
         {indicators.map((indicator) => (
           <Col xs={24} sm={12} xl={6} key={indicator.label}>
