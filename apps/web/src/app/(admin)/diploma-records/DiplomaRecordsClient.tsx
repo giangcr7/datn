@@ -14,11 +14,9 @@ export default function DiplomaRecordsClient({
 }) {
   return (
     <div className="workspace-page">
-      <PageTitle>Hồ sơ cấp văn bằng</PageTitle>
-      <p className="text-gray-500 mb-6">
-        Quản lý hồ sơ từ nhập dữ liệu đến duyệt và phát hành tại cơ sở chính.
-        Một cán bộ xử lý, không chuyển hồ sơ sang đơn vị khác.
-      </p>
+      <div className="mb-5">
+        <PageTitle>Hồ sơ cấp văn bằng</PageTitle>
+      </div>
       <Card className="mb-6">
         <Steps
           size="small"
@@ -31,13 +29,6 @@ export default function DiplomaRecordsClient({
           ]}
         />
       </Card>
-      <Alert
-        type="info"
-        showIcon
-        className="mb-6"
-        title="Chỉ ghi nhận đã phát hành sau khi blockchain xác nhận"
-        description="Hồ sơ đã duyệt nhưng đang chờ blockchain chưa phải văn bằng đã phát hành. Văn bằng hoàn tất được theo dõi tại Sổ văn bằng."
-      />
       <Row gutter={[16, 16]}>
         {links.map((link) => (
           <Col xs={24} md={12} xl={8} key={link.path}>

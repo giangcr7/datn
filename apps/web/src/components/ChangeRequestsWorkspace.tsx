@@ -196,14 +196,11 @@ export default function ChangeRequestsWorkspace({
 
   return (
     <div className="workspace-page">
-      <PageTitle>
-        {student ? "Yêu cầu chỉnh sửa của tôi" : "Yêu cầu chỉnh sửa văn bằng"}
-      </PageTitle>
-      <Typography.Paragraph type="secondary">
-        {student
-          ? "Gửi đề nghị khi thông tin trên văn bằng chưa chính xác và theo dõi phản hồi của nhà trường."
-          : "Tiếp nhận đề nghị của sinh viên, đối chiếu căn cứ và xử lý qua hồ sơ thay thế."}
-      </Typography.Paragraph>
+      <div className="mb-4">
+        <PageTitle>
+          {student ? "Yêu cầu chỉnh sửa của tôi" : "Yêu cầu chỉnh sửa văn bằng"}
+        </PageTitle>
+      </div>
       <Card>
         <Space wrap style={{ marginBottom: 20 }}>
           <Select

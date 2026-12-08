@@ -361,10 +361,6 @@ export default function ExplorerClient({ user }: { user: WorkspaceUser }) {
               ? "Giám sát blockchain"
               : "Đối chiếu blockchain"}
           </PageTitle>
-          <Typography.Text type="secondary">
-            Theo dõi giao dịch phát hành, thu hồi và đối chiếu dữ liệu văn bằng
-            với Hyperledger Fabric.
-          </Typography.Text>
         </div>
         <Space wrap>
           <Tag color={network.color}>{network.label}</Tag>
@@ -397,10 +393,10 @@ export default function ExplorerClient({ user }: { user: WorkspaceUser }) {
       <Alert
         type="info"
         showIcon
-        title="Trạng thái đồng bộ lấy từ chỉ mục giao dịch. Nhấn Đối chiếu để đọc trực tiếp blockchain; kết quả không thay thế việc xác thực file PDF và chữ ký số."
+        title="Nhấn Đối chiếu để đọc trực tiếp từ Fabric (không thay thế việc xác thực file PDF ký số)."
         className="mb-6"
       />
-      <SystemHealthPkiPanel />
+      <SystemHealthPkiPanel isAdmin={workspace.kind === "admin"} />
       <Form layout="vertical" onFinish={() => apply(filters)}>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-x-4">
           <Form.Item label="Tra cứu giao dịch" htmlFor="anchor-search">

@@ -608,10 +608,6 @@ export default function UserTable({
       <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
         <div>
           <PageTitle>Tài khoản, Phân quyền & Đơn vị</PageTitle>
-          <Text type="secondary">
-            Quản lý tài khoản nội bộ, quyền duyệt văn bằng, phiên đăng nhập và
-            thông tin đơn vị. Mọi thay đổi đều được ghi Audit Log.
-          </Text>
         </div>
         <Space wrap>
           <Button
@@ -829,12 +825,6 @@ export default function UserTable({
         width="min(520px, 100vw)"
         destroyOnClose
       >
-        <Alert
-          type="info"
-          showIcon
-          className="mb-4"
-          message="Tài khoản mới sẽ tự động bật yêu cầu đổi mật khẩu ở lần đăng nhập đầu tiên."
-        />
         <Form
           form={createForm}
           layout="vertical"

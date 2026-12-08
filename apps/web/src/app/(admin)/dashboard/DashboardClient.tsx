@@ -192,14 +192,9 @@ export default function DashboardClient({
         )}
       </Space>
 
-      <Title level={4}>
+      <Title level={4} className="mb-3">
         {approver ? "Việc cần xử lý" : "Theo dõi phát hành"}
       </Title>
-      <Paragraph type="secondary">
-        {approver
-          ? "Xử lý hồ sơ tại cơ sở chính, từ kiểm tra dữ liệu đến duyệt và phát hành. Các số dòng và số hồ sơ thuộc từng bước, không cộng thành tổng văn bằng."
-          : "Theo dõi tình trạng của nhà trường. Tài khoản quản trị không duyệt, ký số hay thu hồi văn bằng."}
-      </Paragraph>
       <Row gutter={[16, 16]} className="mb-6">
         {dashboardTasks(data, approver).map((task) => (
           <Col xs={24} md={12} xl={8} key={task.label}>
@@ -271,8 +266,8 @@ export default function DashboardClient({
                 </Space>
                 <div className="text-xs text-slate-600 mt-1">
                   {aiSummary.openTotal > 0
-                    ? `Đang ghi nhận ${aiSummary.openTotal} cảnh báo mở trên ${aiSummary.affectedDiplomas} hồ sơ văn bằng. Rà soát kịp thời để phòng ngừa sai sót dữ liệu, quy trình và đồng bộ blockchain.`
-                    : "Hệ thống vận hành ổn định. Bộ quy tắc & thống kê vẫn tự động đối soát toàn vẹn hash, dữ liệu học vụ và hành vi thao tác định kỳ."}
+                    ? `${aiSummary.openTotal} cảnh báo mở trên ${aiSummary.affectedDiplomas} hồ sơ văn bằng.`
+                    : "Hệ thống vận hành ổn định."}
                 </div>
               </div>
             </div>
@@ -298,7 +293,6 @@ export default function DashboardClient({
           showIcon
           className="mb-6"
           title={`${stats.failedTransactions} giao dịch lỗi đồng bộ`}
-          description="Có thể gồm phát hành hoặc thu hồi, kể cả phiên bản cũ. Cần xem lỗi cụ thể; hệ thống không tự coi đây là phát hành thành công."
           action={
             <Link href="/explorer">
               <Button size="small">Xem giao dịch</Button>
@@ -313,10 +307,6 @@ export default function DashboardClient({
           className="mb-6"
           extra={<Link href="/import">Xem các đợt</Link>}
         >
-          <Paragraph type="secondary">
-            Tối đa 5 đợt còn việc, ưu tiên đợt tạo trước. Mở đợt để xử lý đúng
-            nhóm dữ liệu.
-          </Paragraph>
           <Table<DashboardBatch>
             rowKey="id"
             size="small"
@@ -349,22 +339,13 @@ export default function DashboardClient({
         </Card>
       )}
 
-      <Title level={4}>Báo cáo cơ bản</Title>
-      <Paragraph type="secondary">
-        Thống kê văn bằng đã duyệt và có xác nhận phát hành trên blockchain ở
-        phiên bản mới nhất, bao gồm cả văn bằng đã thu hồi hoặc thay thế. Nhóm
-        ngành và năm lấy từ thông tin bản phát hành.
-      </Paragraph>
+      <Title level={4} className="mb-3">Báo cáo cơ bản</Title>
       <Row gutter={[16, 16]} className="mb-6">
         <Col xs={24} lg={14}>
           <Card
             title="Ghi nhận phát hành trong 6 tháng gần nhất"
             style={{ height: "100%" }}
           >
-            <Paragraph type="secondary">
-              Theo thời điểm blockchain xác nhận, giờ Việt Nam; không phải ngày
-              tạo hồ sơ hay ngày cấp trên bằng.
-            </Paragraph>
             {data ? (
               <div style={{ width: "100%", height: 250 }}>
                 <ResponsiveContainer width="100%" height="100%">

@@ -730,12 +730,6 @@ export default function AnomaliesClient() {
               {data?.ruleVersion || "hybrid-rules-v2"}
             </Tag>
           </Space>
-          <div className="mt-1">
-            <Text type="secondary">
-              Kết hợp luật nghiệp vụ, thống kê Z-score & chấm điểm xác suất
-              Noisy-OR · Chỉ cảnh báo & gợi ý khắc phục, không tự ý sửa sổ gốc
-            </Text>
-          </div>
         </div>
         <Space wrap>
           <Select
@@ -1223,13 +1217,6 @@ export default function AnomaliesClient() {
               ),
               children: (
                 <div>
-                  <Alert
-                    type="info"
-                    showIcon
-                    className="mb-4"
-                    message="Cơ chế phòng ngừa thực tế trong vận hành DiplomaChain"
-                    description="Hệ thống kết hợp 4 trụ cột: Toàn vẹn Blockchain, Dữ liệu Học vụ & Pháp lý, Hành vi Vận hành (giờ làm việc, đột biến tốc độ, tự duyệt) và Biến động Quy trình. Điểm tổng hợp dùng mô hình xác suất Noisy-OR cộng điểm cộng hưởng đa trụ cột, tự động đóng cảnh báo khi lỗi đã được khắc phục."
-                  />
                   <Row gutter={[16, 16]}>
                     {(data?.ruleCatalog || []).map((rule) => (
                       <Col xs={24} md={12} key={rule.type}>

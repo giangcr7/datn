@@ -556,12 +556,6 @@ function VerifyContent() {
                 </div>
               </div>
             </Card>
-            <Alert
-              showIcon
-              type="info"
-              title="Xác thực bằng liên kết chia sẻ riêng hoặc đối chiếu tệp PDF ký số"
-              description="Để bảo vệ dữ liệu cá nhân sinh viên, doanh nghiệp có thể xác thực hàng loạt qua danh sách liên kết chia sẻ, hoặc kéo thả tệp PDF văn bằng để kiểm tra nguyên vẹn chữ ký số PKI."
-            />
             <Tabs
               className="mt-4"
               activeKey={activeTab}

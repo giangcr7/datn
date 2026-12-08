@@ -911,20 +911,13 @@ export default function CertificatesClient({
       </Modal>
       <div className="min-w-0">
         <div className="min-w-0">
-          <div className="mb-6">
+          <div className="mb-5">
             <PageTitle>
               {
                 workspace.links.find((link) => link.path === "/certificates")
                   ?.label
               }
             </PageTitle>
-            <Typography.Text type="secondary">
-              {workspace.kind === "admin"
-                ? "Danh sách văn bằng đã phát hành và lịch sử xử lý."
-                : workspace.kind === "approver"
-                  ? "Quản lý văn bằng đã phát hành, tải PDF ký số, xem lịch sử và thu hồi khi cần. Hồ sơ chưa phát hành được xử lý tại Hồ sơ cấp văn bằng."
-                  : "Văn bằng đã phát hành của cơ sở."}
-            </Typography.Text>
           </div>
           <Form
             layout="vertical"

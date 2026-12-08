@@ -169,12 +169,6 @@ export default function CorrectionsClient({
   return (
     <div className="workspace-section space-y-5">
       <PageTitle level={2}>Hồ sơ bị từ chối và bổ sung</PageTitle>
-      <Alert
-        showIcon
-        type="info"
-        title="Bị từ chối → Mở lại → Bổ sung → Trình duyệt lại"
-        description="Giữ nguyên mã hồ sơ, lý do từ chối và lịch sử các lần xử lý. Trình duyệt lại không đồng nghĩa đã ký hay phát hành."
-      />
       <Space wrap>
         <Segmented
           value={stage}

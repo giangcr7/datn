@@ -85,8 +85,7 @@ export default function ReplacementCreateModal({
         className="mb-4"
         type="info"
         showIcon
-        title="Không sửa hoặc ghi đè bản đã phát hành"
-        description="Hệ thống tạo hồ sơ riêng để đối chiếu, sửa sai và trình duyệt. Khi duyệt, bản cũ ngừng hiệu lực; bản mới chỉ sử dụng được sau khi blockchain xác nhận."
+        title="Hệ thống sẽ tạo hồ sơ thay thế mới; bản cũ ngừng hiệu lực sau khi duyệt."
       />
       <Form form={form} layout="vertical" disabled={busy}>
         <Form.Item

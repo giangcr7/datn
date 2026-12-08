@@ -227,24 +227,9 @@ export default function CatalogClient() {
 
   return (
     <div className="workspace-page">
-      <PageTitle>Danh mục</PageTitle>
-      <Typography.Paragraph type="secondary">
-        Quản lý ngành đào tạo và các tên ngành được chấp thuận khi nhập dữ liệu
-        cấp văn bằng.
-      </Typography.Paragraph>
-      <Alert
-        type="info"
-        showIcon
-        className="mb-5"
-        title="Bổ sung ánh xạ khi tên ngành trong file khác tên chính thức"
-        description={
-          <span>
-            Sau khi bổ sung, mở <Link href="/import">Kiểm tra dữ liệu</Link> và
-            chọn kiểm tra lại lô hồ sơ. Thay đổi danh mục không sửa PDF hay dữ
-            liệu văn bằng đã ký.
-          </span>
-        }
-      />
+      <div className="mb-4">
+        <PageTitle>Danh mục</PageTitle>
+      </div>
       {error && <Alert type="error" showIcon title={error} className="mb-4" />}
       <div className="flex flex-wrap gap-2 mb-4">
         <Input.Search

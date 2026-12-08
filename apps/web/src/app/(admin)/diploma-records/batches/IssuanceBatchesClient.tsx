@@ -222,13 +222,6 @@ function CreateBatchModal({
           style={{ marginBottom: 16 }}
         />
       )}
-      <Alert
-        type="info"
-        showIcon
-        title="Đợt có thể nhận nhiều file Excel"
-        description="Các file có thể chứa nhiều năm tốt nghiệp hoặc năm cấp khác nhau. Hệ thống vẫn kiểm tra dữ liệu hồ sơ, số hiệu và số vào sổ trước khi tạo bản nháp."
-        style={{ marginBottom: 16 }}
-      />
       <Form
         form={form}
         layout="vertical"
@@ -1051,7 +1044,7 @@ function BatchDetail({ id }: { id: string }) {
           title={
             "Anh đang duyệt " + (confirmation?.length || 0) + " hồ sơ đã chọn"
           }
-          description="Hệ thống kiểm tra lại từng hồ sơ, ký PDF và xếp giao dịch blockchain. Một hồ sơ lỗi không làm mất kết quả hồ sơ khác. Thao tác không đồng nghĩa blockchain đã xác nhận phát hành."
+          description="Ký số PDF và xếp hàng giao dịch phát hành lên blockchain cho các hồ sơ hợp lệ."
         />
         <Table
           rowKey="uuid"
@@ -1246,11 +1239,9 @@ export default function IssuanceBatchesClient({
   ];
   return (
     <div className="workspace-page">
-      <PageTitle>Phát hành văn bằng theo đợt</PageTitle>
-      <p className="text-gray-500 mb-6">
-        Tạo hoặc chọn đợt theo năm phát hành, kiểm tra hồ sơ và theo dõi tiến độ
-        phát hành tại cơ sở chính.
-      </p>
+      <div className="mb-5">
+        <PageTitle>Phát hành văn bằng theo đợt</PageTitle>
+      </div>
       {initialBatchId ? (
         <BatchDetail id={initialBatchId} />
       ) : (

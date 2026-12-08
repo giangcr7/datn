@@ -182,14 +182,9 @@ export default function ReplacementsClient({
   }
   return (
     <div className="workspace-section">
-      <PageTitle level={2}>Sửa sai và phát hành văn bằng thay thế</PageTitle>
-      <Alert
-        type="info"
-        showIcon
-        className="mb-4"
-        title="Mỗi văn bằng có hồ sơ và bản PDF riêng"
-        description="Lập hồ sơ từ Sổ văn bằng. Đối chiếu bản cũ với thông tin sửa sai trước khi trình và duyệt. Hệ thống giữ nguyên bản cũ, thu hồi trên blockchain rồi mới ghi nhận bản mới; không tạo hai văn bằng cùng còn hiệu lực."
-      />
+      <div className="mb-4">
+        <PageTitle level={2}>Sửa sai và phát hành văn bằng thay thế</PageTitle>
+      </div>
       <Space wrap className="mb-4">
         <Select
           aria-label="Trạng thái hồ sơ thay thế"
@@ -489,8 +484,7 @@ export default function ReplacementsClient({
             className="mb-4"
             type="warning"
             showIcon
-            title="Bản cũ sẽ ngừng hiệu lực sau khi duyệt"
-            description="Việc ký phải thành công mới lưu phê duyệt. Giao dịch thu hồi bản cũ được xử lý trước giao dịch phát hành bản mới. Nếu blockchain chưa xác nhận, bản mới vẫn chưa sử dụng được."
+            title="Khi duyệt, bản cũ sẽ ngừng hiệu lực và thu hồi trên blockchain trước khi phát hành bản mới."
           />
         )}
         <Form form={actionForm} disabled={busy} layout="vertical">

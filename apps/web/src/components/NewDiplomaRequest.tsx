@@ -86,13 +86,6 @@ export default function NewDiplomaRequest({
       maskClosable={!busy}
       cancelButtonProps={{ disabled: busy }}
     >
-      <Alert
-        type="info"
-        showIcon
-        className="mb-4"
-        title="Hồ sơ đề nghị cấp văn bằng"
-        description="Phải có sinh viên thuộc cơ sở, loại bằng, ngày cấp và người ký bằng đã được xác nhận. Không lấy ngày quyết định làm ngày cấp. Cán bộ cơ sở chính trực tiếp đối chiếu, duyệt và ký phát hành."
-      />
       <Form form={form} layout="vertical" disabled={busy}>
         <div className="grid gap-x-4 md:grid-cols-3">
           <Form.Item

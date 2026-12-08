@@ -215,10 +215,6 @@ export default function ReportsPanel() {
   ];
   return (
     <Card title="Báo cáo thống kê" className="mb-6">
-      <Typography.Paragraph type="secondary">
-        Thống kê văn bằng đã có giao dịch phát hành được xác nhận, gồm cả bản đã
-        thu hồi hoặc thay thế. Không tính hồ sơ nháp và giao dịch đang chờ.
-      </Typography.Paragraph>
       <Form
         layout="vertical"
         onFinish={() => void load(filters)}

@@ -44,8 +44,7 @@ export function getWorkspace(user?: WorkspaceUser | null): {
       roleLabel: "QUẢN TRỊ HỆ THỐNG",
       color: "#722ed1",
       scope: "Giám sát toàn trường · Không xử lý nghiệp vụ cấp bằng",
-      description:
-        "Quản lý tài khoản, xem dữ liệu và giám sát giao dịch. Admin không lập hồ sơ, phê duyệt hoặc thu hồi thay nhà trường.",
+      description: "Quản trị tài khoản, hạ tầng PKI và giám sát giao dịch.",
       links: [
         {
           path: "/users",
@@ -83,8 +82,7 @@ export function getWorkspace(user?: WorkspaceUser | null): {
       roleLabel: "CÁN BỘ · DUYỆT VÀ PHÁT HÀNH",
       color: "#0056b3",
       scope: "Cơ sở chính TP. Hồ Chí Minh",
-      description:
-        "Một cán bộ quản lý dữ liệu, đối soát hồ sơ và duyệt phát hành ngay tại cơ sở chính. Không chuyển hồ sơ sang đơn vị khác.",
+      description: "Quản lý hồ sơ, đối soát dữ liệu và duyệt phát hành văn bằng.",
       links: [
         {
           path: "/diploma-records",

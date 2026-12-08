@@ -690,12 +690,9 @@ export default function ActivityClient() {
 
   return (
     <div className="workspace-page">
-      <PageTitle>Nhật ký hoạt động</PageTitle>
-      <Typography.Paragraph type="secondary">
-        Tra cứu người thực hiện, đối tượng, mã yêu cầu, mã blockchain và kết quả
-        xử lý trong phạm vi nhà trường. Nhật ký chỉ được xem, không chỉnh sửa
-        hoặc xóa.
-      </Typography.Paragraph>
+      <div className="mb-4">
+        <PageTitle>Nhật ký hoạt động</PageTitle>
+      </div>
 
       <Card
         className="mb-5"
@@ -748,7 +745,6 @@ export default function ActivityClient() {
                 showIcon
                 type="success"
                 message="Chưa phát hiện đăng nhập bất thường trong 24 giờ gần nhất"
-                description="Hệ thống vẫn ghi nhận nhật ký thất bại để phục vụ kiểm tra sau này."
               />
             )}
           </>
