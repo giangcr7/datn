@@ -35,6 +35,9 @@ export enum AuditAction {
   ADMIN_RESET_PASSWORD = 'ADMIN_RESET_PASSWORD',
   ADMIN_FORCE_LOGOUT = 'ADMIN_FORCE_LOGOUT',
   ADMIN_UPDATE_INSTITUTION = 'ADMIN_UPDATE_INSTITUTION',
+  EXPORT_REPORT = 'EXPORT_REPORT',
+  EXPORT_SIGNED_PDFS = 'EXPORT_SIGNED_PDFS',
+  EXPORT_AUDIT_LOGS = 'EXPORT_AUDIT_LOGS',
 }
 
 type TargetKind =
@@ -914,5 +917,71 @@ export class AuditService {
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
+  }
+
+  async exportCsv(actor: AuthActor, query?: AuditQueryDto, ip?: string) {
+    if (!actor || actor.role !== 'admin' || !actor.institutionId) {
+      throw new ForbiddenException(
+        'Chỉ Quản trị viên hệ thống được xuất nhật ký kiểm toán',
+      );
+    }
+    const where: Prisma.AuditLogWhereInput = {
+      institutionId: actor.institutionId,
+      ...(query?.action ? { action: query.action } : {}),
+      ...(query?.result ? { result: query.result } : {}),
+    };
+    const logs = await this.database.auditLog.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 5000,
+    });
+    const csvEscape = (value: unknown) => {
+      const text = value == null ? '' : String(value);
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const rows: string[][] = [
+      [
+        'Thời gian (UTC)',
+        'Email thực hiện',
+        'Hành động',
+        'Đối tượng',
+        'Kết quả',
+        'IP',
+        'Lỗi',
+      ],
+      ...logs.map((item) => [
+        item.createdAt.toISOString(),
+        item.actorEmail,
+        item.action,
+        item.target || '',
+        item.result,
+        item.ip || '',
+        item.errorMessage || '',
+      ]),
+    ];
+    const date = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+    const filename = `NhatKyKiemToan_${date}.csv`;
+    await this.log({
+      userId: actor.id,
+      institutionId: actor.institutionId,
+      userEmail: actor.email,
+      action: AuditAction.EXPORT_AUDIT_LOGS,
+      target: filename,
+      metadata: { exportedCount: logs.length, actionFilter: query?.action },
+      ip,
+    });
+    return {
+      filename,
+      contentType: 'text/csv; charset=utf-8',
+      data: Buffer.from(
+        '\uFEFF' + rows.map((row) => row.map(csvEscape).join(',')).join('\n'),
+        'utf8',
+      ),
+    };
   }
 }

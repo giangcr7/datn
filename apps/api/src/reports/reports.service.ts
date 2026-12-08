@@ -5,6 +5,7 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { AuditAction, AuditService } from '../audit/audit.service';
 import type { AuthActor } from '../auth/auth-actor';
 import { DatabaseService } from '../database/database.service';
 import { DocumentStorageService } from '../storage/document-storage.service';
@@ -31,6 +32,7 @@ export class ReportsService {
   constructor(
     private readonly database: DatabaseService,
     @Optional() private readonly storage?: DocumentStorageService,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   private authorize(actor: AuthActor, query: RegisterQueryDto) {
@@ -76,7 +78,7 @@ export class ReportsService {
     );
   }
 
-  async export(query: ReportExportQueryDto, actor: AuthActor) {
+  async export(query: ReportExportQueryDto, actor: AuthActor, ip?: string) {
     this.authorize(actor, query);
     const document =
       query.kind === 'statistics'
@@ -135,20 +137,39 @@ export class ReportsService {
       month: '2-digit',
       day: '2-digit',
     }).format(new Date(document.generatedAt));
+    const data =
+      query.format === 'xlsx'
+        ? await exportReportXlsx(document)
+        : await exportReportPdf(document, query.kind === 'register');
+    const filename =
+      (query.kind === 'register' ? 'SoPhatHanh_' : 'BaoCaoVanBang_') +
+      date +
+      '.' +
+      query.format;
+    await this.audit?.log({
+      userId: actor.id,
+      institutionId: actor.institutionId,
+      userEmail: actor.email,
+      action: AuditAction.EXPORT_REPORT,
+      target: filename,
+      metadata: {
+        kind: query.kind,
+        format: query.format,
+        filters: document.filters,
+        rowCount:
+          'rows' in document && Array.isArray(document.rows)
+            ? document.rows.length
+            : undefined,
+      },
+      ip,
+    });
     return {
-      filename:
-        (query.kind === 'register' ? 'SoPhatHanh_' : 'BaoCaoVanBang_') +
-        date +
-        '.' +
-        query.format,
+      filename,
       contentType:
         query.format === 'xlsx'
           ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
           : 'application/pdf',
-      data:
-        query.format === 'xlsx'
-          ? await exportReportXlsx(document)
-          : await exportReportPdf(document, query.kind === 'register'),
+      data,
     };
   }
 
@@ -156,7 +177,11 @@ export class ReportsService {
    * Exports up to 50 signed diploma PDFs matching the filter into a single ZIP archive
    * accompanied by a UTF-8 BOM manifest.csv with SHA-256 hashes and Fabric transaction IDs.
    */
-  async exportSignedPdfsZip(query: RegisterQueryDto, actor: AuthActor) {
+  async exportSignedPdfsZip(
+    query: RegisterQueryDto,
+    actor: AuthActor,
+    ip?: string,
+  ) {
     this.authorize(actor, query);
     if (!this.storage) {
       throw new ServiceUnavailableException('Dịch vụ lưu trữ PDF chưa sẵn sàng');
@@ -205,10 +230,25 @@ export class ReportsService {
       ],
     ];
     let idx = 0;
+    let skippedCount = 0;
     for (const diploma of diplomas) {
       const signed = diploma.signedDocuments?.[0];
       const view = diplomaProjection(diploma);
-      if (!signed?.signedPdfKey || !signed?.signedPdfHash) continue;
+      if (!signed?.signedPdfKey || !signed?.signedPdfHash) {
+        skippedCount++;
+        manifestRows.push([
+          '-',
+          diploma.certificateNo || '',
+          diploma.registryNo || '',
+          String(view.mssv || ''),
+          view.fullName || '',
+          '(Chưa có tệp PDF ký số)',
+          '',
+          view.txId || '',
+          'SKIPPED_NO_PDF',
+        ]);
+        continue;
+      }
       try {
         const pdfBuf = await this.storage.getPdf(
           signed.signedPdfKey,
@@ -234,7 +274,18 @@ export class ReportsService {
           view.status,
         ]);
       } catch {
-        // Skip unreadable PDF rather than silently including corrupted bytes
+        skippedCount++;
+        manifestRows.push([
+          '-',
+          diploma.certificateNo || '',
+          diploma.registryNo || '',
+          String(view.mssv || ''),
+          view.fullName || '',
+          '(Lỗi đọc/xác minh SHA-256 tệp PDF)',
+          signed.signedPdfHash,
+          view.txId || '',
+          'SKIPPED_CORRUPT_OR_MISSING',
+        ]);
       }
     }
 
@@ -259,10 +310,26 @@ export class ReportsService {
       month: '2-digit',
       day: '2-digit',
     }).format(new Date());
+    const filename = `GoiVanBangKySo_${date}.zip`;
+
+    await this.audit?.log({
+      userId: actor.id,
+      institutionId: actor.institutionId,
+      userEmail: actor.email,
+      action: AuditAction.EXPORT_SIGNED_PDFS,
+      target: filename,
+      metadata: {
+        filters: reportFilters(query),
+        pdfCount: idx,
+        skippedCount,
+      },
+      ip,
+    });
 
     return {
-      filename: `GoiVanBangKySo_${date}.zip`,
+      filename,
       contentType: 'application/zip',
+      skippedCount,
       data: buildZipArchive(entries),
     };
   }

@@ -2,10 +2,12 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Param,
   Post,
   Query,
   Req,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -60,6 +62,22 @@ export class AuditController {
       req.user,
       req.ip,
     );
+  }
+
+  @Get('export')
+  @Roles('admin')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async exportCsv(
+    @Query() query: AuditQueryDto,
+    @Req() req: { user: AuthActor; ip?: string },
+  ) {
+    const result = await this.auditService.exportCsv(req.user, query, req.ip);
+    return new StreamableFile(result.data, {
+      type: result.contentType,
+      disposition: 'attachment; filename="' + result.filename + '"',
+      length: result.data.length,
+    });
   }
 
   @Get('user/:userId')

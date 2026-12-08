@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
+  AutoComplete,
   Button,
   Card,
   Col,
@@ -45,7 +46,26 @@ export default function ReportsPanel() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState<string | null>(null);
+  const [majorOptions, setMajorOptions] = useState<{ value: string }[]>([]);
   const request = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/catalog/programs", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((items: { name?: string }[]) => {
+        if (active && Array.isArray(items)) {
+          const unique = Array.from(
+            new Set(items.map((item) => item.name?.trim()).filter(Boolean)),
+          ) as string[];
+          setMajorOptions(unique.map((name) => ({ value: name })));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   async function load(next: ReportFilters) {
     if (next.issuedFrom && next.issuedTo && next.issuedFrom > next.issuedTo) {
       message.error("Ngày cấp từ phải trước hoặc bằng ngày cấp đến");
@@ -112,6 +132,7 @@ export default function ReportsPanel() {
         { cache: "no-store" },
       );
       if (!response.ok) throw new Error(await reportError(response));
+      const skipped = Number(response.headers.get("x-skipped-count") || "0");
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -119,7 +140,13 @@ export default function ReportsPanel() {
       link.download = `GoiVanBangKySo_${new Date().toISOString().slice(0, 10)}.zip`;
       link.click();
       URL.revokeObjectURL(url);
-      message.success("Đã tải gói PDF đã ký số (.zip kèm manifest.csv)");
+      if (skipped > 0) {
+        message.warning(
+          `Đã tải gói PDF (.zip), nhưng có ${skipped} văn bằng bị bỏ qua (xem chi tiết trong manifest.csv).`,
+        );
+      } else {
+        message.success("Đã tải gói PDF đã ký số (.zip kèm manifest.csv)");
+      }
     } catch (failure) {
       message.error(
         failure instanceof Error
@@ -191,14 +218,18 @@ export default function ReportsPanel() {
           </Col>
           <Col xs={24} sm={12} xl={8}>
             <Form.Item label="Ngành đào tạo">
-              <Input
+              <AutoComplete
                 aria-label="Ngành đào tạo báo cáo"
-                maxLength={255}
-                allowClear
+                options={majorOptions}
                 value={filters.major}
-                onChange={(event) =>
-                  setFilters({ ...filters, major: event.target.value })
+                onChange={(value) => setFilters({ ...filters, major: value })}
+                filterOption={(inputValue, option) =>
+                  (option?.value || "")
+                    .toLowerCase()
+                    .includes(inputValue.toLowerCase())
                 }
+                allowClear
+                placeholder="Chọn hoặc nhập tên ngành đào tạo..."
               />
             </Form.Item>
           </Col>

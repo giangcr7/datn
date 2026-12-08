@@ -57,6 +57,11 @@ export async function GET(
               )!,
             }
           : {}),
+        ...(upstream.headers.get("x-skipped-count")
+          ? {
+              "X-Skipped-Count": upstream.headers.get("x-skipped-count")!,
+            }
+          : {}),
       },
     });
   } catch {
