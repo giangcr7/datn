@@ -6,6 +6,7 @@ export interface RegisterFilters {
   status: string;
   issuedFrom: string;
   issuedTo: string;
+  batchId?: string;
 }
 
 export interface RegisterEntry {
@@ -76,6 +77,7 @@ export function emptyRegisterFilters(search = ""): RegisterFilters {
     status: "",
     issuedFrom: "",
     issuedTo: "",
+    batchId: "",
   };
 }
 
@@ -85,7 +87,7 @@ export function registerParams(filters: RegisterFilters, page = 1, limit = 20) {
     limit: String(limit),
   });
   for (const [key, value] of Object.entries(filters)) {
-    const normalized = value.trim();
+    const normalized = typeof value === "string" ? value.trim() : "";
     if (normalized) params.set(key, normalized);
   }
   return params;

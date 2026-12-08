@@ -78,6 +78,11 @@ export function registerDataset(
       }
       WHERE diploma.institution_id = ${institutionId}::uuid
         ${
+          query.batchId
+            ? Prisma.sql`AND diploma.issuance_batch_id = ${query.batchId}::uuid`
+            : Prisma.empty
+        }
+        ${
           search.text
             ? Prisma.sql`AND version.id IN (SELECT id FROM search_versions)
           AND NOT EXISTS (SELECT 1 FROM diploma_versions newer

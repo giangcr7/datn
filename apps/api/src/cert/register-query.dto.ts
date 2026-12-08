@@ -5,6 +5,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -71,4 +72,8 @@ export class RegisterQueryDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsDateString({ strict: true })
   issuedTo?: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  batchId?: string;
 }

@@ -22,6 +22,7 @@ import {
   Typography,
 } from "antd";
 import {
+  DownloadOutlined,
   ReloadOutlined,
   SearchOutlined,
   WarningOutlined,
@@ -890,6 +891,41 @@ export default function ActivityClient() {
             loading={loading || securityLoading}
           >
             Tải lại
+          </Button>
+          <Button
+            icon={<DownloadOutlined />}
+            onClick={async () => {
+              try {
+                const params = new URLSearchParams();
+                if (filters.action) params.set("action", filters.action);
+                if (filters.result) params.set("result", filters.result);
+                const res = await fetch(
+                  `/api/activity/export${params.toString() ? `?${params.toString()}` : ""}`,
+                  { cache: "no-store" },
+                );
+                if (!res.ok) {
+                  const errData = await res.json().catch(() => ({}));
+                  throw new Error(
+                    errData.error || "Chỉ Quản trị viên được xuất nhật ký CSV",
+                  );
+                }
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `NhatKyKiemToan_${new Date().toISOString().slice(0, 10)}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+              } catch (err) {
+                setError(
+                  err instanceof Error
+                    ? err.message
+                    : "Không thể xuất nhật ký kiểm toán",
+                );
+              }
+            }}
+          >
+            Xuất CSV (Admin)
           </Button>
         </Space>
       </Form>

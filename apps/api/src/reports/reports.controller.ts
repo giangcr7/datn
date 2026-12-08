@@ -26,6 +26,12 @@ import { ReportsService } from './reports.service';
 export class ReportsController {
   constructor(private readonly service: ReportsService) {}
 
+  @Get('batches')
+  @Header('Cache-Control', 'private, no-store')
+  batches(@Req() request: { user: AuthActor }) {
+    return this.service.listBatches(request.user);
+  }
+
   @Get('overview')
   @Header('Cache-Control', 'private, no-store')
   overview(

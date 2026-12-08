@@ -26,7 +26,7 @@ export async function GET(
       { status: 403, headers },
     );
   const { action } = await context.params;
-  if (!["overview", "export", "export-pdfs"].includes(action))
+  if (!["batches", "overview", "export", "export-pdfs"].includes(action))
     return NextResponse.json(
       { error: "Không tìm thấy báo cáo" },
       { status: 404, headers },

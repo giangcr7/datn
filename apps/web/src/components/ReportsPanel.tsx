@@ -47,6 +47,9 @@ export default function ReportsPanel() {
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState<string | null>(null);
   const [majorOptions, setMajorOptions] = useState<{ value: string }[]>([]);
+  const [batchOptions, setBatchOptions] = useState<
+    { value: string; label: string }[]
+  >([]);
   const request = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -61,6 +64,30 @@ export default function ReportsPanel() {
           setMajorOptions(unique.map((name) => ({ value: name })));
         }
       })
+      .catch(() => {});
+    fetch("/api/reports/batches", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : []))
+      .then(
+        (
+          items: {
+            id?: string;
+            code?: string;
+            name?: string;
+            issuanceYear?: number | null;
+          }[],
+        ) => {
+          if (active && Array.isArray(items)) {
+            setBatchOptions(
+              items
+                .filter((item) => item.id)
+                .map((item) => ({
+                  value: item.id!,
+                  label: `${item.code ? `[${item.code}] ` : ""}${item.name || "Đợt cấp"}${item.issuanceYear ? ` (${item.issuanceYear})` : ""}`,
+                })),
+            );
+          }
+        },
+      )
       .catch(() => {});
     return () => {
       active = false;
@@ -259,6 +286,22 @@ export default function ReportsPanel() {
                 )}
                 onChange={(value) =>
                   setFilters({ ...filters, status: value || "" })
+                }
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={12} xl={8}>
+            <Form.Item label="Đợt cấp văn bằng">
+              <Select
+                aria-label="Đợt cấp văn bằng báo cáo"
+                showSearch
+                allowClear
+                optionFilterProp="label"
+                placeholder="Tất cả đợt cấp"
+                value={filters.batchId || undefined}
+                options={batchOptions}
+                onChange={(value) =>
+                  setFilters({ ...filters, batchId: value || "" })
                 }
               />
             </Form.Item>

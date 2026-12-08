@@ -53,6 +53,22 @@ export class ReportsService {
       );
   }
 
+  async listBatches(actor: AuthActor) {
+    this.authorize(actor, {} as RegisterQueryDto);
+    return this.database.diplomaIssuanceBatch.findMany({
+      where: { institutionId: actor.institutionId },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        issuanceYear: true,
+        batchNumber: true,
+      },
+      orderBy: [{ issuanceYear: 'desc' }, { createdAt: 'desc' }],
+      take: 100,
+    });
+  }
+
   async overview(
     query: RegisterQueryDto,
     actor: AuthActor,
