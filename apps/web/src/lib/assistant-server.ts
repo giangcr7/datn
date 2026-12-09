@@ -42,8 +42,11 @@ function integer(
 export function assistantConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): AssistantConfig {
-  const enabled = env.AI_ASSISTANT_ENABLED === "true";
   const baseUrl = (env.AI_BASE_URL || "").replace(/\/+$/, "");
+  const configured = Boolean(baseUrl && env.AI_MODEL && env.AI_API_KEY);
+  const enabled =
+    env.AI_ASSISTANT_ENABLED === "true" ||
+    (configured && env.AI_ASSISTANT_ENABLED !== "false");
   if (enabled) {
     let url: URL;
     try {
