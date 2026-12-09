@@ -1,6 +1,8 @@
-﻿import { redirect } from "next/navigation";
+﻿import LoginRolePage from "./LoginRolePage";
+import type { LoginRole } from "@/lib/remember-login";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
   const type = (await searchParams).type;
-  redirect(type === "university" || type === "admin" || type === "student" ? `/login/${type}` : "/login/student");
+  const role: LoginRole = type === "university" || type === "admin" ? type : "student";
+  return <LoginRolePage role={role} />;
 }
