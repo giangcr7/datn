@@ -176,12 +176,12 @@ export default function StudentsClient({
       const result = await response.json();
       if (!response.ok || !result.success)
         throw new Error(
-          result.error || "KhÃ´ng lÆ°u Ä‘Æ°á»£c há»“ sÆ¡ sinh viÃªn",
+          result.error || "Không lưu được hồ sơ sinh viên",
         );
       message.success(
         isEditing
-          ? "ÄÃ£ cÃ¡Âº­p nháº­t há»“ sÆ¡ sinh viÃªn"
-          : "ÄÃ£ thÃªm há»“ sÆ¡ sinh viÃªn",
+          ? "Đã cập nhật hồ sơ sinh viên"
+          : "Đã thêm hồ sơ sinh viên",
       );
       setStudentFormOpen(false);
       setEditingStudent(null);
@@ -192,7 +192,7 @@ export default function StudentsClient({
       message.error(
         error instanceof Error
           ? error.message
-          : "KhÃ´ng lÆ°u Ä‘Æ°á»£c há»“ sÆ¡ sinh viÃªn",
+          : "Không lưu được hồ sơ sinh viên",
       );
     } finally {
       setStudentFormLoading(false);
@@ -208,16 +208,16 @@ export default function StudentsClient({
       const result = await response.json();
       if (!response.ok || !result.success)
         throw new Error(
-          result.error || "KhÃ´ng xÃ³a Ä‘Æ°á»£c há»“ sÆ¡ sinh viÃªn",
+          result.error || "Không xóa được hồ sơ sinh viên",
         );
-      message.success("ÄÃ£ xÃ³a há»“ sÆ¡ sinh viÃªn");
+      message.success("Đã xóa hồ sơ sinh viên");
       if (selectedStudent?.id === record.id) setSelectedStudent(null);
       await fetchStudents(1, pagination.pageSize, search);
     } catch (error) {
       message.error(
         error instanceof Error
           ? error.message
-          : "KhÃ´ng xÃ³a Ä‘Æ°á»£c há»“ sÆ¡ sinh viÃªn",
+          : "Không xóa được hồ sơ sinh viên",
       );
     }
   };

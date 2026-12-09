@@ -43,7 +43,7 @@ export async function PATCH(
     const session = (await getServerSession(authOptions)) as any;
     if (!session?.accessToken)
       return NextResponse.json(
-        { success: false, error: "ChÆ°a Ä‘Äƒng nháº­p" },
+        { success: false, error: "Chưa đăng nhập" },
         { status: 401 },
       );
     const { id } = await context.params;
@@ -58,7 +58,7 @@ export async function PATCH(
     return NextResponse.json(
       {
         success: false,
-        error: error.message || "KhÃ´ng cÃ¡ÂºÂ­p nháº­t Ä‘Æ°á»£c há»“ sÆ¡",
+        error: error.message || "Không cập nhật được hồ sơ",
       },
       { status: error.status || 500 },
     );
@@ -73,7 +73,7 @@ export async function DELETE(
     const session = (await getServerSession(authOptions)) as any;
     if (!session?.accessToken)
       return NextResponse.json(
-        { success: false, error: "ChÆ°a Ä‘Äƒng nháº­p" },
+        { success: false, error: "Chưa đăng nhập" },
         { status: 401 },
       );
     const { id } = await context.params;
@@ -88,7 +88,7 @@ export async function DELETE(
     return NextResponse.json(
       {
         success: false,
-        error: error.message || "KhÃ´ng xÃ³a Ä‘Æ°á»£c há»“ sÆ¡",
+        error: error.message || "Không xóa được hồ sơ",
       },
       { status: error.status || 500 },
     );
