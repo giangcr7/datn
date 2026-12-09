@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -100,7 +100,7 @@ export function UniversityHeader({
           </Link>
           <Link
             className={styles.loginLink}
-            href="/login"
+            href="/login/student"
             aria-current={active === "account" ? "page" : undefined}
           >
             <LoginOutlined aria-hidden="true" />
@@ -121,7 +121,7 @@ export function UniversityHeader({
             Menu
           </button>
           <Link
-            href="/login"
+            href="/login/student"
             className={styles.mobileLogin}
             aria-current={active === "account" ? "page" : undefined}
           >

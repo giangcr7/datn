@@ -20,9 +20,10 @@ export default async function LoginLayout({
       user.mustChangePassword ? "/change-password" : "/student/dashboard",
     );
   }
-  if (!error && (user?.role === "university" || user?.role === "admin")) {
+  if (!error && user?.role === "university") {
     redirect("/dashboard");
   }
+  if (!error && user?.role === "admin") redirect("/users");
 
   return children;
 }
