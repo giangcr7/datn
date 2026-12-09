@@ -119,3 +119,26 @@
     min-width: 0;
   }
 }
+.roleGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  max-width: 900px;
+  margin-inline: auto;
+}
+.roleCard {
+  display: flex;
+  min-height: 180px;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid var(--school-border);
+  border-top: 3px solid var(--school-primary);
+  border-radius: 3px;
+  background: #fff;
+  color: var(--school-ink);
+}
+.roleCard strong { color: var(--school-navy); font-size: 18px; }
+.roleCard span { flex: 1; color: var(--school-muted); font-size: 14px; line-height: 1.6; }
+.roleCard b { color: var(--school-primary); }
+@media (max-width: 640px) { .roleGrid { grid-template-columns: 1fr; gap: 12px; } .roleCard { min-height: 0; padding: 20px 18px; } }
