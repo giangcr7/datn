@@ -9,6 +9,18 @@
   text-align: center;
 }
 
+.loginRoleIcon {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 14px;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--school-primary) 10%, white);
+  color: var(--school-primary);
+  font-size: 25px;
+}
+
 .introduction h1 {
   color: var(--school-navy);
   font-family: var(--school-font);
@@ -55,6 +67,38 @@
   max-width: 500px;
 }
 
+.loginPanelHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--school-border);
+  color: var(--school-navy);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.secureLabel {
+  color: var(--school-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.loginRoleLinks {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  max-width: 500px;
+  margin: 20px auto 0;
+  color: var(--school-muted);
+  font-size: 13px;
+}
+
+.loginRoleLinks a { color: var(--school-primary); font-weight: 600; }
+
 .remember {
   display: flex;
   justify-content: space-between;
@@ -91,6 +135,8 @@
   .accountPanel {
     padding: 20px 18px;
   }
+
+  .loginPanelHeading { align-items: flex-start; flex-direction: column; gap: 4px; }
 
   .panel :global(.ant-tabs-nav-list),
   .accountPanel :global(.ant-tabs-nav-list) {

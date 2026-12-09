@@ -1,19 +1,59 @@
 ﻿"use client";
 
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Form, Input, Button, Typography, Checkbox, message } from "antd";
-import { UserOutlined, LockOutlined, LoginOutlined } from "@ant-design/icons";
+import {
+  UserOutlined,
+  LockOutlined,
+  LoginOutlined,
+  TeamOutlined,
+  SafetyCertificateOutlined,
+  SettingOutlined,
+} from "@ant-design/icons";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import styles from "@/styles/public-pages.module.css";
 import { clearRememberedEmail, readRememberedLogin, saveRememberedLogin, type LoginRole } from "@/lib/remember-login";
 
-const roleInfo: Record<LoginRole, { title: string; description: string; emailPlaceholder: string; destination: string }> = {
-  student: { title: "Sinh viên đăng nhập", description: "Truy cập văn bằng đã được nhà trường phát hành và chia sẻ minh chứng.", emailPlaceholder: "Email sinh viên", destination: "/student/dashboard" },
-  university: { title: "Cán bộ nhà trường đăng nhập", description: "Quản lý hồ sơ, duyệt và phát hành văn bằng trong phạm vi được phân quyền.", emailPlaceholder: "Email cán bộ (@tlu.edu.vn)", destination: "/dashboard" },
-  admin: { title: "Quản trị viên đăng nhập", description: "Quản trị tài khoản, phân quyền, hạ tầng và giám sát toàn hệ thống.", emailPlaceholder: "Email quản trị viên", destination: "/users" },
+type RoleInfo = {
+  title: string;
+  shortTitle: string;
+  description: string;
+  emailPlaceholder: string;
+  destination: string;
+  icon: ReactNode;
 };
+
+const roleInfo: Record<LoginRole, RoleInfo> = {
+  student: {
+    title: "Sinh viên đăng nhập",
+    shortTitle: "Sinh viên",
+    description: "Truy cập văn bằng đã được nhà trường phát hành và chia sẻ minh chứng.",
+    emailPlaceholder: "Email sinh viên",
+    destination: "/student/dashboard",
+    icon: <SafetyCertificateOutlined />,
+  },
+  university: {
+    title: "Cán bộ nhà trường đăng nhập",
+    shortTitle: "Nhà trường",
+    description: "Quản lý hồ sơ, duyệt và phát hành văn bằng trong phạm vi được phân quyền.",
+    emailPlaceholder: "Email cán bộ (@tlu.edu.vn)",
+    destination: "/dashboard",
+    icon: <TeamOutlined />,
+  },
+  admin: {
+    title: "Quản trị viên đăng nhập",
+    shortTitle: "Quản trị viên",
+    description: "Quản trị tài khoản, phân quyền, hạ tầng và giám sát toàn hệ thống.",
+    emailPlaceholder: "Email quản trị viên",
+    destination: "/users",
+    icon: <SettingOutlined />,
+  },
+};
+
+const loginRoles: LoginRole[] = ["student", "university", "admin"];
 
 type LoginValues = { email: string; password: string; remember?: boolean };
 
@@ -42,8 +82,9 @@ export default function LoginRolePage({ role }: { role: LoginRole }) {
   }
 
   return <div className={styles.content}>
-    <section className={styles.introduction} aria-labelledby="login-title"><h1 id="login-title">{info.title}</h1><p>{info.description}</p></section>
+    <section className={styles.introduction} aria-labelledby="login-title"><div className={styles.loginRoleIcon} aria-hidden="true">{info.icon}</div><h1 id="login-title">{info.title}</h1><p>{info.description}</p></section>
     <div className={styles.accountPanel}>
+      <div className={styles.loginPanelHeading}><span>Đăng nhập cổng {info.shortTitle.toLowerCase()}</span><span className={styles.secureLabel}>Bảo mật &amp; riêng tư</span></div>
       <Form form={form} layout="vertical" onFinish={onFinish} initialValues={{ remember: false }}>
         <Form.Item name="email" label="Email" rules={[{ required: true, type: "email", message: "Vui lòng nhập email hợp lệ!" }]}><Input autoComplete="username" prefix={<UserOutlined />} placeholder={info.emailPlaceholder} size="large" /></Form.Item>
         <Form.Item name="password" label="Mật khẩu" rules={[{ required: true, message: "Vui lòng nhập mật khẩu!" }]}><Input.Password autoComplete="current-password" prefix={<LockOutlined />} placeholder="Mật khẩu" size="large" /></Form.Item>
@@ -52,5 +93,11 @@ export default function LoginRolePage({ role }: { role: LoginRole }) {
         <div style={{ textAlign: "right", marginTop: 12 }}><Link href="/forgot-password">Quên mật khẩu? Khôi phục qua OTP Gmail</Link></div>
       </Form>
     </div>
+    <nav className={styles.loginRoleLinks} aria-label="Chuyển cổng đăng nhập">
+      <span>Đăng nhập với vai trò khác</span>
+      {loginRoles.filter((item) => item !== role).map((item) => (
+        <Link href={`/login/${item}`} key={item}>{roleInfo[item].shortTitle}</Link>
+      ))}
+    </nav>
   </div>;
 }
