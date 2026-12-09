@@ -181,6 +181,7 @@ export default function DiplomaAssistant() {
   }
 
   const suggestions = [
+    "Ch?o h?i",
     "Tra cứu cần nhập những gì?",
     "Xác thực PDF và mã QR như thế nào?",
     "Đăng nhập và tải PDF ở đâu?",

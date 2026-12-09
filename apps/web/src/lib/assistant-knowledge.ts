@@ -11,6 +11,15 @@ export interface AssistantGuide extends AssistantSource {
 
 export const assistantGuides: AssistantGuide[] = [
   {
+    id: "greeting",
+    title: "Trợ lý văn bằng",
+    href: "/",
+    question: "Xin chào và giới thiệu trợ lý văn bằng",
+    body: "Xin chào! Tôi có thể hướng dẫn tra cứu văn bằng, xác thực PDF hoặc mã QR, đăng nhập tài khoản và các quy trình sử dụng DiplomaChain. Bạn hãy chọn một gợi ý hoặc nhập câu hỏi cụ thể.",
+    steps: [],
+    keywords: ["chao", "xin chao", "hello", "hi", "alo", "ban oi", "gioi thieu"],
+  },
+  {
     id: "lookup",
     title: "Hướng dẫn tra cứu văn bằng",
     href: "/search",
