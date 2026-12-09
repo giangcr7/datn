@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import styles from "@/styles/public-pages.module.css";
-import { clearRememberedEmail, readRememberedEmail, saveRememberedEmail, type LoginRole } from "@/lib/remember-login";
+import { clearRememberedEmail, readRememberedLogin, saveRememberedLogin, type LoginRole } from "@/lib/remember-login";
 
 const roleInfo: Record<LoginRole, { title: string; description: string; emailPlaceholder: string; destination: string }> = {
   student: { title: "Sinh viÃªn Ä‘Äƒng nháº­p", description: "Truy cáº­p vÄƒn báº±ng Ä‘Ã£ Ä‘Æ°á»£c nhÃ  trÆ°á»ng phÃ¡t hÃ nh vÃ  chia sáº» minh chá»©ng.", emailPlaceholder: "Email sinh viÃªn", destination: "/student/dashboard" },
@@ -22,8 +22,8 @@ export default function LoginRolePage({ role }: { role: LoginRole }) {
   const info = roleInfo[role];
 
   useEffect(() => {
-    const email = readRememberedEmail(role);
-    if (email) form.setFieldsValue({ email, remember: true });
+    const remembered = readRememberedLogin(role);
+    if (remembered) form.setFieldsValue({ ...remembered, remember: true });
   }, [form, role]);
 
   async function onFinish(values: { email: string; password: string; remember?: boolean }) {
@@ -31,7 +31,7 @@ export default function LoginRolePage({ role }: { role: LoginRole }) {
     try {
       const result = await signIn("credentials", { redirect: false, email: values.email, password: values.password, role: role.toUpperCase(), remember: values.remember ? "true" : "false" });
       if (!result?.ok || result.error) { message.error(result?.error || "ÄÄƒng nháº­p tháº¥t báº¡i. Vui lÃ²ng thá»­ láº¡i!"); return; }
-      if (values.remember) saveRememberedEmail(role, values.email); else clearRememberedEmail(role);
+      if (values.remember) saveRememberedLogin(role, values.email, values.password); else clearRememberedEmail(role);
       message.success("ÄÄƒng nháº­p thÃ nh cÃ´ng!");
       router.push(info.destination);
       router.refresh();
@@ -51,7 +51,7 @@ export default function LoginRolePage({ role }: { role: LoginRole }) {
         <Form.Item name="password" label="Máº­t kháº©u" rules={[{ required: true, message: "Vui lÃ²ng nháº­p máº­t kháº©u!" }]}>
           <Input.Password autoComplete="current-password" prefix={<LockOutlined />} placeholder="Máº­t kháº©u" size="large" />
         </Form.Item>
-        <div className={styles.remember}><Form.Item name="remember" valuePropName="checked" noStyle><Checkbox>Ghi nhá»› Ä‘Äƒng nháº­p</Checkbox></Form.Item><Typography.Text type="secondary">Email Ä‘Æ°á»£c ghi nhá»› trÃªn thiáº¿t bá»‹ nÃ y.</Typography.Text></div>
+        <div className={styles.remember}><Form.Item name="remember" valuePropName="checked" noStyle><Checkbox onChange={(event) => { if (!event.target.checked) clearRememberedEmail(role); }}>Ghi nhá»› Ä‘Äƒng nháº­p</Checkbox></Form.Item><Typography.Text type="secondary">Email Ä‘Æ°á»£c ghi nhá»› trÃªn thiáº¿t bá»‹ nÃ y.</Typography.Text></div>
         <Button type="primary" htmlType="submit" block size="large" icon={<LoginOutlined />} loading={loading}>ÄÄƒng nháº­p</Button>
         <div style={{ textAlign: "right", marginTop: 12 }}><Link href="/forgot-password">QuÃªn máº­t kháº©u? KhÃ´i phá»¥c qua OTP Gmail</Link></div>
       </Form>
