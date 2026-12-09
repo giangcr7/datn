@@ -119,6 +119,13 @@ export default function DiplomaAssistant() {
     if (open) bottom.current?.scrollIntoView({ block: "nearest" });
   }, [entries, loading, open]);
 
+  function chooseSuggestion(nextQuestion: string) {
+    setQuestion(nextQuestion);
+    setContext(undefined);
+    setSuggestionsOpen(false);
+    window.setTimeout(() => input.current?.resizableTextArea?.textArea.form?.requestSubmit(), 0);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const currentQuestion = question.trim();
@@ -255,11 +262,7 @@ export default function DiplomaAssistant() {
                     key={suggestion}
                     block
                     disabled={loading}
-                    onClick={() => {
-                      setQuestion(suggestion);
-                      setContext(undefined);
-                      input.current?.focus();
-                    }}
+                    onClick={() => chooseSuggestion(suggestion)}
                   >
                     {suggestion}
                   </Button>
@@ -353,12 +356,7 @@ export default function DiplomaAssistant() {
                       key={suggestion}
                       htmlType="button"
                       disabled={loading}
-                      onClick={() => {
-                        setQuestion(suggestion);
-                        setContext(undefined);
-                        setSuggestionsOpen(false);
-                        input.current?.focus({ cursor: "end" });
-                      }}
+                      onClick={() => chooseSuggestion(suggestion)}
                     >
                       {suggestion}
                     </Button>
