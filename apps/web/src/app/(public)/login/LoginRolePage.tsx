@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Form, Input, Button, Typography, Checkbox, message } from "antd";
 import { UserOutlined, LockOutlined, LoginOutlined } from "@ant-design/icons";
 import { useRouter } from "next/navigation";
@@ -10,13 +10,15 @@ import styles from "@/styles/public-pages.module.css";
 import { clearRememberedEmail, readRememberedLogin, saveRememberedLogin, type LoginRole } from "@/lib/remember-login";
 
 const roleInfo: Record<LoginRole, { title: string; description: string; emailPlaceholder: string; destination: string }> = {
-  student: { title: "Sinh viÃªn Ä‘Äƒng nháº­p", description: "Truy cáº­p vÄƒn báº±ng Ä‘Ã£ Ä‘Æ°á»£c nhÃ  trÆ°á»ng phÃ¡t hÃ nh vÃ  chia sáº» minh chá»©ng.", emailPlaceholder: "Email sinh viÃªn", destination: "/student/dashboard" },
-  university: { title: "CÃ¡n bá»™ nhÃ  trÆ°á»ng Ä‘Äƒng nháº­p", description: "Quáº£n lÃ½ há»“ sÆ¡, duyá»‡t vÃ  phÃ¡t hÃ nh vÄƒn báº±ng trong pháº¡m vi Ä‘Æ°á»£c phÃ¢n quyá»n.", emailPlaceholder: "Email cÃ¡n bá»™ (@tlu.edu.vn)", destination: "/users" },
-  admin: { title: "Quáº£n trá»‹ viÃªn Ä‘Äƒng nháº­p", description: "Quáº£n trá»‹ tÃ i khoáº£n, phÃ¢n quyá»n, háº¡ táº§ng vÃ  giÃ¡m sÃ¡t toÃ n há»‡ thá»‘ng.", emailPlaceholder: "Email quáº£n trá»‹ viÃªn", destination: "/users" },
+  student: { title: "Sinh viên đăng nhập", description: "Truy cập văn bằng đã được nhà trường phát hành và chia sẻ minh chứng.", emailPlaceholder: "Email sinh viên", destination: "/student/dashboard" },
+  university: { title: "Cán bộ nhà trường đăng nhập", description: "Quản lý hồ sơ, duyệt và phát hành văn bằng trong phạm vi được phân quyền.", emailPlaceholder: "Email cán bộ (@tlu.edu.vn)", destination: "/dashboard" },
+  admin: { title: "Quản trị viên đăng nhập", description: "Quản trị tài khoản, phân quyền, hạ tầng và giám sát toàn hệ thống.", emailPlaceholder: "Email quản trị viên", destination: "/users" },
 };
 
+type LoginValues = { email: string; password: string; remember?: boolean };
+
 export default function LoginRolePage({ role }: { role: LoginRole }) {
-  const [form] = Form.useForm();
+  const [form] = Form.useForm<LoginValues>();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const info = roleInfo[role];
@@ -26,34 +28,28 @@ export default function LoginRolePage({ role }: { role: LoginRole }) {
     if (remembered) form.setFieldsValue({ ...remembered, remember: true });
   }, [form, role]);
 
-  async function onFinish(values: { email: string; password: string; remember?: boolean }) {
+  async function onFinish(values: LoginValues) {
     setLoading(true);
     try {
       const result = await signIn("credentials", { redirect: false, email: values.email, password: values.password, role: role.toUpperCase(), remember: values.remember ? "true" : "false" });
-      if (!result?.ok || result.error) { message.error(result?.error || "ÄÄƒng nháº­p tháº¥t báº¡i. Vui lÃ²ng thá»­ láº¡i!"); return; }
+      if (!result?.ok || result.error) { message.error(result?.error || "Đăng nhập thất bại. Vui lòng thử lại!"); return; }
       if (values.remember) saveRememberedLogin(role, values.email, values.password); else clearRememberedEmail(role);
-      message.success("ÄÄƒng nháº­p thÃ nh cÃ´ng!");
+      message.success("Đăng nhập thành công!");
       router.push(info.destination);
       router.refresh();
-    } catch { message.error("Lá»—i káº¿t ná»‘i mÃ¡y chá»§. Vui lÃ²ng thá»­ láº¡i!"); }
+    } catch { message.error("Lỗi kết nối máy chủ. Vui lòng thử lại!"); }
     finally { setLoading(false); }
   }
 
   return <div className={styles.content}>
-    <section className={styles.introduction} aria-labelledby="login-title">
-      <h1 id="login-title">{info.title}</h1><p>{info.description}</p>
-    </section>
+    <section className={styles.introduction} aria-labelledby="login-title"><h1 id="login-title">{info.title}</h1><p>{info.description}</p></section>
     <div className={styles.accountPanel}>
       <Form form={form} layout="vertical" onFinish={onFinish} initialValues={{ remember: false }}>
-        <Form.Item name="email" label="Email" rules={[{ required: true, type: "email", message: "Vui lÃ²ng nháº­p Email há»£p lá»‡!" }]}>
-          <Input autoComplete="username" prefix={<UserOutlined />} placeholder={info.emailPlaceholder} size="large" />
-        </Form.Item>
-        <Form.Item name="password" label="Máº­t kháº©u" rules={[{ required: true, message: "Vui lÃ²ng nháº­p máº­t kháº©u!" }]}>
-          <Input.Password autoComplete="current-password" prefix={<LockOutlined />} placeholder="Máº­t kháº©u" size="large" />
-        </Form.Item>
-        <div className={styles.remember}><Form.Item name="remember" valuePropName="checked" noStyle><Checkbox onChange={(event) => { if (!event.target.checked) clearRememberedEmail(role); }}>Ghi nhá»› Ä‘Äƒng nháº­p</Checkbox></Form.Item><Typography.Text type="secondary">Email Ä‘Æ°á»£c ghi nhá»› trÃªn thiáº¿t bá»‹ nÃ y.</Typography.Text></div>
-        <Button type="primary" htmlType="submit" block size="large" icon={<LoginOutlined />} loading={loading}>ÄÄƒng nháº­p</Button>
-        <div style={{ textAlign: "right", marginTop: 12 }}><Link href="/forgot-password">QuÃªn máº­t kháº©u? KhÃ´i phá»¥c qua OTP Gmail</Link></div>
+        <Form.Item name="email" label="Email" rules={[{ required: true, type: "email", message: "Vui lòng nhập email hợp lệ!" }]}><Input autoComplete="username" prefix={<UserOutlined />} placeholder={info.emailPlaceholder} size="large" /></Form.Item>
+        <Form.Item name="password" label="Mật khẩu" rules={[{ required: true, message: "Vui lòng nhập mật khẩu!" }]}><Input.Password autoComplete="current-password" prefix={<LockOutlined />} placeholder="Mật khẩu" size="large" /></Form.Item>
+        <div className={styles.remember}><Form.Item name="remember" valuePropName="checked" noStyle><Checkbox onChange={(event) => { if (!event.target.checked) clearRememberedEmail(role); }}>Ghi nhớ đăng nhập</Checkbox></Form.Item><Typography.Text type="secondary">Email và mật khẩu được ghi nhớ trên thiết bị này.</Typography.Text></div>
+        <Button type="primary" htmlType="submit" block size="large" icon={<LoginOutlined />} loading={loading}>Đăng nhập</Button>
+        <div style={{ textAlign: "right", marginTop: 12 }}><Link href="/forgot-password">Quên mật khẩu? Khôi phục qua OTP Gmail</Link></div>
       </Form>
     </div>
   </div>;
