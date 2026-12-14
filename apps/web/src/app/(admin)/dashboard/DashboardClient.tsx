@@ -494,27 +494,6 @@ export default function DashboardClient({
           ]}
         />
       </Card>
-      <Title level={4}>Truy cập nhanh</Title>
-      <Row gutter={[16, 16]}>
-        {workspace.links.map((link) => (
-          <Col xs={24} md={12} xl={8} key={link.path}>
-            <Card
-              style={{
-                height: "100%",
-                borderTop: "3px solid " + workspace.color,
-              }}
-            >
-              <Title level={5}>{link.label}</Title>
-              <Paragraph type="secondary">{link.description}</Paragraph>
-              <Link href={link.path}>
-                <Button icon={<ArrowRightOutlined />}>
-                  Mở {link.label.toLocaleLowerCase("vi-VN")}
-                </Button>
-              </Link>
-            </Card>
-          </Col>
-        ))}
-      </Row>
     </div>
   );
 }
