@@ -86,7 +86,6 @@ export default function AdminShell({
       ...(link.children
         ? {
             children: [
-              { key: link.path, label: "Tổng hợp hồ sơ" },
               ...link.children.map((child) => ({
                 key: child.path,
                 icon: navigationIcons[child.path],
