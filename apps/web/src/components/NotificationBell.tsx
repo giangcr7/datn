@@ -18,6 +18,7 @@ import {
 } from "antd";
 import {
   BellOutlined,
+  CloseOutlined,
   DesktopOutlined,
   ReloadOutlined,
   SendOutlined,
@@ -79,9 +80,30 @@ export default function NotificationBell({
     useState<BrowserNotificationPermission>("default");
   const [desktopEnabled, setDesktopEnabled] = useState(false);
   const [fcmEnabled, setFcmEnabled] = useState(false);
+  const [toasts, setToasts] = useState<WorkNotification[]>([]);
   const sequence = useRef(0);
   const marking = useRef(false);
   const loadRef = useRef<(() => Promise<void>) | null>(null);
+  const toastSeen = useRef(new Set<string>());
+  const toastTimers = useRef(new Map<string, number>());
+
+  const enqueueToast = useCallback((item: WorkNotification) => {
+    const id = `${item.key}:${item.fingerprint}`;
+    if (toastSeen.current.has(id)) return;
+    toastSeen.current.add(id);
+    const previousTimer = toastTimers.current.get(item.key);
+    if (previousTimer) window.clearTimeout(previousTimer);
+    setToasts((current) => [item, ...current.filter((entry) => entry.key !== item.key)].slice(0, 3));
+    const timer = window.setTimeout(() => {
+      setToasts((current) => current.filter((entry) => entry.key !== item.key));
+      toastTimers.current.delete(item.key);
+    }, 8000);
+    toastTimers.current.set(item.key, timer);
+  }, []);
+
+  const dismissToast = useCallback((item: WorkNotification) => {
+    setToasts((current) => current.filter((entry) => entry.key !== item.key));
+  }, []);
 
   useEffect(() => {
     setPermission(getBrowserNotificationPermission());
@@ -126,6 +148,18 @@ export default function NotificationBell({
           window.location.origin,
         );
         const href = `${target.pathname}${target.search}${target.hash}`;
+        enqueueToast({
+          key,
+          title: data.title || payload.notification?.title || "DiplomaChain",
+          count: 1,
+          fingerprint,
+          href,
+          read: false,
+          severity:
+            data.severity === "error" || data.severity === "warning"
+              ? data.severity
+              : "info",
+        });
         showBrowserNotification(
           {
             key,
@@ -152,22 +186,24 @@ export default function NotificationBell({
       cancelled = true;
       unsubscribe();
     };
-  }, [desktopEnabled, permission, router, syncFcmToken]);
+  }, [desktopEnabled, enqueueToast, permission, router, syncFcmToken]);
 
   const dispatchDesktopAlerts = useCallback(
     (items: WorkNotification[]) => {
+      const unreadNew = items.filter(
+        (item) =>
+          !item.read &&
+          !hasNotificationBeenNotified(item.key, item.fingerprint),
+      );
+      unreadNew.forEach(enqueueToast);
       if (
         getBrowserNotificationPermission() !== "granted" ||
         !isDesktopNotificationsEnabled()
       ) {
         return;
       }
-      const unreadNew = items.filter(
-        (item) =>
-          !item.read &&
-          !hasNotificationBeenNotified(item.key, item.fingerprint),
-      );
       if (unreadNew.length === 0) return;
+      unreadNew.forEach(enqueueToast);
 
       // Avoid flooding the OS notification center if many groups change at once
       if (unreadNew.length > 2) {
@@ -216,7 +252,7 @@ export default function NotificationBell({
         }
       }
     },
-    [router],
+    [enqueueToast, router],
   );
 
   const load = useCallback(async () => {
@@ -257,6 +293,9 @@ export default function NotificationBell({
       invalidate();
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
+      const timers = toastTimers.current;
+      timers.forEach((timerId) => window.clearTimeout(timerId));
+      timers.clear();
     };
   }, [load, invalidate]);
 
@@ -370,6 +409,53 @@ export default function NotificationBell({
 
   return (
     <>
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed bottom-5 right-5 z-[1100] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-3"
+      >
+        {toasts.map((item) => (
+          <Card
+            key={`${item.key}:${item.fingerprint}`}
+            size="small"
+            className="pointer-events-auto border-0 shadow-2xl"
+            styles={{ body: { padding: 0 } }}
+          >
+            <div className="flex items-start gap-3 p-4">
+              <span
+                className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${
+                  item.severity === "error"
+                    ? "bg-red-500"
+                    : item.severity === "warning"
+                      ? "bg-amber-500"
+                      : "bg-blue-500"
+                }`}
+              />
+              <button
+                type="button"
+                className="min-w-0 flex-1 text-left"
+                onClick={() => {
+                  dismissToast(item);
+                  void read(item, true);
+                }}
+              >
+                <Typography.Text strong className="block">
+                  {item.title}
+                </Typography.Text>
+                <Typography.Text type="secondary" className="block text-sm">
+                  Hiện có {item.count} {formatUnit(item.key)} cần xử lý. Bấm để mở.
+                </Typography.Text>
+              </button>
+              <Button
+                type="text"
+                size="small"
+                aria-label="Đóng thông báo"
+                icon={<CloseOutlined />}
+                onClick={() => dismissToast(item)}
+              />
+            </div>
+          </Card>
+        ))}
+      </div>
       <Badge
         count={inbox?.unread || 0}
         size="small"
