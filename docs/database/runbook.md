@@ -54,15 +54,9 @@ Chạy smoke sau khi build hoàn tất, không chạy song song với quá trìn
 4. Chạy `npm run db:migrate -w api` bằng migrator; không `db push` và không sửa migration đã áp dụng.
 5. Kiểm tra migration history, health, quyền runtime và smoke nghiệp vụ.
 
-## Cutover MongoDB — chưa thực hiện
+## MongoDB legacy — đã loại bỏ
 
-MongoDB cũ chưa được migrate hoặc xóa. `npm run legacy:inspect -w api` chỉ kiểm kê collection/count khi cung cấp `MONGODB_URI` bằng env riêng; không xuất PII hoặc ghi database. Schema Mongo được giữ để tham chiếu lịch sử, không còn được gắn vào runtime API.
-
-1. Đóng băng ghi Mongo, tạo dump mã hóa, ghi count/checksum và thử restore.
-2. Viết/review migration theo nguồn: giữ UUID/hash gốc, map ObjectId trong `legacy_id_maps`; không mang refresh token/OTP cũ sang hệ thống mới.
-3. Đối chiếu tenant/campus, chương trình lịch sử, ngày cấp và 11 trường hash legacy. Mâu thuẫn phải vào review, không upsert đè.
-4. Chạy trên clone trước, so row counts/hash và kiểm thử xác thực. Legacy revocation chưa có luồng cutover hoàn chỉnh.
-5. Chỉ đổi traffic sau nghiệm thu; giữ Mongo read-only theo thời hạn lưu trữ đã được duyệt.
+MongoDB không được API runtime sử dụng. Dữ liệu local, schema tương thích cũ và công cụ khởi động/kiểm kê đã được xóa; PostgreSQL là nguồn dữ liệu nghiệp vụ duy nhất.
 
 ## Cutover Fabric — local đã kiểm thử, production vẫn cần nghiệm thu riêng
 
@@ -98,4 +92,4 @@ Driver hiện tại lưu nguồn .xlsx trong local private storage hoặc S3. PD
 - `PUBLIC_DIRECTORY_ENABLED=false` mặc định. Chỉ mở tra cứu tên/MSSV sau khi có chính sách công khai; MSSV chỉ là điều kiện tìm kiếm, không được trả ra public. Public search chỉ trả allowlist và chỉ nhận văn bằng `ACTIVE + APPROVED` có anchor `ISSUE/COMMITTED`; projection không chứa DOB/GPA/proof/account.
 - `POST /api/verify` dùng UUID/hash như định danh chia sẻ, không chứng minh quyền sở hữu. Không đưa proof đầy đủ vào URL nếu không cần chia sẻ PII.
 - Review dependency audit và các release gate trong `production-gates.md`; không tự chạy `npm audit fix --force`.
-- Cutover Mongo, deploy Fabric, review dữ liệu thật, restore drill và load test phải nghiệm thu riêng. Build/test local đạt chưa đồng nghĩa hệ thống production-ready hoàn toàn.
+- Dữ liệu thật, deploy Fabric, restore drill và load test phải nghiệm thu riêng. Build/test local đạt chưa đồng nghĩa hệ thống production-ready hoàn toàn.

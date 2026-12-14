@@ -15,7 +15,7 @@
 | Gate                | Trạng thái / việc cần làm                                                    | Bằng chứng nghiệm thu                                      |
 | ------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | Dữ liệu thật        | 1.472 dòng cần review; 483 READY cũng cần xác nhận nghiệp vụ trước commit    | Biên bản đối chiếu, audit override, row counts             |
-| Mongo cutover       | Chưa có migration thực dữ liệu Mongo cũ; tool hiện tại chỉ inventory         | Clone/dump, mapping ID, hash/count reconciliation          |
+| Mongo legacy        | Đã loại bỏ runtime, schema tương thích và dữ liệu local cũ                    | Xác nhận PostgreSQL là nguồn dữ liệu nghiệp vụ duy nhất    |
 | Fabric upgrade      | Local đã deploy/test chaincode và issuer; production chưa cutover             | Backup, lifecycle, anchor/revoke/retry/idempotency, MSP/policy và restore drill |
 | Legacy write policy | Chaincode mới chặn issue/revoke cũ, giữ đọc                                  | Chốt phương án xử lý thu hồi legacy trước upgrade          |
 | Backup/PITR/HA      | Compose local chưa phải môi trường HA/WAL archive                            | Restore drill, RPO/RTO, cảnh báo giám sát                  |
@@ -39,4 +39,4 @@ Có cảnh báo ở dependency runtime/build hiện hữu như Express/Next/PDF/
 - Không suy MSSV, ngành, GPA, xếp loại hoặc ngày cấp để lấp dữ liệu thiếu.
 - Không chuyển APPROVED thành ON_CHAIN khi chưa có Fabric commit.
 - Không tự đánh dấu review mọi dòng Excel bằng ghi chú giả.
-- Không xóa Mongo/ledger cũ trước khi chốt cutover và backup.
+- Không xóa Fabric ledger trước khi chốt cutover và backup.

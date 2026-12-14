@@ -4,8 +4,8 @@
 - Hồ sơ đã rà soát có thể được duyệt trực tiếp, không gửi sang cơ sở hay tài khoản khác. Cho phép người lập hồ sơ cũng là người duyệt theo mô hình giả lập này.
 - PDF mới có một chữ ký số, chính sách `single-campus-one-approver-pades-*`. Chỉ công bố bản phát hành khi Fabric đã xác nhận giao dịch.
 - Admin vẫn là tài khoản quản trị kỹ thuật, không được duyệt hoặc ký thay cán bộ.
-- Tài khoản Hà Nội cũ không còn quyền nghiệp vụ hoạt động. Không xóa tài khoản, chữ ký, snapshot hay văn bằng lịch sử. Mật khẩu hiện có không thay đổi; cán bộ cần đăng nhập lại sau migration.
-- Bản ghi cơ sở cũ được lưu không hoạt động để bảo toàn khóa ngoại và chứng cứ lịch sử. Không xuất hiện như một đơn vị nhận hồ sơ mới.
+- Tài khoản Hà Nội và campus `ORG1` đã được xóa khỏi dữ liệu xác thực PostgreSQL. Không còn tài khoản Hà Nội để đăng nhập; chỉ `ORG2` nhận hồ sơ mới.
+- Cấu hình kỹ thuật `ORG1` còn lại chỉ phục vụ tương thích Fabric/PDF lịch sử, không đại diện cho một cơ sở nghiệp vụ hoặc người duyệt thứ hai.
 - `Org1MSP` được giữ làm danh tính phát hành của nhà trường và gắn với cơ sở chính TP.HCM. Các peer/MSP Fabric là hạ tầng kỹ thuật, không đại diện hai cơ sở nghiệp vụ. Không reset ledger hoặc thay hash văn bằng cũ.
 - Cấu hình `PDF_ORG2_*` ký PDF mới; `PDF_ORG1_*` vẫn giữ tương thích công cụ và lịch sử. Không đổi chứng thư thử nghiệm thành chứng thư tin cậy chỉ bằng cách đổi tên giao diện.
 - Văn bằng cũ có hai chữ ký tiếp tục kiểm tra đúng chính sách cũ; không tái tạo hoặc ký đè PDF đã phát hành.

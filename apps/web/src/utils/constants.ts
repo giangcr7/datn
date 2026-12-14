@@ -35,7 +35,7 @@ export type UserRole = typeof USER_ROLES[keyof typeof USER_ROLES];
 
 // 3. Trạng thái vòng đời của văn bằng (Hybrid Blockchain flow)
 export const DIPLOMA_STATUS = {
-  // Giai đoạn 1: Dữ liệu mới nhập từ Excel (Chỉ có ở MongoDB)
+  // Giai đoạn 1: Dữ liệu mới nhập từ Excel (Lưu trong PostgreSQL)
   IMPORTED: 'IMPORTED',     
   
   // Giai đoạn 2: Đã được University xác nhận thông tin (Chưa ký số)

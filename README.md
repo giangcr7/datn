@@ -7,7 +7,7 @@ Hệ thống quản lý, phê duyệt và xác thực văn bằng số, với Po
 - `Student → Enrollment → GraduationRecord → Diploma → DiplomaVersion` tách riêng người học, quá trình học, tốt nghiệp, văn bằng và snapshot đã phê duyệt.
 - Excel → private storage + checksum → staging → đối chiếu/override có audit → commit hồ sơ hợp lệ.
 - Người lập không tự phê duyệt. Transaction phê duyệt tạo snapshot và outbox; chỉ có `ON_CHAIN` sau Fabric commit.
-- MongoDB cũ và Fabric ledger cũ chưa tự động cutover; không xóa hoặc ghi đè dữ liệu cũ.
+- PostgreSQL là nguồn dữ liệu nghiệp vụ duy nhất; MongoDB legacy đã được loại bỏ khỏi runtime và dữ liệu local.
 
 ## Chạy local
 

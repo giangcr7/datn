@@ -96,7 +96,7 @@ accounts -> refresh_sessions / otp_challenges / audit_logs
 - Cán bộ duyệt tạo phiên bản, PDF ký và outbox trong transaction DB. Worker gửi Fabric; chỉ khi commit thành công mới có anchor `COMMITTED`.
 - Fabric lưu hash/định danh phiên bản/sự kiện, không lưu toàn bộ hồ sơ cá nhân hoặc byte PDF. Xóa hàng PostgreSQL không xóa giao dịch đã nằm trên blockchain.
 - Code campus `ORG2` còn được giữ tương thích; danh tính phát hành kỹ thuật hiện tại là `Org1MSP`. Đây không phải hai người duyệt hoặc hai cơ sở nghiệp vụ.
-- Các schema trong `apps/api/src/mongo/schemas` là mã tương thích cũ; `AppModule` hiện tại không nạp Mongo module làm CSDL nghiệp vụ.
+- MongoDB legacy đã được loại bỏ; `AppModule` chỉ dùng PostgreSQL/Prisma cho CSDL nghiệp vụ.
 
 ## 8. Trạng thái không được nhầm
 
