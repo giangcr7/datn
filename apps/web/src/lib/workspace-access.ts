@@ -63,6 +63,11 @@ export function getWorkspace(user?: WorkspaceUser | null): {
           description: "Xem văn bằng đã phát hành, trạng thái và lịch sử.",
         },
         {
+          path: "/catalog",
+          label: "Danh mục",
+          description: "Quản lý ngành đào tạo và loại văn bằng.",
+        },
+        {
           path: "/activity",
           label: "Nhật ký hoạt động",
           description: "Tra cứu hoạt động trong phạm vi nhà trường.",

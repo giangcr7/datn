@@ -48,7 +48,7 @@ export class CatalogController {
   }
 
   @Post('diploma-types')
-  @Roles('university')
+  @Roles('admin', 'university')
   createDiplomaType(
     @Body() body: SaveDiplomaTypeDto,
     @Req() req: { user: AuthActor },
@@ -57,7 +57,7 @@ export class CatalogController {
   }
 
   @Patch('diploma-types/:id')
-  @Roles('university')
+  @Roles('admin', 'university')
   updateDiplomaType(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() body: SaveDiplomaTypeDto,
@@ -67,13 +67,13 @@ export class CatalogController {
   }
 
   @Post('programs')
-  @Roles('university')
+  @Roles('admin', 'university')
   create(@Body() body: SaveProgramDto, @Req() req: { user: AuthActor }) {
     return this.service.save(body, req.user);
   }
 
   @Patch('programs/:id')
-  @Roles('university')
+  @Roles('admin', 'university')
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() body: SaveProgramDto,

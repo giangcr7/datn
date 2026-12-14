@@ -97,9 +97,10 @@ export class RegistryImportService {
   ) {}
   private staff(actor: AuthActor) {
     if (
-      actor.role !== 'university' ||
-      !actor.canApproveDiplomas ||
-      !actor.isHeadquarters
+      actor.role !== 'admin' &&
+      (actor.role !== 'university' ||
+        !actor.canApproveDiplomas ||
+        !actor.isHeadquarters)
     )
       throw new ForbiddenException(
         'Chỉ cán bộ được cấp quyền tại cơ sở chính được rà soát sổ gốc',

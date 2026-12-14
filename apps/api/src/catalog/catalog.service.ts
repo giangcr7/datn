@@ -18,9 +18,10 @@ export class CatalogService {
   private staff(actor: AuthActor) {
     if (
       !actor.institutionId ||
-      actor.role !== 'university' ||
-      !actor.isHeadquarters ||
-      !actor.canApproveDiplomas
+      (actor.role !== 'admin' &&
+        (actor.role !== 'university' ||
+          !actor.isHeadquarters ||
+          !actor.canApproveDiplomas))
     )
       throw new ForbiddenException(
         'Chỉ cán bộ cơ sở chính được quản lý danh mục',
