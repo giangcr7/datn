@@ -190,12 +190,15 @@ export default function NotificationBell({
 
   const dispatchDesktopAlerts = useCallback(
     (items: WorkNotification[]) => {
+      const unreadForToast = items.filter(
+        (item) => !item.read && !toastSeen.current.has(`${item.key}:${item.fingerprint}`),
+      );
+      unreadForToast.forEach(enqueueToast);
       const unreadNew = items.filter(
         (item) =>
           !item.read &&
           !hasNotificationBeenNotified(item.key, item.fingerprint),
       );
-      unreadNew.forEach(enqueueToast);
       if (
         getBrowserNotificationPermission() !== "granted" ||
         !isDesktopNotificationsEnabled()
