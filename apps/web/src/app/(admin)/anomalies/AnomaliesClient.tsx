@@ -318,6 +318,7 @@ export default function AnomaliesClient() {
   const [checkingFabric, setCheckingFabric] = useState(false);
   const [testingTelegram, setTestingTelegram] = useState(false);
   const [watchdogLoading, setWatchdogLoading] = useState(false);
+  const [watchdogTrigger, setWatchdogTrigger] = useState<"toolbar" | "modal" | null>(null);
   const [watchdogOpen, setWatchdogOpen] = useState(false);
   const [watchdogReport, setWatchdogReport] = useState<{
     checkedAt: string;
@@ -339,7 +340,8 @@ export default function AnomaliesClient() {
     }>;
   } | null>(null);
 
-  const runCertWatchdog = async () => {
+  const runCertWatchdog = async (trigger: "toolbar" | "modal" = "toolbar") => {
+    setWatchdogTrigger(trigger);
     setWatchdogLoading(true);
     try {
       const response = await fetch("/api/integrity/certificate-watchdog/run", {
@@ -359,6 +361,7 @@ export default function AnomaliesClient() {
       );
     } finally {
       setWatchdogLoading(false);
+      setWatchdogTrigger(null);
     }
   };
   const [error, setError] = useState("");
@@ -761,8 +764,8 @@ export default function AnomaliesClient() {
           </Tooltip>
           <Tooltip title="Kiểm tra hạn chứng thư số PDF PAdES và ví Hyperledger Fabric (chạy tự động 07:00 mỗi ngày)">
             <Button
-              onClick={() => void runCertWatchdog()}
-              loading={watchdogLoading}
+              onClick={() => void runCertWatchdog("toolbar")}
+              loading={watchdogLoading && watchdogTrigger === "toolbar"}
             >
               Kiểm tra hạn chứng thư
             </Button>
@@ -1589,8 +1592,8 @@ export default function AnomaliesClient() {
           <Button
             key="rerun"
             type="primary"
-            loading={watchdogLoading}
-            onClick={() => void runCertWatchdog()}
+            loading={watchdogLoading && watchdogTrigger === "modal"}
+            onClick={() => void runCertWatchdog("modal")}
           >
             Kiểm tra lại
           </Button>,

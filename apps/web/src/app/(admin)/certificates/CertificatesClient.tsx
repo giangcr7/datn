@@ -98,6 +98,7 @@ export default function CertificatesClient({
   const [auditLoading, setAuditLoading] = useState(false);
   const [certData, setCertData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [filters, setFilters] = useState(() =>
     emptyRegisterFilters(initialSearch),
   );
@@ -199,6 +200,15 @@ export default function CertificatesClient({
     setFilters(nextFilters);
     setAppliedFilters(nextFilters);
     void fetchCerts(1, pagination.pageSize, nextFilters);
+  };
+
+  const refreshCertificates = async () => {
+    setRefreshing(true);
+    try {
+      await fetchCerts(pagination.current, pagination.pageSize, appliedFilters);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   React.useEffect(() => {
@@ -1084,15 +1094,9 @@ export default function CertificatesClient({
               <Button
                 icon={<ReloadOutlined />}
                 aria-label="Làm mới"
-                loading={loading}
+                loading={refreshing}
                 disabled={!!exporting}
-                onClick={() =>
-                  fetchCerts(
-                    pagination.current,
-                    pagination.pageSize,
-                    appliedFilters,
-                  )
-                }
+                onClick={() => void refreshCertificates()}
               />
             </Tooltip>
           </div>

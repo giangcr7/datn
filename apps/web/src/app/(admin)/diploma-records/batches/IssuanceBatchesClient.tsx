@@ -310,7 +310,8 @@ function CandidateModal({
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<"add" | "upload" | null>(null);
+  const busy = busyAction !== null;
   const [error, setError] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   useEffect(() => {
@@ -344,7 +345,7 @@ function CandidateModal({
     return () => controller.abort();
   }, [batch.id, page, search]);
   async function add() {
-    setBusy(true);
+    setBusyAction("add");
     setError("");
     try {
       await workflowJson(
@@ -360,12 +361,12 @@ function CandidateModal({
     } catch (cause) {
       setError(errorText(cause));
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
   async function uploadFiles() {
     if (!files.length) return;
-    setBusy(true);
+    setBusyAction("upload");
     setError("");
     try {
       const uploaded = await uploadExcelFiles(files, batch.id);
@@ -378,7 +379,7 @@ function CandidateModal({
     } catch (cause) {
       setError(errorText(cause));
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
   return (
@@ -393,7 +394,7 @@ function CandidateModal({
       okText={"Thêm " + selected.length + " hồ sơ"}
       cancelText="Đóng"
       okButtonProps={{ disabled: !selected.length || loading }}
-      confirmLoading={busy}
+      confirmLoading={busyAction === "add"}
       cancelButtonProps={{ disabled: busy }}
       maskClosable={!busy}
     >
@@ -458,7 +459,7 @@ function CandidateModal({
           type="primary"
           onClick={uploadFiles}
           disabled={!files.length || busy}
-          loading={busy}
+          loading={busyAction === "upload"}
         >
           Tải file vào đợt
         </Button>

@@ -63,6 +63,7 @@ export default function ExplorerClient({ user }: { user: WorkspaceUser }) {
   const [appliedFilters, setAppliedFilters] =
     useState<AnchorFilters>(emptyFilters);
   const [loading, setLoading] = useState(true);
+  const [searching, setSearching] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [selected, setSelected] = useState<AnchorEntry | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
@@ -100,9 +101,15 @@ export default function ExplorerClient({ user }: { user: WorkspaceUser }) {
   }, []);
 
   const loadAnchors = useCallback(
-    async (nextFilters: AnchorFilters, page = 1, limit = 20) => {
+    async (
+      nextFilters: AnchorFilters,
+      page = 1,
+      limit = 20,
+      mode: "load" | "search" = "load",
+    ) => {
       const current = ++requestId.current;
-      setLoading(true);
+      if (mode === "search") setSearching(true);
+      else setLoading(true);
       setLoadError("");
       try {
         const response = await fetch(
@@ -124,7 +131,10 @@ export default function ExplorerClient({ user }: { user: WorkspaceUser }) {
           error instanceof Error ? error.message : "Không tải được giao dịch",
         );
       } finally {
-        if (current === requestId.current) setLoading(false);
+        if (current === requestId.current) {
+          setLoading(false);
+          setSearching(false);
+        }
       }
     },
     [],
@@ -143,7 +153,7 @@ export default function ExplorerClient({ user }: { user: WorkspaceUser }) {
   const apply = (nextFilters: AnchorFilters) => {
     setAppliedFilters({ ...nextFilters });
     setComparisons({});
-    void loadAnchors(nextFilters, 1, pagination.limit);
+    void loadAnchors(nextFilters, 1, pagination.limit, "search");
   };
 
   const refresh = () => {
@@ -448,7 +458,7 @@ export default function ExplorerClient({ user }: { user: WorkspaceUser }) {
           </Form.Item>
         </div>
         <Space wrap className="mb-4">
-          <Button htmlType="submit" type="primary" loading={loading}>
+          <Button htmlType="submit" type="primary" loading={searching}>
             Tra cứu
           </Button>
           <Button
