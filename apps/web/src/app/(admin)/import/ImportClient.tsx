@@ -53,7 +53,10 @@ export default function ImportClient({
 }) {
   const diplomaTypeOptions = useDiplomaTypeOptions();
   const [file, setFile] = useState<File | null>(null),
-    [busy, setBusy] = useState(false);
+    [busyAction, setBusyAction] = useState<
+      "preview" | "import" | "load-row" | "review" | "commit" | "recheck" | null
+    >(null);
+  const busy = busyAction !== null;
   const [preview, setPreview] = useState<any>(null),
     [batches, setBatches] = useState<any[]>([]),
     [batchId, setBatchId] = useState(initialBatchId);
@@ -102,7 +105,7 @@ export default function ImportClient({
   }, [batchId, page, status, rowId]);
   async function upload(stage: boolean) {
     if (!file) return;
-    setBusy(true);
+    setBusyAction(stage ? "import" : "preview");
     try {
       const form = new FormData();
       form.set("file", file);
@@ -125,7 +128,7 @@ export default function ImportClient({
     } catch (error: any) {
       message.error(error.message);
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
   function openReview(row: any) {
@@ -161,7 +164,7 @@ export default function ImportClient({
     setNote("");
   }
   async function loadRelatedRow(id: string) {
-    setBusy(true);
+    setBusyAction("load-row");
     try {
       const result = await api(
         "/api/imports/" +
@@ -176,7 +179,7 @@ export default function ImportClient({
     } catch (error: any) {
       message.error(error.message);
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
   function openRelatedRow(id: string) {
@@ -206,7 +209,7 @@ export default function ImportClient({
   }
   async function review() {
     if (busy || readOnlyReview) return;
-    setBusy(true);
+    setBusyAction("review");
     try {
       const values = JSON.parse(corrections);
       const changes =
@@ -259,11 +262,11 @@ export default function ImportClient({
     } catch (error: any) {
       message.error(error.message);
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
   async function commit() {
-    setBusy(true);
+    setBusyAction("commit");
     try {
       const result = await api("/api/imports/" + batchId + "/commit", {
         method: "POST",
@@ -291,7 +294,7 @@ export default function ImportClient({
     } catch (error: any) {
       message.error(error.message);
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
   const correctionValues = JSON.parse(corrections || "{}") as Record<
@@ -299,7 +302,7 @@ export default function ImportClient({
     any
   >;
   async function recheck() {
-    setBusy(true);
+    setBusyAction("recheck");
     try {
       const result = await api("/api/imports/" + batchId + "/recheck", {
         method: "POST",
@@ -319,7 +322,7 @@ export default function ImportClient({
     } catch (error: any) {
       message.error(error.message);
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
   function changeCorrection(field: string, value: unknown) {
@@ -350,7 +353,7 @@ export default function ImportClient({
           <Button
             icon={<FileSearchOutlined />}
             disabled={!file}
-            loading={busy}
+            loading={busyAction === "preview"}
             onClick={() => upload(false)}
           >
             Xem trước
@@ -359,7 +362,7 @@ export default function ImportClient({
             type="primary"
             icon={<SaveOutlined />}
             disabled={!file}
-            loading={busy}
+            loading={busyAction === "import"}
             onClick={() => upload(true)}
           >
             Nhập để kiểm tra
@@ -473,7 +476,7 @@ export default function ImportClient({
             <Button
               type="primary"
               disabled={!batchId || batchSummary?.readyRows === 0}
-              loading={busy}
+              loading={busyAction === "commit"}
             >
               Lưu hồ sơ hợp lệ
             </Button>

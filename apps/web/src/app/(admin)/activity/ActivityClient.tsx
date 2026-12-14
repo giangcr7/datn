@@ -371,7 +371,7 @@ function SecurityAlertItem({
 }: {
   alert: SecurityAlert;
   onStatusChange: (id: string, status: SecurityAlertStatus) => void;
-  statusLoading: boolean;
+  statusLoading: SecurityAlertStatus | null;
 }) {
   const isIp = alert.kind === "IP_FAILURE_BURST";
   const isRateLimit = alert.kind === "RATE_LIMIT_BURST";
@@ -396,7 +396,7 @@ function SecurityAlertItem({
               <Button
                 key="acknowledge"
                 size="small"
-                loading={statusLoading}
+                loading={statusLoading === "ACKNOWLEDGED"}
                 onClick={() => onStatusChange(alert.id, "ACKNOWLEDGED")}
               >
                 Đã xem
@@ -409,7 +409,7 @@ function SecurityAlertItem({
                 key="resolve"
                 size="small"
                 type="primary"
-                loading={statusLoading}
+                loading={statusLoading === "RESOLVED"}
                 onClick={() => onStatusChange(alert.id, "RESOLVED")}
               >
                 Đã xử lý
@@ -419,7 +419,7 @@ function SecurityAlertItem({
               <Button
                 key="reopen"
                 size="small"
-                loading={statusLoading}
+                loading={statusLoading === "OPEN"}
                 onClick={() => onStatusChange(alert.id, "OPEN")}
               >
                 Mở lại
@@ -630,7 +630,7 @@ export default function ActivityClient() {
     id: string,
     status: SecurityAlertStatus,
   ) {
-    setSecurityActionId(id);
+    setSecurityActionId(`${id}:${status}`);
     try {
       await workflowJson(`/api/activity/security/${id}/status`, {
         method: "POST",
@@ -736,7 +736,11 @@ export default function ActivityClient() {
                   <SecurityAlertItem
                     alert={alert}
                     onStatusChange={updateSecurityAlertStatus}
-                    statusLoading={securityActionId === alert.id}
+                    statusLoading={
+                      securityActionId?.startsWith(`${alert.id}:`)
+                        ? (securityActionId.split(":")[1] as SecurityAlertStatus)
+                        : null
+                    }
                   />
                 )}
               />

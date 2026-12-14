@@ -105,7 +105,7 @@ export default function CertificatesClient({
     emptyRegisterFilters(initialSearch),
   );
   const [loadError, setLoadError] = useState("");
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<"xlsx" | "pdf" | null>(null);
   const requestId = useRef(0);
   const registerAbort = useRef<AbortController | null>(null);
   const detailCache = useRef(new Map<string, any>());
@@ -118,7 +118,7 @@ export default function CertificatesClient({
 
   const exportRegister = async (format: "xlsx" | "pdf") => {
     if (exporting || loading || !pagination.total) return;
-    setExporting(true);
+    setExporting(format);
     try {
       message.loading({ content: "Đang xuất sổ phát hành...", key: "export" });
       await downloadReport("register", format, appliedFilters);
@@ -132,7 +132,7 @@ export default function CertificatesClient({
         key: "export",
       });
     } finally {
-      setExporting(false);
+      setExporting(null);
     }
   };
 
@@ -922,7 +922,7 @@ export default function CertificatesClient({
           <Form
             layout="vertical"
             onFinish={() => applyFilters()}
-            disabled={exporting}
+            disabled={!!exporting}
           >
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-x-4">
               <Form.Item
@@ -933,7 +933,7 @@ export default function CertificatesClient({
                 <RegisterQuickSearch
                   id="register-search"
                   filters={filters}
-                  disabled={exporting}
+                  disabled={!!exporting}
                   onSubmit={applyFilters}
                   onChange={(value) =>
                     setFilters((previous) => ({
@@ -1063,7 +1063,7 @@ export default function CertificatesClient({
                 icon={<FileExcelOutlined />}
                 aria-label="Xuất Excel"
                 onClick={() => void exportRegister("xlsx")}
-                loading={exporting}
+                loading={exporting === "xlsx"}
                 disabled={loading || !pagination.total || !!loadError}
               >
                 Xuất Excel
@@ -1074,7 +1074,7 @@ export default function CertificatesClient({
                 icon={<FilePdfOutlined />}
                 aria-label="Xuất sổ PDF"
                 onClick={() => void exportRegister("pdf")}
-                loading={exporting}
+                loading={exporting === "pdf"}
                 disabled={loading || !pagination.total || !!loadError}
               >
                 Xuất sổ PDF
@@ -1085,7 +1085,7 @@ export default function CertificatesClient({
                 icon={<ReloadOutlined />}
                 aria-label="Làm mới"
                 loading={loading}
-                disabled={exporting}
+                disabled={!!exporting}
                 onClick={() =>
                   fetchCerts(
                     pagination.current,
@@ -1117,7 +1117,7 @@ export default function CertificatesClient({
               pageSize: pagination.pageSize,
               total: pagination.total,
               showSizeChanger: true,
-              disabled: exporting,
+              disabled: !!exporting,
               pageSizeOptions: ["10", "20", "50", "100"],
               showTotal: (total) => `Tổng ${total} văn bằng`,
               onChange: (page, pageSize) =>
