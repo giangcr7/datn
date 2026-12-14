@@ -64,7 +64,7 @@ export default function HomePage() {
               <div className={styles.methods} aria-label="Hình thức xác thực">
                 <span>Liên kết chia sẻ có thời hạn</span>
               </div>
-              <Link className={styles.primaryAction} href="/login?type=student">
+              <Link className={styles.primaryAction} href="/login">
                 Sinh viên đăng nhập để chia sẻ
                 <ArrowRightOutlined aria-hidden="true" />
               </Link>
@@ -154,7 +154,7 @@ export default function HomePage() {
                 cấp để truy cập các chức năng theo phân quyền.
               </p>
               <div className={styles.accountLinks}>
-                <Link href="/login?type=student">
+                <Link href="/login">
                   <UserOutlined aria-hidden="true" />
                   Đăng nhập sinh viên
                   <ArrowRightOutlined aria-hidden="true" />

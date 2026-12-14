@@ -100,7 +100,7 @@ export function UniversityHeader({
           </Link>
           <Link
             className={styles.loginLink}
-            href="/login/student"
+            href="/login"
             aria-current={active === "account" ? "page" : undefined}
           >
             <LoginOutlined aria-hidden="true" />
@@ -121,7 +121,7 @@ export function UniversityHeader({
             Menu
           </button>
           <Link
-            href="/login/student"
+            href="/login"
             className={styles.mobileLogin}
             aria-current={active === "account" ? "page" : undefined}
           >
