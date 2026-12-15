@@ -62,20 +62,18 @@ export default function LoginRolePage({ role }: { role: LoginRole }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const info = roleInfo[role];
-  const supportsRememberLogin = role === "student";
 
   useEffect(() => {
-    if (!supportsRememberLogin) return;
     const remembered = readRememberedLogin(role);
     if (remembered) form.setFieldsValue({ ...remembered, remember: true });
-  }, [form, role, supportsRememberLogin]);
+  }, [form, role]);
 
   async function onFinish(values: LoginValues) {
     setLoading(true);
     try {
       const result = await signIn("credentials", { redirect: false, email: values.email, password: values.password, role: role.toUpperCase(), remember: values.remember ? "true" : "false" });
       if (!result?.ok || result.error) { message.error(result?.error || "Đăng nhập thất bại. Vui lòng thử lại!"); return; }
-      if (supportsRememberLogin && values.remember) saveRememberedLogin(role, values.email, values.password); else clearRememberedEmail(role);
+      if (role !== "student" || values.remember) saveRememberedLogin(role, values.email, values.password); else clearRememberedEmail(role);
       message.success("Đăng nhập thành công!");
       router.push(info.destination);
       router.refresh();
@@ -90,7 +88,7 @@ export default function LoginRolePage({ role }: { role: LoginRole }) {
       <Form form={form} layout="vertical" onFinish={onFinish} initialValues={{ remember: false }}>
         <Form.Item name="email" label="Email" rules={[{ required: true, type: "email", message: "Vui lòng nhập email hợp lệ!" }]}><Input autoComplete="username" prefix={<UserOutlined />} placeholder={info.emailPlaceholder} size="large" /></Form.Item>
         <Form.Item name="password" label="Mật khẩu" rules={[{ required: true, message: "Vui lòng nhập mật khẩu!" }]}><Input.Password autoComplete="current-password" prefix={<LockOutlined />} placeholder="Mật khẩu" size="large" /></Form.Item>
-        {supportsRememberLogin && <div className={styles.remember}><Form.Item name="remember" valuePropName="checked" noStyle><Checkbox onChange={(event) => { if (!event.target.checked) clearRememberedEmail(role); }}>Ghi nhớ đăng nhập</Checkbox></Form.Item><Typography.Text type="secondary">Email và mật khẩu được ghi nhớ trên thiết bị này.</Typography.Text></div>}
+        {role === "student" && <div className={styles.remember}><Form.Item name="remember" valuePropName="checked" noStyle><Checkbox onChange={(event) => { if (!event.target.checked) clearRememberedEmail(role); }}>Ghi nhớ đăng nhập</Checkbox></Form.Item><Typography.Text type="secondary">Email và mật khẩu được ghi nhớ trên thiết bị này.</Typography.Text></div>}
         <Button type="primary" htmlType="submit" block size="large" icon={<LoginOutlined />} loading={loading}>Đăng nhập</Button>
         {role === "student" && <div style={{ textAlign: "right", marginTop: 12 }}><Link href="/forgot-password">Quên mật khẩu? Khôi phục qua OTP Gmail</Link></div>}
       </Form>
