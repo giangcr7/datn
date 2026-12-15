@@ -7,20 +7,19 @@ export async function exportReportXlsx(document: ReportDocument) {
   workbook.created = new Date(document.generatedAt);
   for (const table of document.tables) {
     const sheet = workbook.addWorksheet(table.name, {
-      views: [{ state: 'frozen', ySplit: 7 }],
+      views: [{ state: 'frozen', ySplit: 6 }],
       pageSetup: {
         paperSize: 9,
         orientation: 'landscape',
         fitToPage: true,
         fitToWidth: 1,
         fitToHeight: 0,
-        printTitlesRow: '7:7',
+        printTitlesRow: '6:6',
       },
     });
     sheet.columns = table.widths.map((width) => ({ width }));
     sheet.addRows([
       [document.institutionName],
-      [document.title],
       ['Thời điểm xuất', reportTime(document.generatedAt) + ' (giờ Việt Nam)'],
       ['Điều kiện lọc', document.filters],
       ['Tổng số văn bằng', document.total],
@@ -28,29 +27,29 @@ export async function exportReportXlsx(document: ReportDocument) {
       table.headers,
       ...table.rows,
     ]);
-    for (const rowIndex of [1, 2]) {
+    for (const rowIndex of [1]) {
       sheet.mergeCells(rowIndex, 1, rowIndex, table.headers.length);
       sheet.getRow(rowIndex).font = {
         name: 'Arial',
-        size: rowIndex === 2 ? 14 : 12,
+        size: 12,
         bold: true,
         color: { argb: 'FF17395C' },
       };
       sheet.getRow(rowIndex).height = 30;
     }
-    sheet.mergeCells(4, 2, 4, table.headers.length);
-    sheet.getRow(4).height = Math.max(
+    sheet.mergeCells(3, 2, 3, table.headers.length);
+    sheet.getRow(3).height = Math.max(
       32,
       Math.ceil(document.filters.length / 110) * 16,
     );
     sheet.autoFilter = {
-      from: { row: 7, column: 1 },
-      to: { row: Math.max(7, sheet.rowCount), column: table.headers.length },
+      from: { row: 6, column: 1 },
+      to: { row: Math.max(6, sheet.rowCount), column: table.headers.length },
     };
     sheet.eachRow((row, rowIndex) => {
-      if (rowIndex > 2) row.font = { name: 'Arial', size: 11 };
+      if (rowIndex > 1) row.font = { name: 'Arial', size: 11 };
       row.alignment = { vertical: 'middle', wrapText: true };
-      if (rowIndex === 7) {
+      if (rowIndex === 6) {
         row.font = {
           name: 'Arial',
           size: 11,
@@ -65,7 +64,7 @@ export async function exportReportXlsx(document: ReportDocument) {
             fgColor: { argb: 'FF17395C' },
           };
         });
-      } else if (rowIndex > 7) {
+      } else if (rowIndex > 6) {
         row.height = Math.min(
           409,
           Math.max(
@@ -73,7 +72,7 @@ export async function exportReportXlsx(document: ReportDocument) {
             ...table.widths.map(
               (width, index) =>
                 Math.ceil(
-                  String(table.rows[rowIndex - 8][index] ?? '').length /
+                  String(table.rows[rowIndex - 7][index] ?? '').length /
                     Math.max(1, width - 2),
                 ) * 17,
             ),
@@ -90,7 +89,7 @@ export async function exportReportXlsx(document: ReportDocument) {
         });
       }
     });
-    sheet.headerFooter.oddFooter = '&L' + document.title + '&RTrang &P / &N';
+    sheet.headerFooter.oddFooter = '&RTrang &P / &N';
   }
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }

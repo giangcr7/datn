@@ -141,7 +141,6 @@ export async function exportReportPdf(
       pages.push(page);
       cursor = pageHeight - margin;
       paragraph(document.institutionName, 11, bold);
-      paragraph(document.title, 14, bold);
       paragraph(
         'Thời điểm xuất: ' +
           reportTime(document.generatedAt) +
