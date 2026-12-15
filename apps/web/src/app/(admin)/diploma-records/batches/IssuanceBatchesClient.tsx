@@ -469,11 +469,25 @@ function CandidateModal({
         columns={identityColumns}
         dataSource={rows}
         loading={loading || busy}
-        scroll={{ x: 900 }}
+        scroll={{ x: 1040 }}
         rowSelection={{
           selectedRowKeys: selected,
           onChange: (keys) => setSelected(keys.map(String)),
           getCheckboxProps: () => ({ disabled: busy || loading }),
+          columnWidth: 132,
+          columnTitle: (checkbox) => (
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {checkbox}
+              <span>Chọn tất cả</span>
+            </span>
+          ),
         }}
         pagination={{
           current: page,
