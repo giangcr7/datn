@@ -65,6 +65,10 @@ function formatUnit(key: string): string {
   return "hồ sơ";
 }
 
+function notificationMessage(item: WorkNotification): string {
+  return `Hiện có ${item.count} ${formatUnit(item.key)} cần xử lý. Bấm để mở ngay.`;
+}
+
 export default function NotificationBell({
   inverse = false,
 }: {
@@ -81,6 +85,7 @@ export default function NotificationBell({
   const [desktopEnabled, setDesktopEnabled] = useState(false);
   const [fcmEnabled, setFcmEnabled] = useState(false);
   const [toasts, setToasts] = useState<WorkNotification[]>([]);
+  const [promptOpen, setPromptOpen] = useState(false);
   const sequence = useRef(0);
   const marking = useRef(false);
   const loadRef = useRef<(() => Promise<void>) | null>(null);
@@ -106,8 +111,10 @@ export default function NotificationBell({
   }, []);
 
   useEffect(() => {
-    setPermission(getBrowserNotificationPermission());
+    const currentPermission = getBrowserNotificationPermission();
+    setPermission(currentPermission);
     setDesktopEnabled(isDesktopNotificationsEnabled());
+    setPromptOpen(currentPermission === "default");
   }, []);
 
   const syncFcmToken = useCallback(async (enabled: boolean) => {
@@ -243,7 +250,7 @@ export default function NotificationBell({
               item.severity === "error"
                 ? `[Khẩn] ${item.title}`
                 : `DiplomaChain · ${item.title}`,
-            body: `Hiện có ${item.count} ${formatUnit(item.key)} cần xử lý. Bấm để mở ngay.`,
+            body: notificationMessage(item),
             href: item.href,
             severity: item.severity,
             fingerprint: item.fingerprint,
@@ -305,6 +312,7 @@ export default function NotificationBell({
   async function handleEnableDesktop() {
     const nextPermission = await requestBrowserNotificationPermission();
     setPermission(nextPermission);
+    setPromptOpen(false);
     if (nextPermission === "granted") {
       setDesktopEnabled(true);
       setDesktopNotificationsEnabled(true);
@@ -445,7 +453,7 @@ export default function NotificationBell({
                   {item.title}
                 </Typography.Text>
                 <Typography.Text type="secondary" className="block text-sm">
-                  Hiện có {item.count} {formatUnit(item.key)} cần xử lý. Bấm để mở.
+                  {notificationMessage(item)}
                 </Typography.Text>
               </button>
               <Button
@@ -459,6 +467,35 @@ export default function NotificationBell({
           </Card>
         ))}
       </div>
+      {promptOpen && (
+        <div className="fixed right-5 bottom-5 z-[1200] w-[min(420px,calc(100vw-2rem))]">
+          <Card size="small" className="shadow-2xl">
+            <Space direction="vertical" size={12} style={{ width: "100%" }}>
+              <Space style={{ width: "100%", justifyContent: "space-between" }} align="start">
+                <Typography.Text strong>
+                  Bật thông báo Chrome
+                </Typography.Text>
+                <Button
+                  type="text"
+                  size="small"
+                  aria-label="Để sau"
+                  icon={<CloseOutlined />}
+                  onClick={() => setPromptOpen(false)}
+                />
+              </Space>
+              <Typography.Text>
+                DiplomaChain sẽ gửi thông báo khi có hồ sơ cần duyệt, yêu cầu cần xử lý, cảnh báo bất thường hoặc lỗi blockchain. Bấm Cho phép trong hộp thoại của Chrome để nhận thông báo.
+              </Typography.Text>
+              <Space wrap>
+                <Button type="primary" icon={<BellOutlined />} onClick={() => void handleEnableDesktop()}>
+                  Bật thông báo
+                </Button>
+                <Button onClick={() => setPromptOpen(false)}>Để sau</Button>
+              </Space>
+            </Space>
+          </Card>
+        </div>
+      )}
       <Badge
         count={inbox?.unread || 0}
         size="small"
@@ -629,6 +666,7 @@ export default function NotificationBell({
               <Typography.Text type="secondary">
                 {item.count} {formatUnit(item.key)}
               </Typography.Text>
+              <Typography.Text>{notificationMessage(item)}</Typography.Text>
               <Space wrap>
                 <Button
                   size="small"
