@@ -176,7 +176,11 @@ const backend = createServer(async (request, response) => {
     send({ success: true, changed: body.diplomaIds.length });
     return;
   }
-  if (parts[1] === "publish") {
+  if (parts[1] === "quick-publish" || parts[1] === "publish") {
+    if (parts[1] === "quick-publish" || body === undefined) {
+      send({ success: true, total: 0, succeeded: 0, failed: 0, results: [] });
+      return;
+    }
     if (failPublication) {
       response.statusCode = 503;
       send({ message: "Kết nối bị gián đoạn khi ký" });
@@ -353,6 +357,17 @@ try {
   check(
     "publish body includes checked timestamp",
     batchPublishEntries([first])[0].expectedUpdatedAt === first.updatedAt,
+  );
+  const quickPublish = await request(
+    api + "/" + original.id + "/quick-publish",
+    officer,
+    "POST",
+  );
+  check(
+    "quick publish accepts a request without a JSON body",
+    quickPublish.ok &&
+      (await quickPublish.json()).success === true &&
+      requests.at(-1).body === undefined,
   );
   for (const rows of [[], [invalid], [first, first]]) {
     let rejected = false;

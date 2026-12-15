@@ -62,11 +62,28 @@ async function proxy(req: Request, context: Context) {
         },
       });
     }
-    let body = ["POST", "PATCH"].includes(req.method)
-      ? await req.json()
-      : undefined;
+    const contentLength = req.headers.get("content-length");
+    const hasBody =
+      ["POST", "PATCH"].includes(req.method) &&
+      contentLength !== "0" &&
+      (contentLength !== null ||
+        (req.headers.get("transfer-encoding") || "").includes("chunked"));
+    let body: { uuid?: string; reason?: string } | undefined;
+    if (hasBody) {
+      const rawBody = await req.text();
+      if (rawBody.trim()) {
+        try {
+          body = JSON.parse(rawBody);
+        } catch {
+          return NextResponse.json(
+            { success: false, error: "Nội dung yêu cầu không phải JSON hợp lệ" },
+            { status: 400 },
+          );
+        }
+      }
+    }
     if (req.method === "POST" && ["approve", "reject"].includes(segments[0])) {
-      if (!/^[0-9a-f-]{36}$/i.test(body.uuid))
+      if (!body?.uuid || !/^[0-9a-f-]{36}$/i.test(body.uuid))
         return NextResponse.json(
           { success: false, error: "UUID không hợp lệ" },
           { status: 400 },
