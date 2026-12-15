@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -154,6 +155,22 @@ const identityColumns: ColumnsType<IssuanceBatchRow> = [
       ),
   },
 ];
+
+function selectionColumnTitle(checkbox: ReactNode) {
+  return (
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 8,
+        whiteSpace: "nowrap",
+      }}
+    >
+      {checkbox}
+      <span>Chọn tất cả</span>
+    </span>
+  );
+}
 
 function CreateBatchModal({
   onClose,
@@ -475,19 +492,7 @@ function CandidateModal({
           onChange: (keys) => setSelected(keys.map(String)),
           getCheckboxProps: () => ({ disabled: busy || loading }),
           columnWidth: 132,
-          columnTitle: (checkbox) => (
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                whiteSpace: "nowrap",
-              }}
-            >
-              {checkbox}
-              <span>Chọn tất cả</span>
-            </span>
-          ),
+          columnTitle: selectionColumnTitle,
         }}
         pagination={{
           current: page,
@@ -869,11 +874,11 @@ function BatchDetail({ id }: { id: string }) {
             style={{ marginBottom: 16 }}
             type="info"
             showIcon
-            title="Chỉ ghi nhận đã phát hành khi blockchain xác nhận"
+            title="Hai cách ký số và phát hành"
             description={
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>
-                  {"Kết quả kiểm tra toàn đợt: " +
+                  {"Thêm hồ sơ chỉ đưa bản nháp vào đợt, chưa ký. Nút này ký toàn bộ hồ sơ sẵn sàng của đợt. Bảng bên dưới dùng khi chỉ muốn ký các hồ sơ đã chọn trên trang hiện tại. Hồ sơ chỉ được ghi là đã phát hành sau khi blockchain xác nhận. Kết quả kiểm tra toàn đợt: " +
                     new Date(detail.checkedAt).toLocaleString("vi-VN") +
                     ". Sẵn sàng duyệt và Cần bổ sung là các nhóm trong hồ sơ chưa duyệt, không cộng thêm vào tổng."}
                 </span>
@@ -884,16 +889,16 @@ function BatchDetail({ id }: { id: string }) {
                     loading={busy}
                     onClick={() => {
                       Modal.confirm({
-                        title: `Ký số & Phát hành ngay ${summary?.ready} hồ sơ sẵn sàng?`,
+                        title: `Ký toàn bộ ${summary?.ready} hồ sơ sẵn sàng trong đợt?`,
                         content:
-                          "Hệ thống sẽ tự động duyệt, sinh PDF ký số PAdES và xếp hàng đợi neo lên Hyperledger Fabric cho toàn bộ hồ sơ đã đạt kiểm tra trong đợt này.",
-                        okText: "Ký số & Phát hành ngay",
+                          "Thao tác này khác với việc chọn từng hồ sơ ở bảng bên dưới. Hệ thống sẽ duyệt, tạo PDF ký số và xếp hàng neo blockchain cho mọi hồ sơ đã đạt kiểm tra trong đợt.",
+                        okText: "Ký toàn bộ đợt",
                         cancelText: "Hủy",
                         onOk: () => quickPublishAllReady(),
                       });
                     }}
                   >
-                    Ký số & Phát hành ngay ({summary?.ready})
+                    Ký toàn bộ {summary?.ready} hồ sơ sẵn sàng
                   </Button>
                 )}
               </div>
@@ -990,13 +995,15 @@ function BatchDetail({ id }: { id: string }) {
             columns={columns}
             dataSource={detail.data}
             loading={loading || busy}
-            scroll={{ x: 1350 }}
+            scroll={{ x: 1480 }}
             rowSelection={{
               selectedRowKeys: selected,
               onChange: (keys) => setSelected(keys.map(String)),
               getCheckboxProps: (row) => ({
                 disabled: !row.ready || loading || busy,
               }),
+              columnWidth: 132,
+              columnTitle: selectionColumnTitle,
             }}
             pagination={{
               current: page,
