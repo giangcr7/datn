@@ -110,12 +110,12 @@ export function registerDocument(
 ): ReportDocument {
   return {
     ...metadata,
-    title: 'SỔ GỐC CẤP PHÁT VĂN BẰNG LƯU TRỮ',
+    title: 'Sổ gốc phát hành (chuẩn lưu trữ)',
     total: entries.length,
     tables: [
       {
         name: 'SoPhatHanh',
-        title: 'Sổ gốc phát hành (chuẩn lưu trữ)',
+        title: '',
         headers: [
           'STT',
           'Họ và tên',
@@ -186,7 +186,7 @@ export function registerDocument(
       },
       {
         name: 'DoiChieuBlockchain',
-        title: 'Thông tin đối chiếu blockchain',
+        title: '',
         headers: [
           'STT',
           'Số hiệu văn bằng',
@@ -268,7 +268,7 @@ export function registerPdfTables(document: ReportDocument): ReportTable[] {
       ? [
           {
             name: 'ThuHoi',
-            title: 'Chi tiết thu hồi',
+            title: '',
             headers: [
               'STT',
               'Số hiệu / Họ tên',

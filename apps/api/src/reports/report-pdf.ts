@@ -109,8 +109,10 @@ export async function exportReportPdf(
       Math.max(...headerLines.map((lines) => lines.length)) * leading + 12;
     let pageRowCapacity = 0;
     const tableHeader = () => {
-      paragraph(table.title, 12, bold);
-      cursor -= 4;
+      if (table.title) {
+        paragraph(table.title, 12, bold);
+        cursor -= 4;
+      }
       page.drawRectangle({
         x: margin,
         y: cursor - headerHeight,

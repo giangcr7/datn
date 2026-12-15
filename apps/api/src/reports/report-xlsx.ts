@@ -20,7 +20,7 @@ export async function exportReportXlsx(document: ReportDocument) {
     sheet.columns = table.widths.map((width) => ({ width }));
     sheet.addRows([
       [document.institutionName],
-      [document.title + ' - ' + table.title],
+      [document.title],
       ['Thời điểm xuất', reportTime(document.generatedAt) + ' (giờ Việt Nam)'],
       ['Điều kiện lọc', document.filters],
       ['Tổng số văn bằng', document.total],
@@ -90,7 +90,7 @@ export async function exportReportXlsx(document: ReportDocument) {
         });
       }
     });
-    sheet.headerFooter.oddFooter = '&L' + table.title + '&RTrang &P / &N';
+    sheet.headerFooter.oddFooter = '&L' + document.title + '&RTrang &P / &N';
   }
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }

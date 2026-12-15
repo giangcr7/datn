@@ -25,6 +25,15 @@
   --school-font: var(--font-roboto), "Roboto", sans-serif;
 }
 
+button .anticon,
+button .ant-btn-icon,
+button .ant-btn-loading-icon {
+  animation: none;
+}
+
+button.ant-btn-loading .ant-btn-loading-icon .anticon {
+  animation: loadingCircle 1s infinite linear;
+}
 button,
 input,
 select,
