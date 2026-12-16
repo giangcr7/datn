@@ -7,7 +7,7 @@ import {
   getWorkspace,
   type WorkspaceUser,
 } from "@/lib/workspace-access";
-import { generateCertPDF } from "@/lib/generateCertPDF";
+import { generateCertPDF, openCertPDF } from "@/lib/generateCertPDF";
 import { downloadReport } from "@/lib/reports";
 import {
   describeRegisterFilters,
@@ -446,9 +446,12 @@ export default function CertificatesClient({
     {
       title: "Thao tác",
       key: "action",
-      width: 200,
+      width: 240,
       render: (_: any, record: any) => {
         const actions = getDiplomaActions(user, record);
+        const canAccessPdf =
+          (actions.view || actions.share) &&
+          ["ON_CHAIN", "REVOKED", "REPLACED"].includes(record.status || "");
         const items = [
           {
             key: "detail",
@@ -456,6 +459,26 @@ export default function CertificatesClient({
             label: "Chi tiết",
             onClick: () => void openCertificateDetail(record),
           },
+          ...(canAccessPdf && record.signedPdfAvailable
+            ? [
+                {
+                  key: "download-pdf",
+                  icon: <DownloadOutlined />,
+                  label: "Tải PDF đã ký số",
+                  onClick: async () => {
+                    try {
+                      await generateCertPDF(record);
+                    } catch (error) {
+                      message.error(
+                        error instanceof Error
+                          ? error.message
+                          : "Không tải được PDF",
+                      );
+                    }
+                  },
+                },
+              ]
+            : []),
           ...(actions.history
             ? [
                 {
@@ -515,31 +538,33 @@ export default function CertificatesClient({
                 Xác thực
               </Button>
             )}
-            {actions.share && (
+            {canAccessPdf && (
               <Tooltip
                 title={
                   record.signedPdfAvailable
-                    ? "Tải PDF đã ký số"
+                    ? "Xem trực tiếp file PDF văn bằng đã ký số"
                     : "Chưa có PDF phát hành"
                 }
               >
                 <Button
                   size="small"
-                  aria-label="Tải PDF đã ký số"
-                  icon={<DownloadOutlined />}
+                  aria-label="Xem PDF văn bằng"
+                  icon={<FilePdfOutlined />}
                   disabled={!record.signedPdfAvailable}
                   onClick={async () => {
                     try {
-                      await generateCertPDF(record);
+                      await openCertPDF(record);
                     } catch (error) {
                       message.error(
                         error instanceof Error
                           ? error.message
-                          : "Không tải được PDF",
+                          : "Không mở được PDF văn bằng",
                       );
                     }
                   }}
-                />
+                >
+                  PDF
+                </Button>
               </Tooltip>
             )}
             <Dropdown menu={{ items }} trigger={["click"]}>
@@ -878,6 +903,41 @@ export default function CertificatesClient({
                 & Đánh giá rủi ro):
               </Text>
               <Space wrap>
+                {detailRecord.signedPdfAvailable && (
+                  <>
+                    <Button
+                      type="primary"
+                      size="small"
+                      icon={<FilePdfOutlined />}
+                      onClick={() => {
+                        void openCertPDF(detailRecord).catch((e) =>
+                          message.error(
+                            e instanceof Error
+                              ? e.message
+                              : "Không mở được PDF văn bằng",
+                          ),
+                        );
+                      }}
+                    >
+                      Xem PDF văn bằng
+                    </Button>
+                    <Button
+                      size="small"
+                      icon={<DownloadOutlined />}
+                      onClick={() => {
+                        void generateCertPDF(detailRecord).catch((e) =>
+                          message.error(
+                            e instanceof Error
+                              ? e.message
+                              : "Không tải được PDF văn bằng",
+                          ),
+                        );
+                      }}
+                    >
+                      Tải PDF đã ký số
+                    </Button>
+                  </>
+                )}
                 <Button
                   size="small"
                   onClick={() => {
