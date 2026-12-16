@@ -74,8 +74,9 @@ export function getWorkspace(user?: WorkspaceUser | null): {
         },
         {
           path: "/anomalies",
-          label: "Phát hiện bất thường & Cảnh báo rủi ro",
-          description: "Xem điểm rủi ro, quy tắc và bằng chứng cảnh báo.",
+          label: "Hậu kiểm & Phát hiện bất thường",
+          description:
+            "Đối chiếu chống sửa lén DB–Fabric, phát hiện hành vi bất thường và giám sát chứng thư.",
         },
       ] satisfies WorkspaceLink[],
     };
@@ -149,8 +150,9 @@ export function getWorkspace(user?: WorkspaceUser | null): {
         },
         {
           path: "/anomalies",
-          label: "Phát hiện bất thường & Cảnh báo rủi ro",
-          description: "Rà soát rủi ro hành vi, quy trình và blockchain.",
+          label: "Hậu kiểm & Phát hiện bất thường",
+          description:
+            "Đối chiếu chống sửa lén DB–Fabric, giám sát hành vi vận hành và chứng thư số.",
         },
       ] satisfies WorkspaceLink[],
     };

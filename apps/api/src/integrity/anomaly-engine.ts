@@ -336,7 +336,7 @@ export const ANOMALY_RULE_CATALOG: Record<string, AnomalyRuleDefinition> = {
     description:
       'Văn bằng bị thu hồi trong vòng 24 giờ kể từ lúc phê duyệt — dấu hiệu hồ sơ chưa được kiểm tra kỹ trước khi ký hoặc có biến động bất thường.',
     preventionTip:
-      'Sử dụng bước xem trước PDF và kiểm tra rủi ro AI trước khi nhấn Duyệt & Ký số.',
+      'Sử dụng bước xem trước PDF và kiểm tra rủi ro hậu kiểm trước khi nhấn Duyệt & Ký số.',
     recommendedActions: [
       'Kiểm tra lý do thu hồi (revokedReason) và đối chiếu văn bản đề nghị thu hồi.',
       'Rà soát các văn bằng khác trong cùng đợt phát hành để phòng lỗi hệ thống tương tự.',

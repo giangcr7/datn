@@ -441,7 +441,7 @@ export default function DashboardClient({
                 danger={aiSummary.critical > 0}
                 icon={<ArrowRightOutlined />}
               >
-                Cảnh báo rủi ro
+                Hậu kiểm & Cảnh báo
               </Button>
             </Link>
           </div>

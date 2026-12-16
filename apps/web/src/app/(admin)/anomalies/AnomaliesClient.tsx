@@ -18,7 +18,6 @@ import {
   Row,
   Select,
   Space,
-  Statistic,
   Switch,
   Table,
   Tabs,
@@ -29,9 +28,13 @@ import {
 } from "antd";
 import type { TableColumnsType } from "antd";
 import {
+  AreaChartOutlined,
   AuditOutlined,
+  BarChartOutlined,
+  BellOutlined,
   BlockOutlined,
   CheckCircleOutlined,
+  ClearOutlined,
   DownloadOutlined,
   EyeOutlined,
   FileSearchOutlined,
@@ -62,6 +65,7 @@ import {
   downloadAuditEvidenceJson,
   printAuditEvidenceReport,
 } from "@/lib/audit-evidence";
+import styles from "./Anomalies.module.css";
 
 const { Text, Paragraph } = Typography;
 
@@ -189,10 +193,17 @@ const severityColor: Record<string, string> = {
 };
 
 const severityHex: Record<string, string> = {
-  CRITICAL: "#cf1322",
-  HIGH: "#d4380d",
-  MEDIUM: "#d48806",
-  LOW: "#1677ff",
+  CRITICAL: "#ef4444",
+  HIGH: "#f97316",
+  MEDIUM: "#f59e0b",
+  LOW: "#0057d9",
+};
+
+const severityBg: Record<string, string> = {
+  CRITICAL: "#fff1f2",
+  HIGH: "#fff7ed",
+  MEDIUM: "#fffbeb",
+  LOW: "#eff6ff",
 };
 
 const healthStatusMeta: Record<
@@ -202,22 +213,22 @@ const healthStatusMeta: Record<
   HEALTHY: {
     label: "An toàn ổn định",
     color: "green",
-    desc: "Không ghi nhận rủi ro vận hành nghiêm trọng.",
+    desc: "Không ghi nhận sai lệch DB–Fabric hay bất thường nghiêm trọng.",
   },
   ATTENTION: {
     label: "Cần theo dõi",
     color: "gold",
-    desc: "Có một số cảnh báo mức trung bình cần rà soát sớm.",
+    desc: "Có cảnh báo mức trung bình cần rà soát sớm.",
   },
   DEGRADED: {
     label: "Cảnh báo mức cao",
     color: "volcano",
-    desc: "Phát hiện bất thường mức HIGH ảnh hưởng chất lượng vận hành.",
+    desc: "Phát hiện bất thường mức HIGH cần kiểm tra nguyên nhân.",
   },
   CRITICAL: {
     label: "Ưu tiên xử lý ngay",
     color: "red",
-    desc: "Có cảnh báo CRITICAL (toàn vẹn hash/blockchain hoặc rủi ro cộng hưởng).",
+    desc: "Phát hiện sai lệch toàn vẹn DB–Fabric hoặc rủi ro cộng hưởng nghiêm trọng.",
   },
 };
 
@@ -226,6 +237,20 @@ const categoryIcon: Record<AnomalyCategory, React.ReactNode> = {
   ACADEMIC_DATA: <FileSearchOutlined />,
   BEHAVIOR: <UserSwitchOutlined />,
   WORKFLOW: <AuditOutlined />,
+};
+
+const categoryShortSub: Record<AnomalyCategory, string> = {
+  INTEGRITY: "Hash DB ↔ Fabric & Outbox",
+  ACADEMIC_DATA: "GPA Z-score, Trùng nhân thân, PKI",
+  BEHAVIOR: "Ngoài giờ, Đột biến, Tự duyệt",
+  WORKFLOW: "Sửa sau duyệt & Biến động phiên bản",
+};
+
+const categoryBg: Record<AnomalyCategory, string> = {
+  INTEGRITY: "#fef2f2",
+  ACADEMIC_DATA: "#fff7ed",
+  BEHAVIOR: "#f3e8ff",
+  WORKFLOW: "#eff6ff",
 };
 
 const classificationLabels: Record<string, string> = {
@@ -238,6 +263,11 @@ const classificationLabels: Record<string, string> = {
 
 const formatTime = (value: string | null | undefined) =>
   value ? new Date(value).toLocaleString("vi-VN") : "Chưa ghi nhận";
+
+function formatSourceLabel(source: string) {
+  if (source === "INTEGRITY") return "Đối chiếu DB–Fabric";
+  return "Hậu kiểm quy tắc & Thống kê";
+}
 
 function deepLinkForAlert(item: AlertItem): { href: string; label: string } {
   const search = encodeURIComponent(
@@ -261,8 +291,8 @@ function exportAnomaliesCsv(items: AlertItem[]) {
     "ID",
     "Mức độ",
     "Điểm rủi ro",
-    "Nhóm",
-    "Loại tín hiệu",
+    "Trụ cột hậu kiểm",
+    "Mã tín hiệu",
     "Tên cảnh báo",
     "Sinh viên",
     "MSSV",
@@ -298,7 +328,7 @@ function exportAnomaliesCsv(items: AlertItem[]) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `ai-anomalies-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `hau-kiem-bat-thuong-${new Date().toISOString().slice(0, 10)}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -311,6 +341,9 @@ export default function AnomaliesClient() {
   const [searchText, setSearchText] = useState("");
   const [hideAggregate, setHideAggregate] = useState(false);
   const [scanDays, setScanDays] = useState(30);
+  const [rulebookCategory, setRulebookCategory] = useState<
+    AnomalyCategory | "ALL"
+  >("ALL");
 
   const [data, setData] = useState<AnomalyResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -318,7 +351,9 @@ export default function AnomaliesClient() {
   const [checkingFabric, setCheckingFabric] = useState(false);
   const [testingTelegram, setTestingTelegram] = useState(false);
   const [watchdogLoading, setWatchdogLoading] = useState(false);
-  const [watchdogTrigger, setWatchdogTrigger] = useState<"toolbar" | "modal" | null>(null);
+  const [watchdogTrigger, setWatchdogTrigger] = useState<
+    "toolbar" | "modal" | null
+  >(null);
   const [watchdogOpen, setWatchdogOpen] = useState(false);
   const [watchdogReport, setWatchdogReport] = useState<{
     checkedAt: string;
@@ -340,6 +375,17 @@ export default function AnomaliesClient() {
     }>;
   } | null>(null);
 
+  const [error, setError] = useState("");
+  const [selected, setSelected] = useState<AlertItem | null>(null);
+  const [note, setNote] = useState("");
+  const [liveRisk, setLiveRisk] = useState<LiveRiskAssessment | null>(null);
+  const [checkingLiveRisk, setCheckingLiveRisk] = useState(false);
+
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+  const [bulkNote, setBulkNote] = useState("");
+  const [bulkSubmitting, setBulkSubmitting] = useState(false);
+
   const runCertWatchdog = async (trigger: "toolbar" | "modal" = "toolbar") => {
     setWatchdogTrigger(trigger);
     setWatchdogLoading(true);
@@ -349,7 +395,9 @@ export default function AnomaliesClient() {
       });
       const result = await response.json();
       if (!response.ok)
-        throw new Error(result.error || "Không kiểm tra được chứng thư PKI/Fabric");
+        throw new Error(
+          result.error || "Không kiểm tra được chứng thư PKI/Fabric",
+        );
       setWatchdogReport(result);
       setWatchdogOpen(true);
       message.success(
@@ -364,17 +412,6 @@ export default function AnomaliesClient() {
       setWatchdogTrigger(null);
     }
   };
-  const [error, setError] = useState("");
-
-  const [selected, setSelected] = useState<AlertItem | null>(null);
-  const [note, setNote] = useState("");
-  const [liveRisk, setLiveRisk] = useState<LiveRiskAssessment | null>(null);
-  const [checkingLiveRisk, setCheckingLiveRisk] = useState(false);
-
-  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
-  const [bulkModalOpen, setBulkModalOpen] = useState(false);
-  const [bulkNote, setBulkNote] = useState("");
-  const [bulkSubmitting, setBulkSubmitting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -423,19 +460,17 @@ export default function AnomaliesClient() {
         },
       );
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Không chạy được scan");
+      if (!response.ok) throw new Error(result.error || "Không chạy được quét");
       const autoMsg = result.autoResolved
         ? `, tự động đóng ${result.autoResolved} cảnh báo đã hết hiệu lực`
         : "";
       message.success(
-        `Đã quét bất thường ${result.scanned} hồ sơ (${scanDays} ngày): tạo mới ${result.created}, cập nhật ${result.refreshed}${autoMsg}`,
+        `Đã hậu kiểm ${result.scanned} hồ sơ (${scanDays} ngày): mới ${result.created}, cập nhật ${result.refreshed}${autoMsg}`,
       );
       await load();
     } catch (scanError) {
       message.error(
-        scanError instanceof Error
-          ? scanError.message
-          : "Không chạy được scan",
+        scanError instanceof Error ? scanError.message : "Không chạy được quét",
       );
     } finally {
       setScanning(false);
@@ -456,11 +491,17 @@ export default function AnomaliesClient() {
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.error || "Không đối chiếu được Fabric");
-      message.info(
-        `Đối chiếu Fabric ${result.checked} văn bằng: ${result.mismatches} sai lệch${
-          result.unavailable ? `, ${result.unavailable} không truy vấn được` : ""
-        }`,
-      );
+      if (result.mismatches > 0) {
+        message.warning(
+          `Phát hiện ${result.mismatches} sai lệch DB–Fabric trên ${result.checked} văn bằng đã đối chiếu!`,
+        );
+      } else {
+        message.success(
+          `Đối chiếu ${result.checked} văn bằng với Hyperledger Fabric: 0 sai lệch${
+            result.unavailable ? ` (${result.unavailable} chưa truy vấn được)` : ""
+          }`,
+        );
+      }
       await load();
     } catch (checkError) {
       message.error(
@@ -589,11 +630,61 @@ export default function AnomaliesClient() {
     return list.filter((item) => item.type !== "ANOMALY_RISK");
   }, [data?.items, hideAggregate]);
 
+  const filteredRules = useMemo(() => {
+    const catalog = data?.ruleCatalog || [];
+    if (rulebookCategory === "ALL") return catalog;
+    return catalog.filter((r) => r.category === rulebookCategory);
+  }, [data?.ruleCatalog, rulebookCategory]);
+
+  const hasActiveFilters = Boolean(
+    severity || category || typeFilter || searchText.trim(),
+  );
+
+  const clearFilters = () => {
+    setSeverity(undefined);
+    setCategory(undefined);
+    setTypeFilter(undefined);
+    setSearchText("");
+  };
+
+  const summary = data?.summary;
+  const openTotal = summary?.openTotal ?? 0;
+  const healthMeta =
+    healthStatusMeta[summary?.healthStatus || "HEALTHY"] ||
+    healthStatusMeta.HEALTHY;
+
+  const severityCards = [
+    {
+      key: "CRITICAL",
+      label: "CRITICAL",
+      value: summary?.critical,
+      hint: "85–100 · Xử lý ngay",
+    },
+    {
+      key: "HIGH",
+      label: "HIGH",
+      value: summary?.high,
+      hint: "65–84 · Rủi ro cao",
+    },
+    {
+      key: "MEDIUM",
+      label: "MEDIUM",
+      value: summary?.medium,
+      hint: "40–64 · Cần kiểm tra",
+    },
+    {
+      key: "LOW",
+      label: "LOW",
+      value: summary?.low,
+      hint: "0–39 · Lưu ý sớm",
+    },
+  ];
+
   const columns: TableColumnsType<AlertItem> = [
     {
-      title: "Mức độ & Điểm rủi ro",
+      title: "Rủi ro",
       dataIndex: "severity",
-      width: 155,
+      width: 145,
       render: (value: string, item) => (
         <Space direction="vertical" size={2} style={{ width: "100%" }}>
           <Space size={6}>
@@ -604,13 +695,13 @@ export default function AnomaliesClient() {
             percent={item.riskScore}
             showInfo={false}
             size="small"
-            strokeColor={severityHex[value] || "#1677ff"}
+            strokeColor={severityHex[value] || "#0057d9"}
           />
         </Space>
       ),
     },
     {
-      title: "Nhóm & Tín hiệu bất thường",
+      title: "Trụ cột & Tín hiệu hậu kiểm",
       dataIndex: "type",
       render: (value: string, item) => {
         const cat = item.category || item.meta?.category || "WORKFLOW";
@@ -624,10 +715,10 @@ export default function AnomaliesClient() {
                 {item.meta?.categoryLabel || cat}
               </Tag>
               {item.source === "INTEGRITY" && (
-                <Tag color="magenta">FABRIC CHECK</Tag>
+                <Tag color="magenta">DB ↔ FABRIC</Tag>
               )}
               {value === "ANOMALY_RISK" && (
-                <Tag color="purple">TỔNG HỢP ĐA TÍN HIỆU</Tag>
+                <Tag color="purple">CỘNG HƯỞNG NOISY-OR</Tag>
               )}
             </Space>
             <Text strong>{item.meta?.title || value}</Text>
@@ -642,7 +733,7 @@ export default function AnomaliesClient() {
     },
     {
       title: "Hồ sơ văn bằng",
-      width: 240,
+      width: 235,
       render: (_, item) => {
         const student = item.diploma?.graduation?.student;
         const grad = item.diploma?.graduation;
@@ -668,16 +759,16 @@ export default function AnomaliesClient() {
       },
     },
     {
-      title: "Cập nhật gần nhất",
+      title: "Cập nhật",
       dataIndex: "lastSeenAt",
-      width: 155,
+      width: 145,
       render: (val: string) => (
         <Text className="text-xs">{formatTime(val)}</Text>
       ),
     },
     {
       title: "Thao tác",
-      width: 130,
+      width: 115,
       fixed: "right",
       render: (_, item) => (
         <Button
@@ -694,19 +785,6 @@ export default function AnomaliesClient() {
       ),
     },
   ];
-
-  const summary = data?.summary;
-  const healthMeta =
-    healthStatusMeta[summary?.healthStatus || "HEALTHY"] ||
-    healthStatusMeta.HEALTHY;
-
-  const toggleSeverityFilter = (target: string) => {
-    setSeverity((prev) => (prev === target ? undefined : target));
-  };
-
-  const toggleCategoryFilter = (target: AnomalyCategory) => {
-    setCategory((prev) => (prev === target ? undefined : target));
-  };
 
   const selectedSubSignals = useMemo(() => {
     if (!selected?.evidence || !Array.isArray(selected.evidence.signals))
@@ -725,103 +803,108 @@ export default function AnomaliesClient() {
   return (
     <div className="workspace-page">
       {/* Header */}
-      <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
-        <div>
+      <div className={styles.heroBar}>
+        <div className={styles.titleGroup}>
           <Space align="center" size={10} wrap>
-            <PageTitle>Phát hiện bất thường & Cảnh báo rủi ro</PageTitle>
-            <Tag color="purple" icon={<RadarChartOutlined />}>
-              {data?.ruleVersion || "hybrid-rules-v2"}
-            </Tag>
+            <PageTitle>Hậu kiểm & Phát hiện bất thường</PageTitle>
+            <span className={styles.methodPill}>
+              <RadarChartOutlined />
+              Hybrid Rules · Z-score · Noisy-OR
+            </span>
           </Space>
+          <Text type="secondary" style={{ fontSize: 12.5 }}>
+            Giám sát toàn vẹn DB ↔ Hyperledger Fabric, hành vi vận hành và chứng
+            thư số sau phát hành
+          </Text>
         </div>
-        <Space wrap>
+        <Space wrap size={8}>
           <Select
             value={scanDays}
             onChange={setScanDays}
-            style={{ width: 130 }}
+            style={{ width: 120 }}
             options={[
-              { value: 7, label: "Quét 7 ngày" },
-              { value: 30, label: "Quét 30 ngày" },
-              { value: 90, label: "Quét 90 ngày" },
+              { value: 7, label: "7 ngày" },
+              { value: 30, label: "30 ngày" },
+              { value: 90, label: "90 ngày" },
             ]}
           />
-          <Button
-            type="primary"
-            icon={<PlayCircleOutlined />}
-            onClick={() => void runScan()}
-            loading={scanning}
-          >
-            Chạy quét bất thường
-          </Button>
-          <Tooltip title="Đối chiếu trực tiếp mã băm và trạng thái thu hồi với sổ cái Hyperledger Fabric">
+          <Tooltip title="Tính lại SHA-256 trong PostgreSQL và đối chiếu trực tiếp với sổ cái Hyperledger Fabric">
             <Button
+              type="primary"
               icon={<SecurityScanOutlined />}
               onClick={() => void runFabricCheck()}
               loading={checkingFabric}
             >
-              Đối chiếu Fabric
+              Đối chiếu DB–Fabric
             </Button>
           </Tooltip>
-          <Tooltip title="Kiểm tra hạn chứng thư số PDF PAdES và ví Hyperledger Fabric (chạy tự động 07:00 mỗi ngày)">
+          <Button
+            icon={<PlayCircleOutlined />}
+            onClick={() => void runScan()}
+            loading={scanning}
+          >
+            Quét hậu kiểm
+          </Button>
+          <Tooltip title="Kiểm tra hạn chứng thư số PDF PAdES và ví MSP Hyperledger Fabric">
             <Button
+              icon={<SafetyCertificateOutlined />}
               onClick={() => void runCertWatchdog("toolbar")}
               loading={watchdogLoading && watchdogTrigger === "toolbar"}
             >
-              Kiểm tra hạn chứng thư
+              Chứng thư PKI
             </Button>
           </Tooltip>
           <Tooltip
             title={
               data?.telegramConfigured
-                ? "Gửi 1 tin nhắn kiểm tra tới Telegram Bot đã cấu hình"
-                : "Thêm TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID vào .env của API để bật cảnh báo Telegram tự động"
+                ? "Gửi tin nhắn kiểm tra tới Telegram Bot cảnh báo"
+                : "Cấu hình TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong apps/api/.env"
             }
           >
             <Button
+              icon={<BellOutlined />}
               onClick={() => void runTelegramTest()}
               loading={testingTelegram}
             >
-              {data?.telegramConfigured
-                ? "Thử cảnh báo Telegram"
-                : "Cấu hình Telegram"}
+              Telegram
             </Button>
           </Tooltip>
-          <Button
-            icon={<DownloadOutlined />}
-            onClick={() => exportAnomaliesCsv(visibleItems)}
-            disabled={!visibleItems.length}
-          >
-            Xuất CSV
-          </Button>
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={() => void load()}
-            loading={loading}
-          >
-            Làm mới
-          </Button>
+          <Tooltip title="Xuất danh sách cảnh báo ra file CSV">
+            <Button
+              icon={<DownloadOutlined />}
+              onClick={() => exportAnomaliesCsv(visibleItems)}
+              disabled={!visibleItems.length}
+            />
+          </Tooltip>
+          <Tooltip title="Làm mới dữ liệu">
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={() => void load()}
+              loading={loading}
+            />
+          </Tooltip>
         </Space>
       </div>
 
       {error && (
-        <Alert type="error" showIcon message={error} className="mb-6" />
+        <Alert type="error" showIcon title={error} className="mb-5" />
       )}
 
-      {/* Hero Health Score + Severity Cards */}
-      <Row gutter={[16, 16]} className="mb-6">
-        <Col xs={24} lg={8}>
-          <Card style={{ height: "100%" }}>
-            <div className="flex items-center gap-5">
+      {/* Row 1: Health Gauge + 4 Severity Cards */}
+      <Row gutter={[16, 16]} className="mb-5">
+        <Col xs={24} lg={9}>
+          <Card className={styles.heroCard} styles={{ body: { padding: 18 } }}>
+            <div className={styles.healthBox}>
               <Progress
                 type="dashboard"
                 percent={summary?.healthScore ?? 100}
-                size={104}
+                size={98}
                 strokeColor={
                   (summary?.healthScore ?? 100) >= 85
-                    ? "#52c41a"
+                    ? "#10b981"
                     : (summary?.healthScore ?? 100) >= 65
-                      ? "#faad14"
-                      : "#ff4d4f"
+                      ? "#f59e0b"
+                      : "#ef4444"
                 }
                 format={(pct) => (
                   <div className="text-center">
@@ -832,143 +915,141 @@ export default function AnomaliesClient() {
               />
               <div className="flex-1 min-w-0">
                 <Space size={6} wrap>
-                  <SafetyCertificateOutlined />
-                  <Text strong>Chỉ số sức khỏe vận hành</Text>
-                </Space>
-                <div className="my-1">
+                  <Text strong style={{ fontSize: 15 }}>
+                    Sức khỏe toàn vẹn
+                  </Text>
                   <Tag color={healthMeta.color}>{healthMeta.label}</Tag>
-                </div>
-                <Text type="secondary" className="text-xs block">
+                </Space>
+                <div className="text-xs text-slate-500 mt-1">
                   {healthMeta.desc}
-                </Text>
-                <div className="mt-2 flex gap-4 text-xs text-slate-600">
-                  <span>
-                    Hồ sơ ảnh hưởng:{" "}
-                    <strong>{summary?.affectedDiplomas ?? 0}</strong>
-                  </span>
-                  <span>
-                    Đã xử lý: <strong>{summary?.resolvedTotal ?? 0}</strong>
-                  </span>
+                </div>
+                <div className={styles.healthStats}>
+                  <div className={styles.healthStatCell}>
+                    <span className={styles.healthStatNum}>
+                      {summary?.openTotal ?? 0}
+                    </span>
+                    <span className={styles.healthStatLabel}>Đang mở</span>
+                  </div>
+                  <div className={styles.healthStatCell}>
+                    <span className={styles.healthStatNum}>
+                      {summary?.affectedDiplomas ?? 0}
+                    </span>
+                    <span className={styles.healthStatLabel}>Hồ sơ</span>
+                  </div>
+                  <div className={styles.healthStatCell}>
+                    <span className={styles.healthStatNum}>
+                      {summary?.resolvedTotal ?? 0}
+                    </span>
+                    <span className={styles.healthStatLabel}>Đã đóng</span>
+                  </div>
                 </div>
               </div>
             </div>
           </Card>
         </Col>
-        <Col xs={12} sm={6} lg={4}>
-          <Card
-            hoverable
-            onClick={() => toggleSeverityFilter("CRITICAL")}
-            style={{
-              height: "100%",
-              borderColor: severity === "CRITICAL" ? "#cf1322" : undefined,
-              background: severity === "CRITICAL" ? "#fff1f0" : undefined,
-            }}
-          >
-            <Statistic
-              title="CRITICAL"
-              value={summary?.critical ?? "—"}
-              valueStyle={{ color: "#cf1322", fontWeight: 700 }}
-            />
-            <Text type="secondary" className="text-xs">
-              Điểm 85–100 · Xử lý ngay
-            </Text>
-          </Card>
-        </Col>
-        <Col xs={12} sm={6} lg={4}>
-          <Card
-            hoverable
-            onClick={() => toggleSeverityFilter("HIGH")}
-            style={{
-              height: "100%",
-              borderColor: severity === "HIGH" ? "#d4380d" : undefined,
-              background: severity === "HIGH" ? "#fff2e8" : undefined,
-            }}
-          >
-            <Statistic
-              title="HIGH"
-              value={summary?.high ?? "—"}
-              valueStyle={{ color: "#d4380d", fontWeight: 700 }}
-            />
-            <Text type="secondary" className="text-xs">
-              Điểm 65–84 · Rủi ro cao
-            </Text>
-          </Card>
-        </Col>
-        <Col xs={12} sm={6} lg={4}>
-          <Card
-            hoverable
-            onClick={() => toggleSeverityFilter("MEDIUM")}
-            style={{
-              height: "100%",
-              borderColor: severity === "MEDIUM" ? "#d48806" : undefined,
-              background: severity === "MEDIUM" ? "#fffbe6" : undefined,
-            }}
-          >
-            <Statistic
-              title="MEDIUM"
-              value={summary?.medium ?? "—"}
-              valueStyle={{ color: "#d48806", fontWeight: 700 }}
-            />
-            <Text type="secondary" className="text-xs">
-              Điểm 40–64 · Cần kiểm tra
-            </Text>
-          </Card>
-        </Col>
-        <Col xs={12} sm={6} lg={4}>
-          <Card
-            hoverable
-            onClick={() => toggleSeverityFilter("LOW")}
-            style={{
-              height: "100%",
-              borderColor: severity === "LOW" ? "#1677ff" : undefined,
-              background: severity === "LOW" ? "#e6f4ff" : undefined,
-            }}
-          >
-            <Statistic
-              title="LOW"
-              value={summary?.low ?? "—"}
-              valueStyle={{ color: "#1677ff", fontWeight: 700 }}
-            />
-            <Text type="secondary" className="text-xs">
-              Điểm 0–39 · Lưu ý sớm
-            </Text>
-          </Card>
+
+        <Col xs={24} lg={15}>
+          <Row gutter={[12, 12]} style={{ height: "100%" }}>
+            {severityCards.map((item) => {
+              const active = severity === item.key;
+              const pct =
+                openTotal > 0 && item.value
+                  ? Math.round((item.value / openTotal) * 100)
+                  : 0;
+              return (
+                <Col xs={12} sm={6} key={item.key}>
+                  <Card
+                    className={styles.severityCard}
+                    styles={{ body: { padding: 16 } }}
+                    onClick={() =>
+                      setSeverity((prev) =>
+                        prev === item.key ? undefined : item.key,
+                      )
+                    }
+                    style={{
+                      borderColor: active ? severityHex[item.key] : undefined,
+                      background: active ? severityBg[item.key] : undefined,
+                    }}
+                  >
+                    <div className={styles.severityTop}>
+                      <span
+                        className={styles.severityLabel}
+                        style={{ color: severityHex[item.key] }}
+                      >
+                        {item.label}
+                      </span>
+                      {active && (
+                        <Tag color={severityColor[item.key]} style={{ margin: 0 }}>
+                          Lọc
+                        </Tag>
+                      )}
+                    </div>
+                    <div
+                      className={styles.severityValue}
+                      style={{ color: severityHex[item.key] }}
+                    >
+                      {item.value ?? "—"}
+                    </div>
+                    <div className={styles.severityHint}>{item.hint}</div>
+                    <div className={styles.severityTrack}>
+                      <div
+                        className={styles.severityFill}
+                        style={{
+                          width: `${pct}%`,
+                          background: severityHex[item.key],
+                        }}
+                      />
+                    </div>
+                  </Card>
+                </Col>
+              );
+            })}
+          </Row>
         </Col>
       </Row>
 
-      {/* 4 Operational Pillars */}
+      {/* Row 2: 4 Post-Audit Pillars */}
       {data?.insights?.byCategory && (
-        <Row gutter={[16, 16]} className="mb-6">
+        <Row gutter={[12, 12]} className="mb-5">
           {data.insights.byCategory.map((pillar) => {
             const active = category === pillar.category;
             return (
               <Col xs={24} sm={12} xl={6} key={pillar.category}>
                 <Card
                   size="small"
-                  hoverable
-                  onClick={() => toggleCategoryFilter(pillar.category)}
+                  className={styles.pillarCard}
+                  onClick={() =>
+                    setCategory((prev) =>
+                      prev === pillar.category ? undefined : pillar.category,
+                    )
+                  }
                   style={{
-                    height: "100%",
                     borderLeft: `4px solid ${pillar.color}`,
-                    background: active ? "#f5f7ff" : undefined,
+                    background: active ? "#f4f8ff" : undefined,
                   }}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <Space size={6}>
-                        <span style={{ color: pillar.color }}>
-                          {categoryIcon[pillar.category]}
+                  <div className={styles.pillarRow}>
+                    <div className={styles.pillarLeft}>
+                      <span
+                        className={styles.pillarIcon}
+                        style={{
+                          background: categoryBg[pillar.category],
+                          color: pillar.color,
+                        }}
+                      >
+                        {categoryIcon[pillar.category]}
+                      </span>
+                      <div className="min-w-0">
+                        <span className={styles.pillarTitle}>{pillar.label}</span>
+                        <span className={styles.pillarSub}>
+                          {categoryShortSub[pillar.category]}
                         </span>
-                        <Text strong>{pillar.label}</Text>
-                      </Space>
-                      <div className="text-xs text-slate-500 mt-1">
-                        {pillar.description}
                       </div>
                     </div>
                     <Badge
                       count={pillar.count}
                       showZero
-                      color={pillar.count > 0 ? pillar.color : "#8c8c8c"}
+                      color={pillar.count > 0 ? pillar.color : "#94a3b8"}
                     />
                   </div>
                 </Card>
@@ -978,40 +1059,71 @@ export default function AnomaliesClient() {
         </Row>
       )}
 
-      {/* Charts Row */}
-      <Row gutter={[16, 16]} className="mb-6">
+      {/* Row 3: Visual Trend + Distribution / Clean Shield */}
+      <Row gutter={[16, 16]} className="mb-5">
         <Col xs={24} lg={13}>
           <Card
-            size="small"
-            title="Xu hướng phát hiện bất thường 14 ngày gần nhất"
-            style={{ height: "100%" }}
+            className={styles.sectionCard}
+            title={
+              <div className={styles.cardTitleRow}>
+                <span className={styles.cardTitleIcon}>
+                  <AreaChartOutlined />
+                </span>
+                <span>Xu hướng tín hiệu hậu kiểm (14 ngày)</span>
+              </div>
+            }
           >
             {data?.insights?.trend?.length ? (
-              <div style={{ width: "100%", height: 220 }}>
+              <div style={{ width: "100%", height: 230 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart
                     data={data.insights.trend}
-                    margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+                    margin={{ top: 8, right: 14, left: -14, bottom: 0 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                    <RechartsTooltip />
+                    <defs>
+                      <linearGradient id="anomTotalFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#0057d9" stopOpacity={0.25} />
+                        <stop offset="95%" stopColor="#0057d9" stopOpacity={0.02} />
+                      </linearGradient>
+                      <linearGradient id="anomCritFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#ef4444" stopOpacity={0.32} />
+                        <stop offset="95%" stopColor="#ef4444" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#edf2f7" />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 11.5, fill: "#64748b" }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tick={{ fontSize: 11.5, fill: "#64748b" }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <RechartsTooltip
+                      contentStyle={{
+                        borderRadius: 10,
+                        border: "1px solid #e2e8f0",
+                      }}
+                    />
                     <Area
                       type="monotone"
                       dataKey="total"
                       name="Tổng tín hiệu"
-                      stroke="#1677ff"
-                      fill="#e6f4ff"
-                      strokeWidth={2}
+                      stroke="#0057d9"
+                      fill="url(#anomTotalFill)"
+                      strokeWidth={2.2}
                     />
                     <Area
                       type="monotone"
                       dataKey="criticalHigh"
                       name="Critical / High"
-                      stroke="#cf1322"
-                      fill="#ffccc7"
-                      strokeWidth={2}
+                      stroke="#ef4444"
+                      fill="url(#anomCritFill)"
+                      strokeWidth={2.2}
                     />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -1024,52 +1136,80 @@ export default function AnomaliesClient() {
             )}
           </Card>
         </Col>
+
         <Col xs={24} lg={11}>
           <Card
-            size="small"
-            title="Phân bố loại tín hiệu đang mở"
-            style={{ height: "100%" }}
+            className={styles.sectionCard}
+            title={
+              <div className={styles.cardTitleRow}>
+                <span className={styles.cardTitleIcon}>
+                  <BarChartOutlined />
+                </span>
+                <span>Phân bố tín hiệu đang mở</span>
+              </div>
+            }
           >
             {data?.insights?.byType?.length ? (
-              <div style={{ width: "100%", height: 220 }}>
+              <div style={{ width: "100%", height: 230 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={data.insights.byType.slice(0, 6)}
                     layout="vertical"
-                    margin={{ top: 4, right: 16, left: 8, bottom: 0 }}
+                    margin={{ top: 4, right: 18, left: 4, bottom: 0 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      horizontal={false}
+                      stroke="#edf2f7"
+                    />
                     <XAxis
                       type="number"
                       allowDecimals={false}
-                      tick={{ fontSize: 11 }}
+                      tick={{ fontSize: 11.5, fill: "#64748b" }}
+                      axisLine={false}
+                      tickLine={false}
                     />
                     <YAxis
                       type="category"
                       dataKey="title"
-                      width={165}
-                      tick={{ fontSize: 11 }}
+                      width={162}
+                      tick={{ fontSize: 11.5, fill: "#334155" }}
+                      axisLine={false}
+                      tickLine={false}
                       tickFormatter={(v: string) =>
-                        v.length > 26 ? v.slice(0, 25) + "…" : v
+                        v.length > 25 ? v.slice(0, 24) + "…" : v
                       }
                     />
-                    <RechartsTooltip />
+                    <RechartsTooltip
+                      contentStyle={{
+                        borderRadius: 10,
+                        border: "1px solid #e2e8f0",
+                      }}
+                    />
                     <Bar
                       dataKey="count"
                       name="Số cảnh báo"
-                      radius={[0, 4, 4, 0]}
+                      radius={[0, 8, 8, 0]}
+                      barSize={20}
+                      cursor="pointer"
+                      onClick={(entry) => {
+                        const t = (entry as { type?: string })?.type;
+                        if (t) {
+                          setTypeFilter((prev) => (prev === t ? undefined : t));
+                        }
+                      }}
                     >
                       {data.insights.byType.slice(0, 6).map((entry) => (
                         <Cell
                           key={entry.type}
                           fill={
                             entry.avgScore >= 85
-                              ? "#cf1322"
+                              ? "#ef4444"
                               : entry.avgScore >= 65
-                                ? "#d4380d"
+                                ? "#f97316"
                                 : entry.avgScore >= 40
-                                  ? "#d48806"
-                                  : "#1677ff"
+                                  ? "#f59e0b"
+                                  : "#0057d9"
                           }
                         />
                       ))}
@@ -1078,17 +1218,36 @@ export default function AnomaliesClient() {
                 </ResponsiveContainer>
               </div>
             ) : (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="Hiện không có tín hiệu bất thường nào đang mở"
-              />
+              <div className={styles.cleanShield}>
+                <span className={styles.cleanShieldIcon}>
+                  <SafetyCertificateOutlined />
+                </span>
+                <Text strong style={{ fontSize: 15, color: "#14532d" }}>
+                  Không có bất thường đang mở
+                </Text>
+                <div className={styles.cleanChecks}>
+                  <Tag color="green">Hash DB ↔ Fabric khớp</Tag>
+                  <Tag color="blue">Hành vi & Z-score ổn định</Tag>
+                  <Tag color="cyan">Watchdog PKI sẵn sàng</Tag>
+                </div>
+                <Button
+                  size="small"
+                  type="primary"
+                  ghost
+                  icon={<SecurityScanOutlined />}
+                  loading={checkingFabric}
+                  onClick={() => void runFabricCheck()}
+                >
+                  Chạy đối chiếu DB–Fabric ngay
+                </Button>
+              </div>
             )}
           </Card>
         </Col>
       </Row>
 
-      {/* Main Tabs: Alerts Table & AI Rulebook */}
-      <Card>
+      {/* Row 4: Alerts Table & Rulebook */}
+      <Card className={styles.sectionCard}>
         <Tabs
           defaultActiveKey="alerts"
           items={[
@@ -1097,96 +1256,131 @@ export default function AnomaliesClient() {
               label: (
                 <Space size={6}>
                   <WarningOutlined />
-                  <span>Danh sách cảnh báo rủi ro</span>
-                  <Badge count={visibleItems.length} showZero color="#1677ff" />
+                  <span>Cảnh báo hậu kiểm</span>
+                  <Badge count={visibleItems.length} showZero color="#0057d9" />
                 </Space>
               ),
               children: (
                 <div>
-                  <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                    <Space wrap>
-                      <Input
-                        allowClear
-                        prefix={<SearchOutlined />}
-                        placeholder="Tìm tên SV, MSSV, số hiệu..."
-                        style={{ width: 240, maxWidth: "100%" }}
-                        value={searchText}
-                        onChange={(e) => setSearchText(e.target.value)}
-                      />
-                      <Select
-                        allowClear
-                        placeholder="Mức độ"
-                        style={{ width: 130, maxWidth: "100%" }}
-                        value={severity}
-                        onChange={setSeverity}
-                        options={["CRITICAL", "HIGH", "MEDIUM", "LOW"].map(
-                          (item) => ({ value: item, label: item }),
-                        )}
-                      />
-                      <Select
-                        allowClear
-                        placeholder="Nhóm vận hành"
-                        style={{ width: 190, maxWidth: "100%" }}
-                        value={category}
-                        onChange={setCategory}
-                        options={(data?.insights?.byCategory || []).map(
-                          (c) => ({ value: c.category, label: c.label }),
-                        )}
-                      />
-                      <Select
-                        allowClear
-                        showSearch
-                        optionFilterProp="label"
-                        placeholder="Loại tín hiệu"
-                        style={{ width: 220, maxWidth: "100%" }}
-                        value={typeFilter}
-                        onChange={setTypeFilter}
-                        options={[
-                          {
-                            value: "ANOMALY_RISK",
-                            label: "Tổng hợp rủi ro đa tín hiệu",
-                          },
-                          ...(data?.ruleCatalog || []).map((r) => ({
-                            value: r.type,
-                            label: r.title,
-                          })),
-                        ]}
-                      />
-                      <Select
-                        value={resolved ? "resolved" : "open"}
-                        style={{ width: 120 }}
-                        onChange={(value) => setResolved(value === "resolved")}
-                        options={[
-                          { value: "open", label: "Đang mở" },
-                          { value: "resolved", label: "Đã xử lý" },
-                        ]}
-                      />
-                    </Space>
-                    <Space wrap>
-                      <Space size={6}>
-                        <Switch
-                          size="small"
-                          checked={hideAggregate}
-                          onChange={setHideAggregate}
-                        />
-                        <Text type="secondary" className="text-xs">
-                          Ẩn dòng tổng hợp
-                        </Text>
-                      </Space>
-                      {!resolved && selectedRowKeys.length > 0 && (
+                  <div className={styles.filterBar}>
+                    <div className={styles.pillGroup}>
+                      <button
+                        type="button"
+                        className={
+                          !resolved ? styles.pillBtnActive : styles.pillBtn
+                        }
+                        onClick={() => setResolved(false)}
+                      >
+                        Đang mở ({summary?.openTotal ?? 0})
+                      </button>
+                      <button
+                        type="button"
+                        className={
+                          resolved ? styles.pillBtnActive : styles.pillBtn
+                        }
+                        onClick={() => setResolved(true)}
+                      >
+                        Đã xử lý ({summary?.resolvedTotal ?? 0})
+                      </button>
+                      {(["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const).map(
+                        (lvl) => (
+                          <button
+                            key={lvl}
+                            type="button"
+                            className={
+                              severity === lvl
+                                ? styles.pillBtnActive
+                                : styles.pillBtn
+                            }
+                            onClick={() =>
+                              setSeverity((prev) =>
+                                prev === lvl ? undefined : lvl,
+                              )
+                            }
+                          >
+                            {lvl}
+                          </button>
+                        ),
+                      )}
+                      {hasActiveFilters && (
                         <Button
-                          type="primary"
-                          icon={<CheckCircleOutlined />}
-                          onClick={() => setBulkModalOpen(true)}
+                          size="small"
+                          type="link"
+                          icon={<ClearOutlined />}
+                          onClick={clearFilters}
                         >
-                          Xử lý hàng loạt ({selectedRowKeys.length})
+                          Xóa lọc
                         </Button>
                       )}
-                    </Space>
+                    </div>
+
+                    <div className={styles.controlsRow}>
+                      <Space wrap size={8}>
+                        <Input
+                          allowClear
+                          prefix={<SearchOutlined />}
+                          placeholder="Tìm tên SV, MSSV, số hiệu..."
+                          style={{ width: 230, maxWidth: "100%" }}
+                          value={searchText}
+                          onChange={(e) => setSearchText(e.target.value)}
+                        />
+                        <Select
+                          allowClear
+                          placeholder="Trụ cột hậu kiểm"
+                          style={{ width: 195, maxWidth: "100%" }}
+                          value={category}
+                          onChange={setCategory}
+                          options={(data?.insights?.byCategory || []).map(
+                            (c) => ({ value: c.category, label: c.label }),
+                          )}
+                        />
+                        <Select
+                          allowClear
+                          showSearch
+                          optionFilterProp="label"
+                          placeholder="Loại tín hiệu"
+                          style={{ width: 220, maxWidth: "100%" }}
+                          value={typeFilter}
+                          onChange={setTypeFilter}
+                          options={[
+                            {
+                              value: "ANOMALY_RISK",
+                              label: "Tổng hợp rủi ro đa tín hiệu (Noisy-OR)",
+                            },
+                            ...(data?.ruleCatalog || []).map((r) => ({
+                              value: r.type,
+                              label: r.title,
+                            })),
+                          ]}
+                        />
+                      </Space>
+                      <Space wrap size={8}>
+                        <Space size={6}>
+                          <Switch
+                            size="small"
+                            checked={hideAggregate}
+                            onChange={setHideAggregate}
+                          />
+                          <Text type="secondary" className="text-xs">
+                            Ẩn dòng tổng hợp
+                          </Text>
+                        </Space>
+                        {!resolved && selectedRowKeys.length > 0 && (
+                          <Button
+                            type="primary"
+                            icon={<CheckCircleOutlined />}
+                            onClick={() => setBulkModalOpen(true)}
+                          >
+                            Xử lý hàng loạt ({selectedRowKeys.length})
+                          </Button>
+                        )}
+                      </Space>
+                    </div>
                   </div>
 
                   <Table<AlertItem>
                     rowKey="id"
+                    size="small"
                     loading={loading}
                     columns={columns}
                     dataSource={visibleItems}
@@ -1198,7 +1392,7 @@ export default function AnomaliesClient() {
                           }
                         : undefined
                     }
-                    scroll={{ x: 960 }}
+                    scroll={{ x: 940 }}
                     locale={{
                       emptyText: (
                         <Empty description="Không có cảnh báo phù hợp với bộ lọc hiện tại" />
@@ -1214,19 +1408,47 @@ export default function AnomaliesClient() {
               label: (
                 <Space size={6}>
                   <ThunderboltOutlined />
-                  <span>Bộ quy tắc & Phòng ngừa vận hành</span>
+                  <span>Bộ quy tắc hậu kiểm</span>
                   <Tag>{data?.ruleCatalog?.length ?? 20} quy tắc</Tag>
                 </Space>
               ),
               children: (
                 <div>
-                  <Row gutter={[16, 16]}>
-                    {(data?.ruleCatalog || []).map((rule) => (
+                  <div className={styles.pillGroup} style={{ marginBottom: 14 }}>
+                    <button
+                      type="button"
+                      className={
+                        rulebookCategory === "ALL"
+                          ? styles.pillBtnActive
+                          : styles.pillBtn
+                      }
+                      onClick={() => setRulebookCategory("ALL")}
+                    >
+                      Tất cả ({data?.ruleCatalog?.length ?? 0})
+                    </button>
+                    {(data?.insights?.byCategory || []).map((cat) => (
+                      <button
+                        key={cat.category}
+                        type="button"
+                        className={
+                          rulebookCategory === cat.category
+                            ? styles.pillBtnActive
+                            : styles.pillBtn
+                        }
+                        onClick={() => setRulebookCategory(cat.category)}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+                  <Row gutter={[14, 14]}>
+                    {filteredRules.map((rule) => (
                       <Col xs={24} md={12} key={rule.type}>
                         <Card
                           size="small"
                           style={{
                             height: "100%",
+                            borderRadius: 12,
                             borderTop: `3px solid ${rule.categoryColor}`,
                           }}
                           title={
@@ -1275,11 +1497,8 @@ export default function AnomaliesClient() {
 
       {/* Investigation & Playbook Drawer */}
       <Drawer
-        title="Phân tích cảnh báo rủi ro & Hướng dẫn xử lý"
-        width={Math.min(
-          740,
-          typeof window === "undefined" ? 740 : window.innerWidth - 24,
-        )}
+        title="Phân tích cảnh báo hậu kiểm & Hướng dẫn xử lý"
+        width="min(740px, 100vw)"
         open={!!selected}
         onClose={() => {
           setSelected(null);
@@ -1303,7 +1522,6 @@ export default function AnomaliesClient() {
       >
         {selected && (
           <Space direction="vertical" size="middle" className="w-full">
-            {/* Explanation & Prevention */}
             <Alert
               type={
                 selected.severity === "CRITICAL" || selected.severity === "HIGH"
@@ -1313,7 +1531,7 @@ export default function AnomaliesClient() {
                     : "info"
               }
               showIcon
-              message={selected.meta?.title || selected.type}
+              title={selected.meta?.title || selected.type}
               description={
                 <div className="space-y-1">
                   <div>{selected.meta?.description}</div>
@@ -1327,7 +1545,6 @@ export default function AnomaliesClient() {
               }
             />
 
-            {/* Recommended Playbook */}
             {selected.meta?.recommendedActions?.length ? (
               <Card
                 size="small"
@@ -1341,11 +1558,10 @@ export default function AnomaliesClient() {
               </Card>
             ) : null}
 
-            {/* Sub-signals breakdown if ANOMALY_RISK */}
             {selectedSubSignals.length > 0 && (
               <Card
                 size="small"
-                title={`Các tín hiệu thành phần (${selectedSubSignals.length})`}
+                title={`Các tín hiệu thành phần Noisy-OR (${selectedSubSignals.length})`}
               >
                 <Space direction="vertical" size="small" className="w-full">
                   {selectedSubSignals.map((sig, idx) => (
@@ -1353,7 +1569,7 @@ export default function AnomaliesClient() {
                       key={`${sig.type}-${idx}`}
                       className="border border-slate-200 rounded p-2.5 flex items-start justify-between gap-3"
                     >
-                      <div>
+                      <div className="min-w-0 w-full">
                         <Space size={6} wrap>
                           <Tag color={severityColor[sig.severity] || "default"}>
                             {sig.severity} · {sig.riskScore}
@@ -1372,7 +1588,6 @@ export default function AnomaliesClient() {
               </Card>
             )}
 
-            {/* Record Details */}
             <Descriptions bordered column={1} size="small">
               <Descriptions.Item label="Sinh viên">
                 {selected.diploma?.graduation?.student?.fullName || "Không rõ"}
@@ -1401,8 +1616,8 @@ export default function AnomaliesClient() {
                 <Tag>{selected.diploma?.status || "—"}</Tag>
                 <Tag>{selected.diploma?.workflowStatus || "—"}</Tag>
               </Descriptions.Item>
-              <Descriptions.Item label="Phiên bản quy tắc / Nguồn">
-                {selected.ruleVersion} · {selected.source}
+              <Descriptions.Item label="Cơ chế phát hiện">
+                {formatSourceLabel(selected.source)} ({selected.ruleVersion})
               </Descriptions.Item>
               <Descriptions.Item label="Phát hiện lần đầu / Gần nhất">
                 {formatTime(selected.createdAt)} →{" "}
@@ -1418,10 +1633,9 @@ export default function AnomaliesClient() {
               )}
             </Descriptions>
 
-            {/* Live Pre-flight Re-check */}
             <Card
               size="small"
-              title="Kiểm tra rủi ro trực tiếp trên hồ sơ hiện tại"
+              title="Đánh giá lại trực tiếp trên dữ liệu hiện tại"
               extra={
                 <Button
                   size="small"
@@ -1435,7 +1649,7 @@ export default function AnomaliesClient() {
             >
               {liveRisk ? (
                 <Space direction="vertical" size="small" className="w-full">
-                  <Space>
+                  <Space wrap>
                     <Tag color={severityColor[liveRisk.severity] || "default"}>
                       Điểm hiện tại: {liveRisk.riskScore}/100 (
                       {liveRisk.severity})
@@ -1449,7 +1663,7 @@ export default function AnomaliesClient() {
                     <Alert
                       type="success"
                       showIcon
-                      message="Hồ sơ hiện tại không còn tín hiệu bất thường nào. Anh có thể xác nhận đóng cảnh báo."
+                      title="Hồ sơ hiện tại không còn tín hiệu bất thường. Có thể xác nhận đóng cảnh báo."
                     />
                   ) : (
                     <ul className="list-disc pl-5 text-xs m-0 space-y-1">
@@ -1464,14 +1678,12 @@ export default function AnomaliesClient() {
                 </Space>
               ) : (
                 <Text type="secondary" className="text-xs">
-                  Nhấn &ldquo;Đánh giá lại ngay&rdquo; để hệ thống kiểm tra dữ
-                  liệu mới nhất của văn bằng này trong thời gian thực (không ghi
-                  đè cảnh báo).
+                  Nhấn &ldquo;Đánh giá lại ngay&rdquo; để kiểm tra dữ liệu mới
+                  nhất của văn bằng theo thời gian thực.
                 </Text>
               )}
             </Card>
 
-            {/* Technical Evidence JSON */}
             <Collapse
               size="small"
               items={[
@@ -1487,7 +1699,6 @@ export default function AnomaliesClient() {
               ]}
             />
 
-            {/* Resolution Form */}
             <Input.TextArea
               rows={3}
               maxLength={1000}
@@ -1581,6 +1792,8 @@ export default function AnomaliesClient() {
           placeholder="Ví dụ: Đã đối chiếu quyết định tốt nghiệp đợt 1/2026 và xác nhận hợp lệ..."
         />
       </Modal>
+
+      {/* Certificate Watchdog Modal */}
       <Modal
         title="Giám sát hạn chứng thư số PKI & Ví Hyperledger Fabric"
         open={watchdogOpen}
