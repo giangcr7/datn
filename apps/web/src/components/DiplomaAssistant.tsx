@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, Drawer, Input } from "antd";
+import { Button, Input } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
 import {
-  CommentOutlined,
   BulbOutlined,
+  CloseOutlined,
+  CommentOutlined,
   DeleteOutlined,
-  DownOutlined,
+  ExportOutlined,
+  LockOutlined,
   SendOutlined,
-  UpOutlined,
 } from "@ant-design/icons";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
@@ -25,8 +26,19 @@ import {
 import styles from "./DiplomaAssistant.module.css";
 
 type ChatEntry =
-  | { id: number; role: "user"; question: string }
-  | { id: number; role: "assistant"; result: AssistantAnswer };
+  | { id: number; role: "user"; question: string; time: string }
+  | { id: number; role: "assistant"; result: AssistantAnswer; time: string };
+
+function currentClock() {
+  try {
+    return new Date().toLocaleTimeString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+}
 
 export default function DiplomaAssistant() {
   const { data: session, status } = useSession();
@@ -47,6 +59,7 @@ export default function DiplomaAssistant() {
   const [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
   const sequence = useRef(0);
+  const launcher = useRef<HTMLButtonElement>(null);
   const input = useRef<TextAreaRef>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -55,6 +68,12 @@ export default function DiplomaAssistant() {
     controller.current?.abort();
     controller.current = null;
     setLoading(false);
+  }
+
+  function closeChat() {
+    cancel();
+    setOpen(false);
+    launcher.current?.focus();
   }
 
   function reset() {
@@ -84,6 +103,24 @@ export default function DiplomaAssistant() {
     },
     [],
   );
+
+  useEffect(() => {
+    if (!open) return;
+    input.current?.focus();
+    const onKeyDown = (event: Event) => {
+      if ((event as KeyboardEvent).key === "Escape") {
+        event.preventDefault();
+        sequence.current++;
+        controller.current?.abort();
+        controller.current = null;
+        setLoading(false);
+        setOpen(false);
+        launcher.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
 
   useEffect(() => {
     const onExplain = (event: Event) => {
@@ -116,19 +153,24 @@ export default function DiplomaAssistant() {
   }, [staff]);
 
   useEffect(() => {
-    if (open) bottom.current?.scrollIntoView({ block: "nearest" });
+    if (open) {
+      bottom.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
   }, [entries, loading, open]);
 
   function chooseSuggestion(nextQuestion: string) {
     setQuestion(nextQuestion);
     setContext(undefined);
     setSuggestionsOpen(false);
-    window.setTimeout(() => input.current?.resizableTextArea?.textArea.form?.requestSubmit(), 0);
+    input.current?.focus();
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const currentQuestion = question.trim();
+  async function sendQuestion(
+    rawQuestion: string,
+    activeContext?: AssistantContext,
+    clearInputOnSuccess = true,
+  ) {
+    const currentQuestion = rawQuestion.trim();
     if (
       !currentQuestion ||
       currentQuestion.length > 800 ||
@@ -140,12 +182,13 @@ export default function DiplomaAssistant() {
     const requestId = sequence.current;
     const activeController = new AbortController();
     controller.current = activeController;
+    const sentTime = currentClock();
     setLoading(true);
     setSuggestionsOpen(false);
     setError("");
     setEntries((current) => [
-      ...current.slice(-6),
-      { id: requestId, role: "user", question: currentQuestion },
+      ...current.slice(-10),
+      { id: requestId, role: "user", question: currentQuestion, time: sentTime },
     ]);
     try {
       const response = await fetch("/api/assistant", {
@@ -153,7 +196,7 @@ export default function DiplomaAssistant() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: currentQuestion,
-          ...(context ? { context } : {}),
+          ...(activeContext ? { context: activeContext } : {}),
         }),
         signal: activeController.signal,
         cache: "no-store",
@@ -167,9 +210,14 @@ export default function DiplomaAssistant() {
         );
       setEntries((current) => [
         ...current,
-        { id: requestId + 0.5, role: "assistant", result },
+        {
+          id: requestId + 0.5,
+          role: "assistant",
+          result,
+          time: currentClock(),
+        },
       ]);
-      setQuestion("");
+      if (clearInputOnSuccess) setQuestion("");
       setContext(undefined);
     } catch (failure) {
       if (sequence.current !== requestId || activeController.signal.aborted)
@@ -187,248 +235,363 @@ export default function DiplomaAssistant() {
     }
   }
 
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await sendQuestion(question, context, true);
+  }
+
   const suggestions = [
-    "Ch?o h?i",
     "Tra cứu cần nhập những gì?",
     "Xác thực PDF và mã QR như thế nào?",
     "Đăng nhập và tải PDF ở đâu?",
+    "Vì sao tra cứu không tìm thấy văn bằng?",
     ...(staff
       ? ["Ngành chưa được ánh xạ là gì?", "Hướng dẫn kiểm tra dữ liệu hồ sơ"]
       : []),
   ];
 
+  const welcomeMessage = staff
+    ? "Chào anh/chị! 👋 Em là Trợ lý văn bằng ĐH Thủy Lợi. Anh/chị cần trao đổi về quy trình phát hành, giải thích mã lỗi kiểm tra dữ liệu hay tra cứu văn bằng cứ nhắn tự nhiên cho em nhé!"
+    : "Chào bạn! 👋 Mình là Trợ lý văn bằng ĐH Thủy Lợi. Bạn cần hướng dẫn tra cứu văn bằng, kiểm tra file PDF/mã QR hay đăng nhập tải bằng cứ nhắn cho mình nhé!";
+
   return (
     <>
-      <Button
-        type="primary"
-        icon={<CommentOutlined />}
-        className={styles.launcher}
+      <button
+        ref={launcher}
+        type="button"
+        className={open ? styles.launcherHidden : styles.launcher}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label="Mở Trợ lý văn bằng"
         onClick={() => setOpen(true)}
       >
-        Trợ lý văn bằng
-      </Button>
-      <Drawer
-        title="Trợ lý văn bằng"
+        <span className={styles.launcherIcon} aria-hidden="true">
+          <CommentOutlined />
+          <span className={styles.launcherDot} />
+        </span>
+        <span className={styles.launcherLabel}>Trợ lý văn bằng</span>
+      </button>
+
+      <dialog
         open={open}
-        size="min(460px, 100vw)"
-        onClose={() => {
-          cancel();
-          setOpen(false);
-        }}
-        afterOpenChange={(visible) => {
-          if (visible) input.current?.focus();
-        }}
-        styles={{ body: { padding: 0 } }}
-        extra={
-          <Button
-            type="text"
-            icon={<DeleteOutlined />}
-            aria-label="Xóa nội dung chat"
-            title="Xóa nội dung chat"
-            onClick={reset}
-          />
-        }
+        aria-label="Trợ lý văn bằng"
+        className={styles.chatWindow}
       >
-        <div className={styles.panel}>
-          <div className={styles.notice}>
-            <strong>Hướng dẫn sử dụng và giải thích lỗi hồ sơ</strong>
-            <details>
-              <summary>Quyền riêng tư</summary>
-              <p>
-                Nội dung chat chỉ giữ tạm trên trang, không lưu vào hồ sơ. AI
-                bên ngoài chỉ nhận hướng dẫn nội bộ được chọn, không nhận nguyên
-                văn câu hỏi, tài khoản hay dữ liệu văn bằng.
-              </p>
-            </details>
+        <header className={styles.header}>
+          <div className={styles.headerProfile}>
+            <div className={styles.avatarWrap} aria-hidden="true">
+              <span className={styles.avatarBadge}>TL</span>
+              <span className={styles.onlineDot} />
+            </div>
+            <div className={styles.headerMeta}>
+              <strong className={styles.headerTitle}>Trợ lý văn bằng</strong>
+              <span className={styles.headerStatus}>
+                Đang hoạt động · Hỗ trợ trực tuyến
+              </span>
+            </div>
           </div>
-          <div
-            className={styles.messages}
-            role="log"
-            aria-label="Nội dung trao đổi"
-            aria-live="polite"
-            aria-relevant="additions"
-          >
-            {!entries.length && (
-              <section
-                className={styles.suggestions}
-                aria-label="Gợi ý câu hỏi"
-              >
-                <p>Anh/chị cần hỗ trợ nội dung nào?</p>
+          <div className={styles.headerActions}>
+            <button
+              type="button"
+              className={styles.iconButton}
+              aria-label="Xóa nội dung chat"
+              title="Làm mới cuộc trò chuyện"
+              onClick={reset}
+            >
+              <DeleteOutlined />
+            </button>
+            <button
+              type="button"
+              className={styles.iconButton}
+              aria-label="Đóng khung chat"
+              title="Thu nhỏ"
+              onClick={closeChat}
+            >
+              <CloseOutlined />
+            </button>
+          </div>
+        </header>
+
+        <details className={styles.privacyBar}>
+          <summary>
+            <LockOutlined aria-hidden="true" />
+            <span>Quyền riêng tư · Trò chuyện tạm thời, không lưu hồ sơ</span>
+          </summary>
+          <p>
+            Nội dung chat chỉ giữ tạm trên phiên hiện tại. AI bên ngoài (khi bật)
+            chỉ diễn đạt lại tài liệu hướng dẫn nội bộ, không nhận nguyên văn câu
+            hỏi, tài khoản hay dữ liệu văn bằng cá nhân.
+          </p>
+        </details>
+
+        <div
+          className={styles.messages}
+          role="log"
+          aria-label="Nội dung trao đổi"
+          aria-live="polite"
+          aria-relevant="additions"
+        >
+          <div className={styles.botRow}>
+            <div className={styles.messageAvatar} aria-hidden="true">
+              TL
+            </div>
+            <div className={styles.botStack}>
+              <div className={styles.botBubble}>
+                <p>{welcomeMessage}</p>
+              </div>
+            </div>
+          </div>
+
+          {!entries.length && (
+            <section
+              className={styles.initialSuggestions}
+              aria-label="Gợi ý câu hỏi"
+            >
+              <span className={styles.suggestionCaption}>
+                Chọn nhanh chủ đề bạn quan tâm:
+              </span>
+              <div className={styles.chipList}>
                 {suggestions.map((suggestion) => (
-                  <Button
+                  <button
                     key={suggestion}
-                    block
+                    type="button"
+                    className={styles.quickChip}
                     disabled={loading}
-                    onClick={() => chooseSuggestion(suggestion)}
+                    onClick={() => sendQuestion(suggestion, undefined, false)}
                   >
                     {suggestion}
-                  </Button>
+                  </button>
                 ))}
-              </section>
-            )}
-            {entries.map((entry) => (
-              <article
-                key={entry.id}
-                className={
-                  entry.role === "user" ? styles.question : styles.answer
-                }
-              >
-                <strong>
-                  {entry.role === "user" ? "Bạn" : "Trợ lý văn bằng"}
-                </strong>
-                {entry.role === "user" ? (
-                  <p>{entry.question}</p>
-                ) : (
-                  <>
-                    <span className={styles.mode}>
-                      {entry.result.mode === "ai"
-                        ? "AI diễn giải từ hướng dẫn nội bộ"
-                        : "Hướng dẫn hệ thống · Không dùng phản hồi AI"}
-                    </span>
+              </div>
+            </section>
+          )}
+
+          {entries.map((entry) =>
+            entry.role === "user" ? (
+              <article key={entry.id} className={styles.userRow}>
+                <div className={styles.userStack}>
+                  <div className={styles.userBubble}>
+                    <p>{entry.question}</p>
+                  </div>
+                  {entry.time && (
+                    <span className={styles.timestamp}>{entry.time}</span>
+                  )}
+                </div>
+              </article>
+            ) : (
+              <article key={entry.id} className={styles.botRow}>
+                <div className={styles.messageAvatar} aria-hidden="true">
+                  TL
+                </div>
+                <div className={styles.botStack}>
+                  <div
+                    className={
+                      entry.result.steps.length
+                        ? styles.botBubbleGroupedTop
+                        : styles.botBubble
+                    }
+                  >
                     <p>{entry.result.answer}</p>
-                    {!!entry.result.steps.length && (
-                      <ol>
+                  </div>
+
+                  {!!entry.result.steps.length && (
+                    <div className={styles.stepsBubble}>
+                      <span className={styles.stepsHeading}>
+                        Các bước thao tác nhanh:
+                      </span>
+                      <ol className={styles.stepsList}>
                         {entry.result.steps.map((step) => (
                           <li key={step}>{step}</li>
                         ))}
                       </ol>
-                    )}
-                    {!!entry.result.sources.length && (
-                      <nav
-                        aria-label="Chức năng và hướng dẫn liên quan"
-                        className={styles.sources}
-                      >
-                        {entry.result.sources.map((source) => (
-                          <Link
-                            key={source.id}
-                            href={source.href}
-                            onClick={() => {
-                              cancel();
-                              setOpen(false);
-                            }}
-                          >
-                            {source.title} →
-                          </Link>
-                        ))}
-                      </nav>
-                    )}
-                  </>
-                )}
-              </article>
-            ))}
-            {loading && (
-              <p role="status" className={styles.waiting}>
-                Đang chuẩn bị hướng dẫn…
-              </p>
-            )}
-            <div ref={bottom} />
-          </div>
-          <form className={styles.composer} onSubmit={submit}>
-            {!!entries.length && (
-              <div className={styles.followUp}>
-                <Button
-                  type="text"
-                  htmlType="button"
-                  icon={<BulbOutlined aria-hidden="true" />}
-                  className={styles.suggestionToggle}
-                  aria-expanded={suggestionsOpen}
-                  aria-controls="diploma-assistant-suggestions"
-                  onClick={() => setSuggestionsOpen((current) => !current)}
-                >
-                  Gợi ý câu hỏi
-                  {suggestionsOpen ? (
-                    <UpOutlined aria-hidden="true" />
-                  ) : (
-                    <DownOutlined aria-hidden="true" />
+                    </div>
                   )}
-                </Button>
-                <section
-                  id="diploma-assistant-suggestions"
-                  className={styles.followUpQuestions}
-                  aria-label="Gợi ý câu hỏi tiếp theo"
-                  hidden={!suggestionsOpen}
-                >
-                  {suggestions.map((suggestion) => (
-                    <Button
-                      key={suggestion}
-                      htmlType="button"
-                      disabled={loading}
-                      onClick={() => chooseSuggestion(suggestion)}
+
+                  {!!entry.result.sources.length && (
+                    <nav
+                      aria-label="Chức năng và hướng dẫn liên quan"
+                      className={styles.sourcePills}
                     >
-                      {suggestion}
-                    </Button>
-                  ))}
-                </section>
+                      {entry.result.sources.map((source) => (
+                        <Link
+                          key={source.id}
+                          href={source.href}
+                          className={styles.sourcePill}
+                          onClick={() => {
+                            cancel();
+                            setOpen(false);
+                          }}
+                        >
+                          <span>{source.title}</span>
+                          <ExportOutlined aria-hidden="true" />
+                        </Link>
+                      ))}
+                    </nav>
+                  )}
+
+                  <span
+                    className={styles.timestamp}
+                    title={
+                      entry.result.mode === "ai"
+                        ? "AI diễn giải từ hướng dẫn nội bộ"
+                        : "Hướng dẫn hệ thống · Không dùng phản hồi AI"
+                    }
+                  >
+                    {entry.time ? entry.time + " · " : ""}
+                    {entry.result.mode === "ai"
+                      ? "AI hỗ trợ từ tài liệu trường"
+                      : "Phản hồi tự động"}
+                  </span>
+                </div>
+              </article>
+            ),
+          )}
+
+          {loading && (
+            <div role="status" className={styles.botRow}>
+              <div className={styles.messageAvatar} aria-hidden="true">
+                TL
               </div>
-            )}
-            {context && (
-              <div className={styles.context}>
-                Đã chọn {context.codes.length} mã lỗi, không kèm dữ liệu hồ sơ.
-                <Button
-                  type="link"
-                  size="small"
-                  onClick={() => setContext(undefined)}
-                >
-                  Bỏ chọn
-                </Button>
+              <div className={styles.typingBubble} aria-label="Đang soạn trả lời">
+                <span className={styles.typingDot} />
+                <span className={styles.typingDot} />
+                <span className={styles.typingDot} />
+                <span className={styles.srOnly}>Đang soạn trả lời…</span>
               </div>
-            )}
-            {error && (
-              <p role="alert" className={styles.error}>
-                {error}
-              </p>
-            )}
-            <label htmlFor="diploma-assistant-question">
-              Câu hỏi của anh/chị
-            </label>
-            <Input.TextArea
-              id="diploma-assistant-question"
-              ref={input}
-              value={question}
-              maxLength={800}
-              enterKeyHint="send"
-              showCount
-              autoSize={{ minRows: 2, maxRows: 5 }}
-              onChange={(event) => setQuestion(event.target.value)}
-              onKeyDown={(event) => {
-                if (
-                  event.key !== "Enter" ||
-                  event.shiftKey ||
-                  event.ctrlKey ||
-                  event.altKey ||
-                  event.metaKey ||
-                  event.nativeEvent.isComposing ||
-                  event.nativeEvent.keyCode === 229
-                )
-                  return;
-                event.preventDefault();
-                if (!event.repeat && !loading)
-                  event.currentTarget.form?.requestSubmit();
-              }}
-              placeholder="Ví dụ: Tra cứu văn bằng cần nhập những gì?"
-              disabled={loading}
-            />
-            <div className={styles.actions}>
-              <span>Enter để gửi · Shift+Enter để xuống dòng</span>
-              {loading ? (
-                <Button onClick={cancel}>Dừng trả lời</Button>
-              ) : (
-                <Button
-                  type="primary"
-                  htmlType="submit"
-                  icon={<SendOutlined />}
-                  disabled={!question.trim()}
+            </div>
+          )}
+
+          <div ref={bottom} />
+        </div>
+
+        <form className={styles.composer} onSubmit={submit}>
+          {!!entries.length && (
+            <section
+              id="diploma-assistant-suggestions"
+              className={styles.followUpTray}
+              aria-label="Gợi ý câu hỏi tiếp theo"
+              hidden={!suggestionsOpen}
+            >
+              {suggestions.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  className={styles.quickChip}
+                  disabled={loading}
+                  onClick={() => chooseSuggestion(suggestion)}
                 >
-                  Gửi câu hỏi
-                </Button>
+                  {suggestion}
+                </button>
+              ))}
+            </section>
+          )}
+
+          {context && (
+            <div className={styles.contextBanner}>
+              <span>
+                Đang đính kèm {context.codes.length} mã lỗi (không kèm dữ liệu
+                cá nhân)
+              </span>
+              <button
+                type="button"
+                className={styles.clearContextBtn}
+                onClick={() => setContext(undefined)}
+              >
+                Bỏ chọn
+              </button>
+            </div>
+          )}
+
+          {error && (
+            <p role="alert" className={styles.errorBanner}>
+              {error}
+            </p>
+          )}
+
+          <div className={styles.composerBar}>
+            {!!entries.length && (
+              <button
+                type="button"
+                className={
+                  suggestionsOpen
+                    ? styles.ideaToggleActive
+                    : styles.ideaToggle
+                }
+                aria-expanded={suggestionsOpen}
+                aria-controls="diploma-assistant-suggestions"
+                aria-label="Gợi ý câu hỏi"
+                title="Gợi ý câu hỏi"
+                onClick={() => setSuggestionsOpen((current) => !current)}
+              >
+                <BulbOutlined aria-hidden="true" />
+              </button>
+            )}
+
+            <div className={styles.inputPill}>
+              <label
+                className={styles.srOnly}
+                htmlFor="diploma-assistant-question"
+              >
+                Câu hỏi của anh/chị
+              </label>
+              <Input.TextArea
+                id="diploma-assistant-question"
+                ref={input}
+                variant="borderless"
+                className={styles.textarea}
+                value={question}
+                maxLength={800}
+                enterKeyHint="send"
+                autoSize={{ minRows: 1, maxRows: 4 }}
+                onChange={(event) => setQuestion(event.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key !== "Enter" ||
+                    event.shiftKey ||
+                    event.ctrlKey ||
+                    event.altKey ||
+                    event.metaKey ||
+                    event.nativeEvent.isComposing ||
+                    event.nativeEvent.keyCode === 229
+                  )
+                    return;
+                  event.preventDefault();
+                  if (!event.repeat && !loading)
+                    event.currentTarget.form?.requestSubmit();
+                }}
+                placeholder="Nhắn tin cho Trợ lý văn bằng..."
+                disabled={loading}
+              />
+              {question.length >= 650 && (
+                <span className={styles.charCount}>{question.length}/800</span>
               )}
             </div>
-          </form>
-        </div>
-      </Drawer>
+
+            {loading ? (
+              <Button
+                htmlType="button"
+                className={styles.stopButton}
+                onClick={cancel}
+              >
+                Dừng trả lời
+              </Button>
+            ) : (
+              <Button
+                type="primary"
+                htmlType="submit"
+                className={styles.sendButton}
+                icon={<SendOutlined />}
+                aria-label="Gửi tin nhắn"
+                disabled={!question.trim()}
+              />
+            )}
+          </div>
+
+          <span className={styles.shortcutHint}>
+            Enter để gửi · Shift+Enter để xuống dòng
+          </span>
+        </form>
+      </dialog>
     </>
   );
 }

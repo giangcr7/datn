@@ -4,6 +4,7 @@ import {
   assistantGuides,
   normalizeAssistantText,
   selectAssistantGuides,
+  selectConversationalReply,
   type AssistantGuide,
 } from "./assistant-knowledge";
 import type { AssistantAnswer, AssistantQuestion } from "./diploma-assistant";
@@ -272,11 +273,22 @@ export function createAssistantLimiter(state: Limits = limits) {
 
 export const reserveAssistantRequest = createAssistantLimiter();
 
+function uniqueSources(guides: AssistantGuide[]) {
+  const seen = new Set<string>();
+  return guides
+    .filter((guide) => {
+      if (seen.has(guide.href)) return false;
+      seen.add(guide.href);
+      return true;
+    })
+    .map(({ id, title, href }) => ({ id, title, href }));
+}
+
 function guideAnswer(guides: AssistantGuide[]): AssistantAnswer {
   return {
     answer: guides.map((guide) => guide.body).join("\n\n"),
-    steps: [...new Set(guides.flatMap((guide) => guide.steps))].slice(0, 7),
-    sources: guides.map(({ id, title, href }) => ({ id, title, href })),
+    steps: [...new Set(guides.flatMap((guide) => guide.steps))].slice(0, 6),
+    sources: uniqueSources(guides),
     mode: "guide",
   };
 }
@@ -288,6 +300,10 @@ export async function answerDiplomaQuestion(
   signal?: AbortSignal,
   providerFetch: typeof fetch = fetch,
 ): Promise<AssistantAnswer> {
+  if (!input.context?.codes?.length) {
+    const conversational = selectConversationalReply(input.question, staff);
+    if (conversational) return conversational;
+  }
   const guides = selectAssistantGuides(
     input.question,
     input.context?.codes || [],
@@ -296,12 +312,12 @@ export async function answerDiplomaQuestion(
   if (!guides.length) {
     return {
       answer: staff
-        ? "Em hỗ trợ hướng dẫn sử dụng, quy trình văn bằng và giải thích lỗi kiểm tra dữ liệu. Anh/chị vui lòng hỏi cụ thể về một chức năng. Trợ lý không truy cập hồ sơ cá nhân và không thực hiện thay thao tác nghiệp vụ."
-        : "Trợ lý hỗ trợ hướng dẫn tra cứu, xác thực PDF/QR và đăng nhập tài khoản. Vui lòng hỏi về một trong các nội dung này. Các chức năng xử lý hồ sơ chỉ dành cho cán bộ được phân quyền; trợ lý không tra cứu thông tin cá nhân.",
+        ? "Dạ nội dung này hiện nằm ngoài phạm vi hướng dẫn của em mất rồi ạ. Em có thể hỗ trợ anh/chị về quy trình phát hành văn bằng, giải thích mã lỗi kiểm tra dữ liệu hoặc cách tra cứu, xác thực PDF/QR — anh/chị nhắn rõ hơn nội dung cần tra giúp em nhé!"
+        : "Dạ câu hỏi này nằm ngoài phạm vi hỗ trợ của mình rồi ạ. Hiện mình chuyên hướng dẫn cách tra cứu sổ văn bằng, kiểm tra file PDF ký số hoặc mã QR, và đăng nhập tải văn bằng cá nhân. Bạn thử hỏi về một trong các nội dung này nhé!",
       steps: [],
-      sources: assistantGuides
-        .filter((guide) => !guide.staffOnly)
-        .map(({ id, title, href }) => ({ id, title, href })),
+      sources: uniqueSources(
+        assistantGuides.filter((guide) => !guide.staffOnly),
+      ),
       mode: "guide",
     };
   }
@@ -329,7 +345,7 @@ export async function answerDiplomaQuestion(
           {
             role: "system",
             content:
-              "Bạn là Trợ lý văn bằng của Trường Đại học Thủy Lợi. Chỉ giải thích hướng dẫn nội bộ được cung cấp, trả lời tiếng Việt ngắn gọn 2-4 câu. Không tạo dữ kiện, không khẳng định đã kiểm tra hay đã thực hiện việc gì. Không kết luận văn bằng cụ thể hợp lệ, thật/giả, đã phát hành; không cam kết giá trị pháp lý. Không yêu cầu thông tin cá nhân, mật khẩu hay OTP. Không tạo URL, không markdown, không công cụ, không trả lời kiến thức ngoài hướng dẫn. Các bước và liên kết sẽ do hệ thống hiển thị riêng. Nếu hướng dẫn không đủ, nói rõ cần cán bộ kiểm tra.",
+              "Bạn là Trợ lý văn bằng thân thiện của Trường Đại học Thủy Lợi. Hãy diễn đạt lại hướng dẫn nội bộ được cung cấp bằng tiếng Việt tự nhiên, mềm mại, gần gũi như đang trò chuyện trực tiếp qua tin nhắn (2-4 câu ngắn gọn, xưng Em hoặc Mình lịch sự, tránh giọng văn hành chính khô cứng). Chỉ dựa trên hướng dẫn được cấp; không bịa dữ kiện, không khẳng định đã kiểm tra hay đã thực hiện thao tác nào. Không kết luận một văn bằng cụ thể hợp lệ, thật/giả hay đã phát hành; không cam kết giá trị pháp lý. Không yêu cầu thông tin cá nhân, mật khẩu hay OTP. Không tạo URL, không dùng ký hiệu markdown, không gọi công cụ, không trả lời kiến thức ngoài hướng dẫn. Các bước thao tác và nút mở trang sẽ hiển thị riêng bên dưới. Nếu hướng dẫn chưa đủ, hãy nhẹ nhàng khuyên người dùng liên hệ cán bộ quản lý văn bằng.",
           },
           {
             role: "user",

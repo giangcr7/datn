@@ -81,6 +81,18 @@ check(
   knowledge.selectAssistantGuides("Viết bài thơ về biển", [], true).length ===
     0,
 );
+check(
+  "conversational greeting returns natural reply without stiff self-link",
+  knowledge.selectConversationalReply("hi em", false)?.sources.length === 0 &&
+    knowledge.selectConversationalReply("cảm ơn em", true)?.steps.length === 0,
+);
+check(
+  "Vietnamese syllables containing hi do not misclassify as greeting",
+  knowledge.selectConversationalReply("Tra cứu theo số hiệu cần gì?", false) ===
+    null &&
+    knowledge.selectAssistantGuides("Tra cứu theo số hiệu cần gì?", [], false)[0]
+      ?.id === "lookup",
+);
 check("config disabled by default", !server.assistantConfig({}).enabled);
 check(
   "model is not silently substituted",
@@ -418,9 +430,18 @@ await server.answerDiplomaQuestion(
   undefined,
   provider,
 );
+const greetingReply = await server.answerDiplomaQuestion(
+  { question: "hi em" },
+  false,
+  config,
+  undefined,
+  provider,
+);
 check(
-  "disabled and out-of-scope requests do not spend tokens",
-  calls.length === beforeCalls,
+  "disabled, conversational, and out-of-scope requests do not spend tokens",
+  calls.length === beforeCalls &&
+    greetingReply.mode === "guide" &&
+    greetingReply.sources.length === 0,
 );
 let session = null;
 let releases = 0;
