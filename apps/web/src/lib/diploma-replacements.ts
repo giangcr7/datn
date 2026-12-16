@@ -29,9 +29,9 @@ export const replacementStages: { value: ReplacementStage; label: string }[] = [
 export const replacementEventLabels: Record<string, string> = {
   CREATE_REPLACEMENT: "Lập hồ sơ thay thế",
   EDIT_REPLACEMENT: "Sửa thông tin văn bằng thay thế",
-  SUBMIT_REPLACEMENT: "Trình duyệt thay thế",
+  SUBMIT_REPLACEMENT: "Chốt hồ sơ chờ ký phát hành",
   REOPEN_REPLACEMENT: "Mở lại hồ sơ thay thế",
-  REJECT_REPLACEMENT: "Từ chối hồ sơ thay thế",
+  REJECT_REPLACEMENT: "Trả lại hồ sơ để sửa",
   REPLACEMENT_REQUESTED: "Đã lập hồ sơ thay thế",
   SUPERSEDED: "Ngừng hiệu lực để thay thế",
 };

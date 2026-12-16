@@ -1,7 +1,7 @@
 "use client";
 
 import PageTitle from "@/components/PageTitle";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Alert,
@@ -11,6 +11,7 @@ import {
   Form,
   Input,
   Modal,
+  Popconfirm,
   Segmented,
   Space,
   Table,
@@ -29,8 +30,10 @@ import {
   MoreOutlined,
   ReloadOutlined,
   RollbackOutlined,
+  SafetyCertificateOutlined,
   SendOutlined,
   SwapOutlined,
+  SwapRightOutlined,
 } from "@ant-design/icons";
 import { workflowJson } from "@/lib/diploma-workflow";
 import {
@@ -48,19 +51,91 @@ import {
 import { dashboardTime } from "@/lib/dashboard";
 import CorrectionEditor from "./CorrectionEditor";
 
-type Action = "submit" | "reopen" | "reject" | "approve";
-const actionLabels: Record<Action, string> = {
-  submit: "Chốt hồ sơ chờ ký phát hành",
-  reopen: "Mở lại để sửa",
-  reject: "Hủy / Trả lại sửa",
-  approve: "Duyệt & ký phát hành thay thế",
-};
+type ModalActionKind = "approve" | "reject";
+
 type HistoryEvent = {
   id: string;
   eventType: string;
   createdAt: string;
   reason: string | null;
 };
+
+type DiffRow = {
+  key: string;
+  label: string;
+  before: string;
+  after: string;
+  changed: boolean;
+};
+
+const REJECT_QUICK_REASONS = [
+  "Cần kiểm tra, chỉnh lại nội dung đính chính trên văn bằng",
+  "Cần cập nhật lại số hiệu / số vào sổ hoặc ngày cấp",
+  "Cần bổ sung chính xác số và ngày quyết định căn cứ",
+];
+
+function formatCellValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  return String(value);
+}
+
+function buildComparisonRows(record: ReplacementDiploma | null): DiffRow[] {
+  if (!record) return [];
+  const mainRows = replacementComparisonFields.map(([key, label]) => {
+    const before = formatCellValue(record.previous?.[key]);
+    const after = formatCellValue(record[key]);
+    return {
+      key,
+      label,
+      before,
+      after,
+      changed: before !== after,
+    };
+  });
+  const printRows = replacementPrintComparisonFields.map(([key, label]) => {
+    const before = formatCellValue(record.previous?.printedDiploma?.[key]);
+    const after = formatCellValue(record.printedDiploma?.[key]);
+    return {
+      key,
+      label,
+      before,
+      after,
+      changed: before !== after,
+    };
+  });
+  return [...mainRows, ...printRows];
+}
+
+function buildAutoAuditNote(
+  record: ReplacementDiploma,
+  kind: "submit" | "reopen" | "approve",
+  extraNote?: string,
+): string {
+  const cleanExtra = (extraNote || "").trim();
+  if (cleanExtra) return cleanExtra.slice(0, 2000);
+
+  const basis = record.replacementReference?.basis?.trim();
+  const reason = record.replacementReference?.reason?.trim();
+  const refSummary = basis
+    ? `Căn cứ: ${basis}`
+    : reason
+      ? `Lý do: ${reason}`
+      : `Hồ sơ thay thế số ${record.soHieu}`;
+
+  if (kind === "submit") {
+    return `Chốt hồ sơ thay thế số ${record.soHieu} sang danh sách chờ ký phát hành. ${refSummary}`.slice(
+      0,
+      2000,
+    );
+  }
+  if (kind === "reopen") {
+    return `Mở lại hồ sơ thay thế số ${record.soHieu} để chỉnh sửa thông tin.`;
+  }
+  return `Xác nhận đối chiếu và ký số phát hành văn bằng thay thế số ${record.soHieu}. ${refSummary}`.slice(
+    0,
+    2000,
+  );
+}
 
 export default function ReplacementsClient({
   initialStage,
@@ -78,18 +153,20 @@ export default function ReplacementsClient({
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState<ReplacementDiploma | null>(null);
   const [comparison, setComparison] = useState<ReplacementDiploma | null>(null);
-  const [action, setAction] = useState<{
+  const [modalAction, setModalAction] = useState<{
     record: ReplacementDiploma;
-    kind: Action;
+    kind: ModalActionKind;
   } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [actionForm] = Form.useForm<{ note: string }>();
+  const [quickBusyId, setQuickBusyId] = useState<string | null>(null);
+  const [actionForm] = Form.useForm<{ note?: string }>();
   const [history, setHistory] = useState<{
     id: string;
     events: HistoryEvent[];
     loading: boolean;
     error: string;
   } | null>(null);
+
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -124,40 +201,89 @@ export default function ReplacementsClient({
       });
     return () => controller.abort();
   }, [stage, search, page, limit, revision]);
+
   const refresh = () => setRevision((value) => value + 1);
-  async function act() {
-    if (!action) return;
-    const values = await actionForm.validateFields().catch(() => null);
-    if (!values) return;
-    setBusy(true);
+
+  const approveChangedRows = useMemo(() => {
+    if (!modalAction || modalAction.kind !== "approve") return [];
+    return buildComparisonRows(modalAction.record).filter((row) => row.changed);
+  }, [modalAction]);
+
+  // 1-click transition for 'submit' (Chốt hồ sơ) and 'reopen' (Mở lại sửa) without forcing manual note input
+  async function quickTransition(
+    record: ReplacementDiploma,
+    kind: "submit" | "reopen",
+  ) {
+    setQuickBusyId(record.uuid);
     try {
       await workflowJson(
-        "/api/cert/replacements/" + action.record.uuid + "/" + action.kind,
+        "/api/cert/replacements/" + record.uuid + "/" + kind,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            note: values.note,
-            expectedUpdatedAt: action.record.updatedAt,
+            note: buildAutoAuditNote(record, kind),
+            expectedUpdatedAt: record.updatedAt,
+          }),
+        },
+      );
+      if (kind === "submit") {
+        message.success(
+          "Đã chốt hồ sơ sang danh sách Chờ ký phát hành.",
+        );
+        setStage("REQUESTED");
+      } else {
+        message.success("Đã mở lại hồ sơ về mục Đang soạn để chỉnh sửa.");
+        setStage("DRAFT");
+      }
+      setPage(1);
+      refresh();
+    } catch (failure) {
+      message.error(
+        failure instanceof Error ? failure.message : "Không xử lý được hồ sơ",
+      );
+      refresh();
+    } finally {
+      setQuickBusyId(null);
+    }
+  }
+
+  async function confirmModalAction() {
+    if (!modalAction) return;
+    const values = await actionForm.validateFields().catch(() => null);
+    if (!values) return;
+
+    const note =
+      modalAction.kind === "approve"
+        ? buildAutoAuditNote(modalAction.record, "approve", values.note)
+        : (values.note || "").trim();
+
+    if (!note) return;
+
+    setBusy(true);
+    try {
+      await workflowJson(
+        "/api/cert/replacements/" +
+          modalAction.record.uuid +
+          "/" +
+          modalAction.kind,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            note,
+            expectedUpdatedAt: modalAction.record.updatedAt,
           }),
         },
       );
       message.success(
-        action.kind === "approve"
-          ? "Đã duyệt. Văn bằng mới đang chờ đồng bộ sau khi thu hồi bản cũ trên blockchain."
-          : "Đã xử lý hồ sơ thay thế.",
+        modalAction.kind === "approve"
+          ? "Đã ký phát hành văn bằng thay thế và ghi nhận thu hồi bản cũ trên Blockchain."
+          : "Đã trả hồ sơ về trạng thái Cần sửa lại.",
       );
-      setStage(
-        action.kind === "approve"
-          ? "APPROVED"
-          : action.kind === "submit"
-            ? "REQUESTED"
-            : action.kind === "reject"
-              ? "REJECTED"
-              : "DRAFT",
-      );
+      setStage(modalAction.kind === "approve" ? "APPROVED" : "REJECTED");
       setPage(1);
-      setAction(null);
+      setModalAction(null);
       refresh();
     } catch (failure) {
       message.error(
@@ -168,6 +294,7 @@ export default function ReplacementsClient({
       setBusy(false);
     }
   }
+
   async function openHistory(record: ReplacementDiploma) {
     setHistory({ id: record.uuid, events: [], loading: true, error: "" });
     try {
@@ -194,6 +321,7 @@ export default function ReplacementsClient({
       );
     }
   }
+
   return (
     <div className="workspace-section">
       <div className="mb-4">
@@ -203,9 +331,7 @@ export default function ReplacementsClient({
         <Segmented<ReplacementStage>
           aria-label="Trạng thái hồ sơ thay thế"
           value={stage}
-          options={
-            replacementStages as { value: ReplacementStage; label: string }[]
-          }
+          options={replacementStages}
           onChange={(value) => {
             setStage(value);
             setPage(1);
@@ -231,7 +357,7 @@ export default function ReplacementsClient({
         rowKey="uuid"
         dataSource={data}
         loading={loading}
-        scroll={{ x: 1250 }}
+        scroll={{ x: 1220 }}
         locale={{
           emptyText: error
             ? "Chưa tải được dữ liệu"
@@ -287,19 +413,22 @@ export default function ReplacementsClient({
           {
             title: "Lý do và căn cứ",
             key: "basis",
-            width: 290,
+            width: 300,
             render: (_, record) => (
               <>
-                <Typography.Paragraph style={{ whiteSpace: "pre-wrap" }}>
+                <Typography.Paragraph
+                  style={{ whiteSpace: "pre-wrap", marginBottom: 4 }}
+                >
                   {record.replacementReference?.reason}
                 </Typography.Paragraph>
-                <Typography.Text type="secondary">
+                <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
                   {record.replacementReference?.basis}
                 </Typography.Text>
                 {record.rejection?.reason && (
                   <Alert
+                    className="mt-2"
                     type="warning"
-                    title={"Từ chối: " + record.rejection.reason}
+                    title={"Cần sửa: " + record.rejection.reason}
                   />
                 )}
               </>
@@ -308,7 +437,7 @@ export default function ReplacementsClient({
           {
             title: "Tình trạng",
             key: "status",
-            width: 230,
+            width: 210,
             render: (_, record) =>
               stage === "APPROVED" ? (
                 <Tag color={record.status === "ON_CHAIN" ? "green" : "orange"}>
@@ -321,24 +450,29 @@ export default function ReplacementsClient({
                         : "Đã thu hồi"}
                 </Tag>
               ) : record.correctionErrors.length ? (
-                <ul>
+                <ul className="m-0 pl-4 text-xs text-red-600">
                   {record.correctionErrors.map((item) => (
                     <li key={item}>{item}</li>
                   ))}
                 </ul>
+              ) : stage === "REQUESTED" ? (
+                <Tag color="green">Sẵn sàng ký phát hành</Tag>
+              ) : stage === "REJECTED" ? (
+                <Tag color="orange">Chờ mở lại chỉnh sửa</Tag>
               ) : (
-                <Tag color="green">Đủ thông tin · Chờ chốt</Tag>
+                <Tag color="blue">Đủ thông tin · Bản nháp</Tag>
               ),
           },
           {
             title: "Thao tác",
             key: "actions",
-            width: 220,
+            width: 230,
             render: (_, record) => {
               const hasErrors = !!record.correctionErrors.length;
-              const openAction = (kind: Action) => {
+              const isRowBusy = quickBusyId === record.uuid;
+              const openModal = (kind: ModalActionKind) => {
                 actionForm.resetFields();
-                setAction({ record, kind });
+                setModalAction({ record, kind });
               };
               const openPreviewPdf = () =>
                 window.open(
@@ -369,7 +503,7 @@ export default function ReplacementsClient({
                       {
                         key: "compare",
                         icon: <SwapOutlined />,
-                        label: "Đối chiếu trước / sau",
+                        label: "Đối chiếu chi tiết",
                         onClick: () => setComparison(record),
                       },
                     ]
@@ -386,8 +520,8 @@ export default function ReplacementsClient({
                       {
                         key: "reject",
                         danger: true,
-                        label: "Từ chối hồ sơ",
-                        onClick: () => openAction("reject"),
+                        label: "Trả lại để sửa",
+                        onClick: () => openModal("reject"),
                       },
                     ]
                   : []),
@@ -406,26 +540,37 @@ export default function ReplacementsClient({
                         Sửa thông tin
                       </Button>
                     ) : (
-                      <Tooltip title="Xác nhận xong chỉnh sửa để chuyển sang bước ký phát hành">
-                        <Button
-                          type="primary"
-                          size="small"
-                          icon={<SendOutlined />}
-                          onClick={() => openAction("submit")}
-                        >
-                          Chốt hồ sơ
-                        </Button>
-                      </Tooltip>
+                      <Popconfirm
+                        title="Chốt hồ sơ sang Chờ ký phát hành?"
+                        description={`Khóa bản nháp ${record.soHieu} (${record.fullName}) để chuyển sang bước ký số.`}
+                        okText="Chốt ngay"
+                        cancelText="Hủy"
+                        okButtonProps={{ loading: isRowBusy }}
+                        onConfirm={() =>
+                          void quickTransition(record, "submit")
+                        }
+                      >
+                        <Tooltip title="Khóa bản nháp để chuyển sang danh sách Chờ ký phát hành (không cần nhập lại lý do)">
+                          <Button
+                            type="primary"
+                            size="small"
+                            icon={<SendOutlined />}
+                            loading={isRowBusy}
+                          >
+                            Chốt hồ sơ
+                          </Button>
+                        </Tooltip>
+                      </Popconfirm>
                     ))}
 
                   {stage === "REQUESTED" && (
-                    <Tooltip title="Duyệt và ký số phát hành văn bằng thay thế">
+                    <Tooltip title="Kiểm tra đối chiếu lần cuối và ký số phát hành">
                       <Button
                         type="primary"
                         size="small"
                         icon={<CheckOutlined />}
                         disabled={hasErrors}
-                        onClick={() => openAction("approve")}
+                        onClick={() => openModal("approve")}
                       >
                         Ký phát hành
                       </Button>
@@ -433,14 +578,23 @@ export default function ReplacementsClient({
                   )}
 
                   {stage === "REJECTED" && (
-                    <Button
-                      type="primary"
-                      size="small"
-                      icon={<RollbackOutlined />}
-                      onClick={() => openAction("reopen")}
+                    <Popconfirm
+                      title="Mở lại hồ sơ để chỉnh sửa?"
+                      description={`Chuyển hồ sơ ${record.soHieu} về mục Đang soạn để cập nhật thông tin.`}
+                      okText="Mở lại"
+                      cancelText="Hủy"
+                      okButtonProps={{ loading: isRowBusy }}
+                      onConfirm={() => void quickTransition(record, "reopen")}
                     >
-                      Mở lại sửa
-                    </Button>
+                      <Button
+                        type="primary"
+                        size="small"
+                        icon={<RollbackOutlined />}
+                        loading={isRowBusy}
+                      >
+                        Mở lại sửa
+                      </Button>
+                    </Popconfirm>
                   )}
 
                   {stage === "APPROVED" && record.status === "ON_CHAIN" && (
@@ -493,6 +647,7 @@ export default function ReplacementsClient({
           },
         ]}
       />
+
       {editor && (
         <CorrectionEditor
           replacement
@@ -504,10 +659,12 @@ export default function ReplacementsClient({
           }}
         />
       )}
+
+      {/* Hộp thoại đối chiếu đầy đủ */}
       <Modal
         open={!!comparison}
         title="Đối chiếu văn bằng gốc và văn bằng thay thế"
-        width="min(980px, 100vw)"
+        width="min(980px, calc(100vw - 24px))"
         footer={null}
         onCancel={() => setComparison(null)}
       >
@@ -516,97 +673,264 @@ export default function ReplacementsClient({
           size="small"
           scroll={{ x: 600 }}
           rowKey="key"
-          dataSource={[
-            ...replacementComparisonFields.map(([key, label]) => ({
-              key,
-              label,
-              before: comparison?.previous?.[key] ?? "—",
-              after: comparison?.[key] ?? "—",
-            })),
-            ...replacementPrintComparisonFields.map(([key, label]) => ({
-              key,
-              label,
-              before: comparison?.previous?.printedDiploma?.[key] ?? "—",
-              after: comparison?.printedDiploma?.[key] ?? "—",
-            })),
-          ]}
+          dataSource={buildComparisonRows(comparison)}
           columns={[
-            { title: "Thông tin", dataIndex: "label" },
+            { title: "Thông tin", dataIndex: "label", width: 200 },
             { title: "Văn bằng gốc", dataIndex: "before" },
             {
               title: "Văn bằng thay thế",
               key: "after",
               render: (_, row) => (
-                <Typography.Text
-                  strong={row.before !== row.after}
-                  type={row.before !== row.after ? "warning" : undefined}
-                >
-                  {row.after}
-                </Typography.Text>
+                <Space size={6} wrap>
+                  <Typography.Text
+                    strong={row.changed}
+                    style={row.changed ? { color: "#0057d9" } : undefined}
+                  >
+                    {row.after}
+                  </Typography.Text>
+                  {row.changed && (
+                    <Tag
+                      color="blue"
+                      style={{ margin: 0, fontSize: 11, borderRadius: 999 }}
+                    >
+                      Đã đổi
+                    </Tag>
+                  )}
+                </Space>
               ),
             },
           ]}
         />
         <Descriptions
           className="mt-4"
+          bordered
+          size="small"
           column={1}
           items={[
             {
               key: "reason",
-              label: "Lý do",
-              children: comparison?.replacementReference?.reason,
+              label: "Lý do đính chính",
+              children: comparison?.replacementReference?.reason || "—",
             },
             {
               key: "basis",
-              label: "Căn cứ",
-              children: comparison?.replacementReference?.basis,
+              label: "Căn cứ pháp lý",
+              children: comparison?.replacementReference?.basis || "—",
             },
           ]}
         />
       </Modal>
+
+      {/* Hộp thoại Ký phát hành (kiểm tra lần cuối, không bắt gõ lại) & Trả lại sửa */}
       <Modal
-        open={!!action}
-        title={action ? actionLabels[action.kind] : ""}
+        open={!!modalAction}
+        title={
+          modalAction?.kind === "approve"
+            ? "Kiểm tra lần cuối & Ký phát hành văn bằng thay thế"
+            : "Trả hồ sơ về trạng thái Cần sửa lại"
+        }
+        width={
+          modalAction?.kind === "approve"
+            ? "min(760px, calc(100vw - 24px))"
+            : "min(520px, calc(100vw - 24px))"
+        }
         confirmLoading={busy}
-        onOk={() => void act()}
+        onOk={() => void confirmModalAction()}
         onCancel={() => {
-          if (!busy) setAction(null);
+          if (!busy) setModalAction(null);
         }}
-        okText="Xác nhận"
+        okText={
+          modalAction?.kind === "approve"
+            ? "Xác nhận ký & phát hành"
+            : "Trả lại để sửa"
+        }
+        okButtonProps={
+          modalAction?.kind === "reject" ? { danger: true } : undefined
+        }
         cancelText="Đóng"
         maskClosable={!busy}
         cancelButtonProps={{ disabled: busy }}
       >
-        <Typography.Paragraph>
-          {action?.record.fullName} · {action?.record.soHieu}
-        </Typography.Paragraph>
-        {action?.kind === "approve" && (
-          <Alert
-            className="mb-4"
-            type="warning"
-            showIcon
-            title="Khi duyệt, bản cũ sẽ ngừng hiệu lực và thu hồi trên blockchain trước khi phát hành bản mới."
-          />
+        {modalAction?.kind === "approve" ? (
+          <div>
+            {/* Tóm tắt định danh + nút Xem trước PDF */}
+            <div
+              className="flex flex-wrap items-center justify-between gap-3 p-3 mb-4 rounded-xl"
+              style={{ background: "#f8fbff", border: "1px solid #dbe6f5" }}
+            >
+              <div>
+                <Space size={8} wrap>
+                  <SafetyCertificateOutlined style={{ color: "#0057d9" }} />
+                  <Typography.Text strong style={{ fontSize: 15 }}>
+                    {modalAction.record.fullName}
+                  </Typography.Text>
+                  <Tag style={{ margin: 0 }}>MSSV {modalAction.record.mssv}</Tag>
+                </Space>
+                <div className="text-xs text-slate-600 mt-1">
+                  Số hiệu cũ:{" "}
+                  <Typography.Text code>
+                    {modalAction.record.replaces?.certificateNo || "—"}
+                  </Typography.Text>{" "}
+                  <SwapRightOutlined /> Số hiệu mới:{" "}
+                  <Typography.Text code strong>
+                    {modalAction.record.soHieu}
+                  </Typography.Text>{" "}
+                  (Vào sổ: {modalAction.record.soVaoSo})
+                </div>
+              </div>
+              <Button
+                icon={<FilePdfOutlined />}
+                onClick={() =>
+                  window.open(
+                    "/api/cert/" + modalAction.record.uuid + "/preview",
+                    "_blank",
+                    "noopener,noreferrer",
+                  )
+                }
+              >
+                Xem trước PDF mới
+              </Button>
+            </div>
+
+            {/* Bảng các mục thay đổi so với bản gốc */}
+            <div className="mb-4">
+              <Typography.Text
+                strong
+                style={{ display: "block", marginBottom: 8, fontSize: 13 }}
+              >
+                Các thông tin thay đổi so với văn bằng gốc (
+                {approveChangedRows.length} mục):
+              </Typography.Text>
+              <Table
+                pagination={false}
+                size="small"
+                scroll={{ x: 480 }}
+                rowKey="key"
+                dataSource={approveChangedRows}
+                locale={{
+                  emptyText: "Cấp lại giữ nguyên nội dung học vụ",
+                }}
+                columns={[
+                  { title: "Mục thông tin", dataIndex: "label", width: 170 },
+                  {
+                    title: "Bản gốc",
+                    dataIndex: "before",
+                    render: (val: string) => (
+                      <Typography.Text delete type="secondary">
+                        {val}
+                      </Typography.Text>
+                    ),
+                  },
+                  {
+                    title: "Bản thay thế mới",
+                    dataIndex: "after",
+                    render: (val: string) => (
+                      <Typography.Text strong style={{ color: "#0057d9" }}>
+                        {val}
+                      </Typography.Text>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+
+            {/* Lý do & Căn cứ đã lưu */}
+            <Descriptions
+              bordered
+              size="small"
+              column={1}
+              className="mb-4"
+              items={[
+                {
+                  key: "reason",
+                  label: "Lý do đính chính",
+                  children:
+                    modalAction.record.replacementReference?.reason || "—",
+                },
+                {
+                  key: "basis",
+                  label: "Căn cứ quyết định",
+                  children:
+                    modalAction.record.replacementReference?.basis || "—",
+                },
+              ]}
+            />
+
+            <Alert
+              className="mb-3"
+              type="warning"
+              showIcon
+              title={`Khi xác nhận, văn bằng gốc (${modalAction.record.replaces?.certificateNo || "bản cũ"}) sẽ ngừng hiệu lực và thu hồi trên Blockchain, đồng thời ký số phát hành bản mới.`}
+            />
+
+            <Form form={actionForm} disabled={busy} layout="vertical">
+              <Form.Item
+                name="note"
+                label="Ghi chú thêm vào nhật ký ký số (không bắt buộc)"
+                style={{ marginBottom: 0 }}
+              >
+                <Input
+                  maxLength={2000}
+                  placeholder="Để trống để hệ thống tự ghi nhận theo căn cứ quyết định ở trên"
+                />
+              </Form.Item>
+            </Form>
+          </div>
+        ) : (
+          <div>
+            <Typography.Paragraph className="mb-3">
+              Hồ sơ: <strong>{modalAction?.record.fullName}</strong> · Số hiệu
+              mới: <Typography.Text code>{modalAction?.record.soHieu}</Typography.Text>
+            </Typography.Paragraph>
+            <div className="mb-3">
+              <Typography.Text
+                type="secondary"
+                style={{ fontSize: 12, display: "block", marginBottom: 6 }}
+              >
+                Chọn nhanh nội dung cần chỉnh sửa:
+              </Typography.Text>
+              <Space wrap size={[6, 6]}>
+                {REJECT_QUICK_REASONS.map((reasonText) => (
+                  <Button
+                    key={reasonText}
+                    size="small"
+                    style={{ borderRadius: 999 }}
+                    onClick={() => actionForm.setFieldValue("note", reasonText)}
+                  >
+                    {reasonText}
+                  </Button>
+                ))}
+              </Space>
+            </div>
+            <Form form={actionForm} disabled={busy} layout="vertical">
+              <Form.Item
+                name="note"
+                label="Nội dung cần sửa lại"
+                rules={[
+                  {
+                    required: true,
+                    whitespace: true,
+                    message: "Vui lòng ghi ngắn gọn nội dung cần sửa lại",
+                  },
+                ]}
+                style={{ marginBottom: 0 }}
+              >
+                <Input.TextArea
+                  maxLength={2000}
+                  rows={3}
+                  showCount
+                  placeholder="Ghi rõ mục thông tin cần kiểm tra hoặc sửa lại..."
+                />
+              </Form.Item>
+            </Form>
+          </div>
         )}
-        <Form form={actionForm} disabled={busy} layout="vertical">
-          <Form.Item
-            name="note"
-            label="Nội dung xử lý / căn cứ đối chiếu"
-            rules={[
-              {
-                required: true,
-                whitespace: true,
-                message: "Vui lòng ghi nội dung xử lý",
-              },
-            ]}
-          >
-            <Input.TextArea maxLength={2000} rows={4} showCount />
-          </Form.Item>
-        </Form>
       </Modal>
+
       <Modal
         open={!!history}
         title="Lịch sử hồ sơ thay thế"
+        width="min(560px, calc(100vw - 24px))"
         footer={null}
         onCancel={() => setHistory(null)}
       >
