@@ -5,27 +5,32 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
+  Badge,
   Button,
   Card,
-  Collapse,
   Descriptions,
   Empty,
-  Form,
   Input,
   List,
   Modal,
   Select,
   Space,
-  Statistic,
   Table,
+  Tabs,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import {
+  CalendarOutlined,
+  ClearOutlined,
+  DesktopOutlined,
   DownloadOutlined,
+  EyeOutlined,
+  HistoryOutlined,
   ReloadOutlined,
+  SafetyOutlined,
   SearchOutlined,
-  WarningOutlined,
 } from "@ant-design/icons";
 import { workflowJson } from "@/lib/diploma-workflow";
 import {
@@ -38,6 +43,7 @@ import {
   type SecuritySummary,
   type SessionDevice,
 } from "@/lib/activity";
+import styles from "./Activity.module.css";
 
 const emptyFilters: ActivityFilters = {
   search: "",
@@ -47,36 +53,24 @@ const emptyFilters: ActivityFilters = {
   to: "",
 };
 
+type DatePreset = "all" | "today" | "7d" | "30d";
+
 const targetKindLabels: Record<string, string> = {
   diploma: "Văn bằng",
   student: "Sinh viên",
   program: "Ngành đào tạo",
   "diploma-type": "Loại văn bằng",
   "issuance-batch": "Đợt cấp",
-  "import-batch": "Lô import",
-  "import-row": "Dòng import",
+  "import-batch": "Đợt nhập dữ liệu",
+  "import-row": "Dòng dữ liệu nguồn",
   "change-request": "Yêu cầu chỉnh sửa",
 };
 
-const referenceKindLabels: Record<string, string> = {
-  target: "Đối tượng",
-  request: "Yêu cầu",
-  blockchain: "Blockchain",
-  source: "Nguồn dữ liệu",
-  record: "Bản ghi liên quan",
-};
-
 const metadataLabels: Record<string, string> = {
-  actorId: "Mã tài khoản",
-  after: "Thông tin sau thay đổi",
-  anchorId: "Mã neo blockchain",
   basis: "Căn cứ xử lý",
-  before: "Thông tin trước thay đổi",
-  batchId: "Mã đợt",
   batchNumber: "Số đợt phát hành",
   issuanceYear: "Năm phát hành",
   blockNumber: "Số block",
-  changeRequestId: "Mã yêu cầu chỉnh sửa",
   code: "Mã nghiệp vụ",
   corrections: "Nội dung điều chỉnh",
   academic: "Thông tin học vụ",
@@ -88,43 +82,30 @@ const metadataLabels: Record<string, string> = {
   dateOfBirth: "Ngày sinh",
   diploma: "Thông tin văn bằng",
   degreeType: "Loại văn bằng",
-  diplomaId: "Mã văn bằng",
-  diplomaIds: "Danh sách mã văn bằng",
   emailSent: "Đã gửi email",
-  eventType: "Loại sự kiện",
   expiresAt: "Thời hạn liên kết",
   fullName: "Họ và tên",
-  fullNameLatin: "Họ tên trang tiếng Anh",
+  fullNameLatin: "Họ tên tiếng Anh",
   graduationYear: "Năm tốt nghiệp",
   decisionNumber: "Số quyết định tốt nghiệp",
-  diplomaStatus: "Tình trạng văn bằng hiện tại",
-  gpa: "Điểm trung bình",
+  diplomaStatus: "Trạng thái văn bằng",
+  gpa: "Điểm trung bình (GPA)",
   issueDate: "Ngày cấp",
-  issuedOn: "Ngày cấp hiện tại",
+  issuedOn: "Ngày cấp",
   issuePlace: "Nơi cấp",
   majorNameEn: "Tên ngành tiếng Anh",
   note: "Ghi chú xử lý",
-  outboxId: "Mã hàng đợi blockchain",
   originType: "Hình thức tạo hồ sơ",
   sourceFile: "Tệp nguồn",
-  sheetName: "Trang dữ liệu",
+  sheetName: "Trang tính",
   rowNumber: "Dòng dữ liệu",
-  importRowStatus: "Trạng thái dòng hiện tại",
-  reviewedAt: "Thời điểm rà soát hiện tại",
-  previousAttempts: "Số lần thử trước",
-  previousError: "Lỗi lần thử trước",
+  importRowStatus: "Trạng thái rà soát",
+  reviewedAt: "Thời điểm rà soát",
   previousIssuedOn: "Ngày cấp trước đó",
-  programId: "Mã ngành đào tạo",
-  programName: "Tên ngành đào tạo",
+  programName: "Ngành đào tạo",
   reason: "Lý do",
   recipientEmail: "Email người nhận",
   registryNo: "Số vào sổ",
-  recheckedRowIds: "Các dòng đã kiểm tra lại",
-  replacementId: "Mã hồ sơ thay thế",
-  requestId: "Mã yêu cầu",
-  sourceHash: "Mã băm nguồn",
-  sourceId: "Mã nguồn",
-  sourceRowId: "Mã dòng dữ liệu nguồn",
   student: "Sinh viên",
   studentCode: "MSSV",
   signerName: "Người ký",
@@ -132,12 +113,38 @@ const metadataLabels: Record<string, string> = {
   status: "Trạng thái",
   transactionId: "Mã giao dịch blockchain",
   txId: "Mã giao dịch blockchain",
-  version: "Phiên bản dữ liệu",
-  workflowStatus: "Trạng thái xử lý hiện tại",
+  workflowStatus: "Trạng thái xử lý",
 };
+
+/** Technical / internal keys that clutter the business activity detail view */
+const hiddenTechnicalKeys = new Set([
+  "actorId",
+  "institutionId",
+  "anchorId",
+  "batchId",
+  "changeRequestId",
+  "diplomaId",
+  "diplomaIds",
+  "eventType",
+  "outboxId",
+  "previousAttempts",
+  "previousError",
+  "programId",
+  "recheckedRowIds",
+  "replacementId",
+  "requestId",
+  "sourceHash",
+  "sourceId",
+  "sourceRowId",
+  "version",
+  "schemaVersion",
+  "familyId",
+  "sessionId",
+]);
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 const statusLabels: Record<string, Record<string, string>> = {
   originType: { ISSUANCE: "Cấp mới", DIGITIZATION: "Số hóa văn bằng đã cấp" },
   importRowStatus: {
@@ -148,7 +155,7 @@ const statusLabels: Record<string, Record<string, string>> = {
   },
   diplomaStatus: {
     DRAFT: "Bản nháp",
-    ACTIVE: "Có hiệu lực",
+    ACTIVE: "Đang hiệu lực",
     REVOKED: "Đã thu hồi",
     SUPERSEDED: "Đã thay thế",
   },
@@ -160,39 +167,95 @@ const statusLabels: Record<string, Record<string, string>> = {
   },
 };
 
-function businessMetadata(value: unknown): unknown {
-  if (typeof value === "string" && uuidPattern.test(value)) return undefined;
-  if (Array.isArray(value))
-    return value.map(businessMetadata).filter((item) => item !== undefined);
-  if (isRecord(value))
-    return Object.fromEntries(
-      Object.entries(value).flatMap(([key, child]) => {
-        const filtered = businessMetadata(child);
-        return filtered === undefined ? [] : [[key, filtered]];
-      }),
-    );
-  return value;
-}
-
-function targetText(entry: ActivityEntry) {
-  return (
-    entry.targetLabel ||
-    (entry.target && !uuidPattern.test(entry.target)
-      ? entry.target
-      : entry.target
-        ? "Không tìm thấy thông tin đối tượng trong phạm vi dữ liệu"
-        : "Không có đối tượng được ghi nhận")
-  );
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const timeLabel = (value: string) =>
   new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
 
-const sessionAgentLabel = (value: string | null) =>
-  value?.trim() || "Không xác định thiết bị / trình duyệt";
+function formatDateLocal(date: Date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+function dateRangeForPreset(preset: DatePreset): { from: string; to: string } {
+  if (preset === "all") return { from: "", to: "" };
+  const now = new Date();
+  const today = formatDateLocal(now);
+  if (preset === "today") return { from: today, to: today };
+  const days = preset === "7d" ? 6 : 29;
+  const start = new Date(now);
+  start.setDate(start.getDate() - days);
+  return { from: formatDateLocal(start), to: today };
+}
+
+function friendlyDeviceLabel(ua: string | null | undefined): string | null {
+  if (!ua?.trim()) return null;
+  const browser = /Edg\//i.test(ua)
+    ? "Microsoft Edge"
+    : /Chrome\//i.test(ua) && !/Chromium/i.test(ua)
+      ? "Google Chrome"
+      : /Firefox\//i.test(ua)
+        ? "Firefox"
+        : /Safari\//i.test(ua) && !/Chrome/i.test(ua)
+          ? "Safari"
+          : null;
+  const os = /Windows/i.test(ua)
+    ? "Windows"
+    : /Android/i.test(ua)
+      ? "Android"
+      : /iPhone|iPad|iOS/i.test(ua)
+        ? "iOS"
+        : /Mac OS X|Macintosh/i.test(ua)
+          ? "macOS"
+          : /Linux/i.test(ua)
+            ? "Linux"
+            : null;
+  if (browser && os) return `${browser} · ${os}`;
+  if (browser) return browser;
+  if (os) return os;
+  return ua.length > 60 ? ua.slice(0, 58) + "…" : ua;
+}
+
+/** Returns human-readable target text, or null if absent/UUID/unknown */
+function resolveTarget(entry: ActivityEntry): string | null {
+  if (entry.targetLabel?.trim()) return entry.targetLabel.trim();
+  const raw = entry.target?.trim();
+  if (!raw || uuidPattern.test(raw) || raw.toLowerCase() === "unknown") {
+    return null;
+  }
+  return raw;
+}
+
+function resolveTargetKind(entry: ActivityEntry): string | null {
+  if (!entry.targetKind) return null;
+  return targetKindLabels[entry.targetKind] || entry.targetKind;
+}
+
+function cleanBusinessMetadata(value: unknown): unknown {
+  if (value === null || value === undefined || value === "") return undefined;
+  if (typeof value === "string" && uuidPattern.test(value.trim()))
+    return undefined;
+  if (Array.isArray(value)) {
+    const items = value
+      .map(cleanBusinessMetadata)
+      .filter((item) => item !== undefined);
+    return items.length ? items : undefined;
+  }
+  if (isRecord(value)) {
+    const entries = Object.entries(value).flatMap(([key, child]) => {
+      if (hiddenTechnicalKeys.has(key) || /Id$|Ids$|Hash$/.test(key)) {
+        if (key !== "txId" && key !== "transactionId") return [];
+      }
+      const filtered = cleanBusinessMetadata(child);
+      return filtered === undefined ? [] : [[key, filtered]];
+    });
+    return entries.length ? Object.fromEntries(entries) : undefined;
+  }
+  return value;
+}
 
 const metadataLabel = (key: string) =>
   metadataLabels[key] ||
@@ -202,7 +265,7 @@ const metadataLabel = (key: string) =>
     .replace(/^./, (character) => character.toUpperCase());
 
 function metadataText(key: string, value: unknown) {
-  if (value === null || value === undefined) return "Không có dữ liệu";
+  if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "Có" : "Không";
   if (typeof value === "number") return value.toLocaleString("vi-VN");
   if (typeof value !== "string") return String(value);
@@ -232,23 +295,15 @@ function MetadataValue({
   value: unknown;
 }): ReactNode {
   if (Array.isArray(value)) {
-    if (value.length === 0)
-      return (
-        <Typography.Text type="secondary">Không có dữ liệu</Typography.Text>
-      );
+    if (value.length === 0) return <Typography.Text>—</Typography.Text>;
     return (
-      <Space direction="vertical" size={8} className="w-full">
+      <Space direction="vertical" size={6} className="w-full">
         {value.map((item, index) => (
           <div
             key={`${fieldKey}-${index}`}
-            className="rounded border border-solid border-gray-200 bg-gray-50 px-3 py-2"
+            className="rounded border border-solid border-slate-200 bg-slate-50 px-3 py-1.5"
           >
-            <Typography.Text type="secondary" className="text-xs">
-              Mục {index + 1}
-            </Typography.Text>
-            <div className="mt-1">
-              <MetadataValue fieldKey={`${fieldKey}-${index}`} value={item} />
-            </div>
+            <MetadataValue fieldKey={`${fieldKey}-${index}`} value={item} />
           </div>
         ))}
       </Space>
@@ -257,10 +312,7 @@ function MetadataValue({
 
   if (isRecord(value)) {
     const entries = Object.entries(value);
-    if (entries.length === 0)
-      return (
-        <Typography.Text type="secondary">Không có dữ liệu</Typography.Text>
-      );
+    if (entries.length === 0) return <Typography.Text>—</Typography.Text>;
     return (
       <Descriptions
         bordered
@@ -302,9 +354,10 @@ function flattenValue(
   result: Record<string, unknown>,
 ) {
   if (isRecord(value)) {
-    Object.entries(value).forEach(([key, child]) =>
-      flattenValue(child, prefix ? `${prefix}.${key}` : key, result),
-    );
+    Object.entries(value).forEach(([key, child]) => {
+      if (hiddenTechnicalKeys.has(key)) return;
+      flattenValue(child, prefix ? `${prefix}.${key}` : key, result);
+    });
     return;
   }
   result[prefix || "Giá trị"] = value;
@@ -326,7 +379,18 @@ function buildDiffRows(before: unknown, after: unknown): DiffRow[] {
   return Array.from(
     new Set([...Object.keys(beforeFlat), ...Object.keys(afterFlat)]),
   )
-    .filter((key) => changed(beforeFlat[key], afterFlat[key]))
+    .filter((key) => {
+      const b = beforeFlat[key];
+      const a = afterFlat[key];
+      if (!changed(b, a)) return false;
+      if (
+        (typeof b === "string" && uuidPattern.test(b)) ||
+        (typeof a === "string" && uuidPattern.test(a))
+      ) {
+        return false;
+      }
+      return true;
+    })
     .map((key) => ({
       key,
       field: key.split(".").map(metadataLabel).join(" / "),
@@ -341,6 +405,7 @@ function buildChangeListRows(value: unknown): DiffRow[] {
     if (!isRecord(item) || !("before" in item) || !("after" in item)) return [];
     const field =
       typeof item.field === "string" ? item.field : `Trường ${index + 1}`;
+    if (hiddenTechnicalKeys.has(field)) return [];
     return changed(item.before, item.after)
       ? [
           {
@@ -352,16 +417,6 @@ function buildChangeListRows(value: unknown): DiffRow[] {
         ]
       : [];
   });
-}
-
-function CodeValue({ value }: { value: string | null | undefined }) {
-  if (!value)
-    return <Typography.Text type="secondary">Không có dữ liệu</Typography.Text>;
-  return (
-    <Typography.Text copyable={{ text: value }} className="break-all">
-      {value}
-    </Typography.Text>
-  );
 }
 
 function SecurityAlertItem({
@@ -376,7 +431,7 @@ function SecurityAlertItem({
   const isIp = alert.kind === "IP_FAILURE_BURST";
   const isRateLimit = alert.kind === "RATE_LIMIT_BURST";
   const status = alert.status || "OPEN";
-  const statusLabels: Record<SecurityAlertStatus, string> = {
+  const alertStatusLabels: Record<SecurityAlertStatus, string> = {
     OPEN: "Mới",
     ACKNOWLEDGED: "Đã xem",
     RESOLVED: "Đã xử lý",
@@ -433,45 +488,32 @@ function SecurityAlertItem({
             <Tag color={alert.severity === "HIGH" ? "red" : "orange"}>
               {alert.severity === "HIGH" ? "Mức cao" : "Cần chú ý"}
             </Tag>
-            <Tag color={statusColors[status]}>{statusLabels[status]}</Tag>
+            <Tag color={statusColors[status]}>{alertStatusLabels[status]}</Tag>
             <Typography.Text strong>
               {isRateLimit
-                ? "Request bị chặn do vượt giới hạn tần suất"
+                ? "Vượt giới hạn tần suất truy cập"
                 : isIp
-                  ? "Một IP thử đăng nhập dồn dập"
-                  : "Một tài khoản bị thử mật khẩu nhiều lần"}
+                  ? "IP đăng nhập thất bại dồn dập"
+                  : "Tài khoản bị thử mật khẩu nhiều lần"}
             </Typography.Text>
           </Space>
         }
         description={
           <Space direction="vertical" size={2}>
             <Typography.Text>
-              {alert.subjectType}:{" "}
+              {alert.subjectType === "IP" ? "Địa chỉ IP" : "Tài khoản"}:{" "}
               <Typography.Text code>{alert.subject}</Typography.Text> ·{" "}
-              <Typography.Text strong>
-                {alert.count} {isRateLimit ? "request bị chặn" : "lần thất bại"}
-              </Typography.Text>{" "}
-              trong {alert.windowMinutes} phút.
+              <strong>
+                {alert.count} {isRateLimit ? "lượt bị chặn" : "lần thất bại"}
+              </strong>{" "}
+              trong {alert.windowMinutes} phút
             </Typography.Text>
-            <Typography.Text type="secondary">
-              Từ {timeLabel(alert.firstAt)} đến {timeLabel(alert.lastAt)} ·{" "}
-              {alert.auditIds.length} nhật ký liên quan
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {timeLabel(alert.firstAt)} → {timeLabel(alert.lastAt)}
             </Typography.Text>
-            <Space wrap size={[4, 4]}>
-              {alert.auditIds.slice(0, 4).map((id) => (
-                <Typography.Text key={id} code copyable={{ text: id }}>
-                  {id}
-                </Typography.Text>
-              ))}
-              {alert.auditIds.length > 4 && (
-                <Typography.Text type="secondary">
-                  +{alert.auditIds.length - 4} mã khác
-                </Typography.Text>
-              )}
-            </Space>
             {alert.statusNote && (
-              <Typography.Text type="secondary">
-                Ghi chú xử lý: {alert.statusNote} · {alert.statusChangedBy}
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                Ghi chú: {alert.statusNote} ({alert.statusChangedBy})
               </Typography.Text>
             )}
           </Space>
@@ -487,8 +529,10 @@ interface ActivityPage {
 }
 
 export default function ActivityClient() {
-  const [form] = Form.useForm<ActivityFilters>();
   const [filters, setFilters] = useState(emptyFilters);
+  const [searchDraft, setSearchDraft] = useState("");
+  const [datePreset, setDatePreset] = useState<DatePreset>("all");
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [pagination, setPagination] = useState({ page: 1, limit: 20 });
   const [refresh, setRefresh] = useState(0);
   const [data, setData] = useState<ActivityEntry[]>([]);
@@ -499,7 +543,6 @@ export default function ActivityClient() {
   const selectedId = selected?.id;
   const [related, setRelated] = useState<ActivityEntry[]>([]);
   const [relatedLoading, setRelatedLoading] = useState(false);
-  const [relatedError, setRelatedError] = useState("");
   const [security, setSecurity] = useState<SecuritySummary | null>(null);
   const [securityLoading, setSecurityLoading] = useState(true);
   const [securityError, setSecurityError] = useState("");
@@ -594,7 +637,6 @@ export default function ActivityClient() {
     const controller = new AbortController();
     setRelatedLoading(true);
     setRelated([]);
-    setRelatedError("");
     workflowJson<{ data: ActivityEntry[] }>(
       `/api/activity/${encodeURIComponent(selectedId)}/related`,
       { signal: controller.signal },
@@ -602,28 +644,37 @@ export default function ActivityClient() {
       .then((result) => {
         if (!controller.signal.aborted) setRelated(result.data);
       })
-      .catch((failure: unknown) => {
-        if (!controller.signal.aborted)
-          setRelatedError(
-            failure instanceof Error
-              ? failure.message
-              : "Không tải được hoạt động liên quan",
-          );
-      })
+      .catch(() => {})
       .finally(() => {
         if (!controller.signal.aborted) setRelatedLoading(false);
       });
     return () => controller.abort();
   }, [selectedId]);
 
-  function applyFilters(values: ActivityFilters) {
-    const next = { ...emptyFilters, ...values };
+  function updateFilters(patch: Partial<ActivityFilters>) {
+    const next = { ...filters, ...patch };
     if (next.from && next.to && next.from > next.to) {
       setError("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
       return;
     }
+    setError("");
     setFilters(next);
     setPagination((previous) => ({ ...previous, page: 1 }));
+  }
+
+  function selectDatePreset(preset: DatePreset) {
+    setDatePreset(preset);
+    const range = dateRangeForPreset(preset);
+    updateFilters(range);
+  }
+
+  function clearAllFilters() {
+    setSearchDraft("");
+    setDatePreset("all");
+    setShowDatePicker(false);
+    setError("");
+    setFilters(emptyFilters);
+    setPagination({ page: 1, limit: 20 });
   }
 
   async function updateSecurityAlertStatus(
@@ -681,603 +732,753 @@ export default function ActivityClient() {
         key !== "after" &&
         (key !== "changes" || !diffRows.length),
     );
-    const filtered = businessMetadata(Object.fromEntries(entries)) as Record<
-      string,
-      unknown
-    >;
-    return Object.keys(filtered).length ? filtered : null;
+    const cleaned = cleanBusinessMetadata(Object.fromEntries(entries));
+    return isRecord(cleaned) && Object.keys(cleaned).length ? cleaned : null;
   }, [selected, diffRows]);
+
+  const cleanReferences = useMemo(() => {
+    if (!selected?.references?.length) return [];
+    return selected.references
+      .map((reference) => {
+        const cleaned = cleanBusinessMetadata(reference.details);
+        if (!isRecord(cleaned) || !Object.keys(cleaned).length) return null;
+        return { reference, details: cleaned };
+      })
+      .filter(
+        (
+          item,
+        ): item is {
+          reference: ActivityEntry["references"][number];
+          details: Record<string, unknown>;
+        } => item !== null,
+      );
+  }, [selected]);
+
+  const hasActiveFilters = Boolean(
+    filters.search ||
+      filters.action ||
+      filters.result ||
+      filters.from ||
+      filters.to,
+  );
+
+  const openSecurityCount =
+    security?.alerts.filter((a) => a.status === "OPEN").length ?? 0;
+
+  const selectedTarget = selected ? resolveTarget(selected) : null;
+  const selectedTargetKind = selected ? resolveTargetKind(selected) : null;
+  const selectedDevice = selected
+    ? friendlyDeviceLabel(selected.userAgent)
+    : null;
 
   return (
     <div className="workspace-page">
-      <div className="mb-4">
-        <PageTitle>Nhật ký hoạt động</PageTitle>
-      </div>
-
-      <Card
-        className="mb-5"
-        size="small"
-        title={
-          <Space>
-            <WarningOutlined />
-            <span>Cảnh báo đăng nhập và spam trong 24 giờ</span>
-          </Space>
-        }
-        loading={securityLoading}
-      >
-        {securityError && (
-          <Alert showIcon type="warning" message={securityError} />
-        )}
-        {security && (
-          <>
-            <Space wrap size={24} className="mb-4">
-              <Statistic
-                title="Đăng nhập thất bại"
-                value={security.failedLogins}
-              />
-              <Statistic
-                title="Request bị chặn"
-                value={security.rateLimitedRequests}
-              />
-              <Statistic
-                title="Cảnh báo đang có"
-                value={security.alerts.length}
-              />
-              <Typography.Text type="secondary">
-                Cập nhật lúc {timeLabel(security.generatedAt)}
-              </Typography.Text>
-            </Space>
-            {security.alerts.length ? (
-              <List
-                bordered
-                size="small"
-                dataSource={security.alerts}
-                renderItem={(alert) => (
-                  <SecurityAlertItem
-                    alert={alert}
-                    onStatusChange={updateSecurityAlertStatus}
-                    statusLoading={
-                      securityActionId?.startsWith(`${alert.id}:`)
-                        ? (securityActionId.split(":")[1] as SecurityAlertStatus)
-                        : null
-                    }
-                  />
-                )}
-              />
-            ) : (
-              <Alert
-                showIcon
-                type="success"
-                message="Chưa phát hiện đăng nhập bất thường trong 24 giờ gần nhất"
-              />
-            )}
-          </>
-        )}
-      </Card>
-
-      <Card
-        className="mb-5"
-        size="small"
-        title="Phiên đăng nhập và thiết bị"
-        loading={sessionsLoading}
-      >
-        {sessionsError && (
-          <Alert showIcon type="warning" message={sessionsError} />
-        )}
-        {!sessionsLoading && sessions.length === 0 && !sessionsError && (
-          <Alert
-            showIcon
-            type="info"
-            message="Không có phiên đăng nhập đang hoạt động"
-          />
-        )}
-        {sessions.length > 0 && (
-          <List
-            bordered
-            size="small"
-            dataSource={sessions}
-            renderItem={(session) => (
-              <List.Item
-                actions={[
-                  <Button
-                    key="revoke"
-                    danger
-                    size="small"
-                    disabled={session.current}
-                    loading={sessionActionId === session.id}
-                    onClick={() =>
-                      Modal.confirm({
-                        title: "Thu hồi phiên đăng nhập này?",
-                        content:
-                          "Thiết bị sẽ phải đăng nhập lại ở lần truy cập tiếp theo.",
-                        okText: "Thu hồi",
-                        okButtonProps: { danger: true },
-                        cancelText: "Hủy",
-                        onOk: () => revokeSession(session.id),
-                      })
-                    }
-                  >
-                    {session.current ? "Đang dùng" : "Thu hồi"}
-                  </Button>,
-                ]}
-              >
-                <List.Item.Meta
-                  title={
-                    <Space wrap>
-                      <Typography.Text strong>
-                        {session.current
-                          ? "Thiết bị hiện tại"
-                          : "Phiên đăng nhập"}
-                      </Typography.Text>
-                      {session.current && <Tag color="blue">Đang dùng</Tag>}
-                      {session.ip && <Tag>{session.ip}</Tag>}
-                    </Space>
-                  }
-                  description={
-                    <Space direction="vertical" size={2}>
-                      <Typography.Text className="break-all">
-                        {sessionAgentLabel(session.userAgent)}
-                      </Typography.Text>
-                      <Typography.Text type="secondary">
-                        Tạo lúc {timeLabel(session.createdAt)} · hết hạn lúc{" "}
-                        {timeLabel(session.expiresAt)}
-                      </Typography.Text>
-                    </Space>
-                  }
-                />
-              </List.Item>
-            )}
-          />
-        )}
-      </Card>
-
-      <Form
-        form={form}
-        layout="vertical"
-        initialValues={emptyFilters}
-        onFinish={applyFilters}
-      >
-        <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2 xl:grid-cols-5">
-          <Form.Item name="search" label="Người thực hiện / đối tượng">
-            <Input
-              allowClear
-              maxLength={255}
-              placeholder="Email, mã hồ sơ hoặc mã blockchain"
-            />
-          </Form.Item>
-          <Form.Item name="action" label="Hoạt động">
-            <Select
-              allowClear
-              placeholder="Tất cả"
-              options={Object.entries(activityLabels).map(([value, label]) => ({
-                value,
-                label,
-              }))}
-            />
-          </Form.Item>
-          <Form.Item name="result" label="Kết quả">
-            <Select
-              allowClear
-              placeholder="Tất cả"
-              options={[
-                { value: "SUCCESS", label: "Thành công" },
-                { value: "FAILED", label: "Thất bại" },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item name="from" label="Từ ngày">
-            <Input type="date" />
-          </Form.Item>
-          <Form.Item name="to" label="Đến ngày">
-            <Input type="date" />
-          </Form.Item>
+      <div className={styles.heroBar}>
+        <div>
+          <PageTitle>Nhật ký hoạt động</PageTitle>
+          <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+            Theo dõi thao tác nghiệp vụ, cảnh báo đăng nhập và thiết bị đang
+            hoạt động
+          </Typography.Text>
         </div>
-        <Space wrap className="mb-5">
-          <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
-            Tra cứu
-          </Button>
-          <Button
-            onClick={() => {
-              form.resetFields();
-              setFilters(emptyFilters);
-              setPagination({ page: 1, limit: 20 });
-            }}
-          >
-            Xóa bộ lọc
-          </Button>
+        <Space wrap size={8}>
           <Button
             icon={<ReloadOutlined />}
             onClick={() => setRefresh((value) => value + 1)}
             loading={loading || securityLoading}
           >
-            Tải lại
+            Làm mới
           </Button>
-          <Button
-            icon={<DownloadOutlined />}
-            onClick={async () => {
-              try {
-                const params = new URLSearchParams();
-                if (filters.action) params.set("action", filters.action);
-                if (filters.result) params.set("result", filters.result);
-                const res = await fetch(
-                  `/api/activity/export${params.toString() ? `?${params.toString()}` : ""}`,
-                  { cache: "no-store" },
-                );
-                if (!res.ok) {
-                  const errData = await res.json().catch(() => ({}));
-                  throw new Error(
-                    errData.error || "Chỉ Quản trị viên được xuất nhật ký CSV",
+          <Tooltip title="Chỉ Quản trị viên có quyền xuất file CSV kiểm toán">
+            <Button
+              icon={<DownloadOutlined />}
+              onClick={async () => {
+                try {
+                  const params = new URLSearchParams();
+                  if (filters.action) params.set("action", filters.action);
+                  if (filters.result) params.set("result", filters.result);
+                  const res = await fetch(
+                    `/api/activity/export${params.toString() ? `?${params.toString()}` : ""}`,
+                    { cache: "no-store" },
+                  );
+                  if (!res.ok) {
+                    const errData = await res.json().catch(() => ({}));
+                    throw new Error(
+                      errData.error ||
+                        "Chỉ Quản trị viên được xuất nhật ký CSV",
+                    );
+                  }
+                  const blob = await res.blob();
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `NhatKyKiemToan_${new Date().toISOString().slice(0, 10)}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                } catch (err) {
+                  setError(
+                    err instanceof Error
+                      ? err.message
+                      : "Không thể xuất nhật ký kiểm toán",
                   );
                 }
-                const blob = await res.blob();
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = `NhatKyKiemToan_${new Date().toISOString().slice(0, 10)}.csv`;
-                a.click();
-                URL.revokeObjectURL(url);
-              } catch (err) {
-                setError(
-                  err instanceof Error
-                    ? err.message
-                    : "Không thể xuất nhật ký kiểm toán",
-                );
-              }
-            }}
-          >
-            Xuất CSV (Admin)
-          </Button>
+              }}
+            >
+              Xuất CSV
+            </Button>
+          </Tooltip>
         </Space>
-      </Form>
+      </div>
 
-      {error && (
-        <Alert showIcon type="error" message={error} className="mb-4" />
-      )}
-      <Table<ActivityEntry>
-        rowKey="id"
-        dataSource={data}
-        loading={loading}
-        scroll={{ x: 1150 }}
-        pagination={{
-          current: pagination.page,
-          pageSize: pagination.limit,
-          total,
-          showSizeChanger: true,
-          pageSizeOptions: [20, 50, 100],
-          showTotal: (count) => `${count} hoạt động`,
-          onChange: (page, limit) => setPagination({ page, limit }),
-        }}
-        columns={[
-          {
-            title: "Thời điểm",
-            dataIndex: "createdAt",
-            render: timeLabel,
-            width: 180,
-          },
-          { title: "Người thực hiện", dataIndex: "actorEmail" },
-          {
-            title: "Hoạt động",
-            dataIndex: "action",
-            render: (value: string) => activityLabels[value] || value,
-          },
-          {
-            title: "Đối tượng",
-            key: "target",
-            width: 310,
-            render: (_, entry: ActivityEntry) => (
-              <Typography.Text ellipsis={{ tooltip: targetText(entry) }}>
-                {targetText(entry)}
-              </Typography.Text>
-            ),
-          },
-          {
-            title: "Kết quả",
-            dataIndex: "result",
-            render: (value: string) => (
-              <Tag color={value === "SUCCESS" ? "green" : "red"}>
-                {value === "SUCCESS" ? "Thành công" : "Thất bại"}
-              </Tag>
-            ),
-          },
-          {
-            title: "Chi tiết",
-            key: "detail",
-            render: (_, entry) => (
-              <Button size="small" onClick={() => setSelected(entry)}>
-                Xem
-              </Button>
-            ),
-          },
-        ]}
-      />
+      <Card className={styles.mainCard}>
+        <Tabs
+          defaultActiveKey="logs"
+          items={[
+            {
+              key: "logs",
+              label: (
+                <Space size={6}>
+                  <HistoryOutlined />
+                  <span>Lịch sử thao tác</span>
+                  <Badge count={total} overflowCount={999} color="#0057d9" />
+                </Space>
+              ),
+              children: (
+                <div>
+                  <form
+                    className={styles.filterPanel}
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      updateFilters({ search: searchDraft });
+                    }}
+                  >
+                    <div className={styles.pillRow}>
+                      <span className={styles.pillLabel}>Kết quả:</span>
+                      {(
+                        [
+                          ["", "Tất cả"],
+                          ["SUCCESS", "Thành công"],
+                          ["FAILED", "Thất bại"],
+                        ] as const
+                      ).map(([val, label]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          className={
+                            filters.result === val
+                              ? styles.pillBtnActive
+                              : styles.pillBtn
+                          }
+                          onClick={() => updateFilters({ result: val })}
+                        >
+                          {label}
+                        </button>
+                      ))}
 
+                      <span
+                        className={styles.pillLabel}
+                        style={{ marginLeft: 8 }}
+                      >
+                        Thời gian:
+                      </span>
+                      {(
+                        [
+                          ["all", "Tất cả"],
+                          ["today", "Hôm nay"],
+                          ["7d", "7 ngày"],
+                          ["30d", "30 ngày"],
+                        ] as [DatePreset, string][]
+                      ).map(([preset, label]) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          className={
+                            datePreset === preset
+                              ? styles.pillBtnActive
+                              : styles.pillBtn
+                          }
+                          onClick={() => selectDatePreset(preset)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className={styles.controlsRow}>
+                      <Input
+                        allowClear
+                        className={styles.searchInput}
+                        maxLength={255}
+                        prefix={<SearchOutlined />}
+                        placeholder="Tìm theo email, tên sinh viên, số hiệu..."
+                        value={searchDraft}
+                        onChange={(e) => {
+                          setSearchDraft(e.target.value);
+                          if (!e.target.value) updateFilters({ search: "" });
+                        }}
+                      />
+                      <Select
+                        allowClear
+                        showSearch
+                        optionFilterProp="label"
+                        className={styles.actionSelect}
+                        placeholder="Lọc theo hoạt động"
+                        value={filters.action || undefined}
+                        options={Object.entries(activityLabels).map(
+                          ([value, label]) => ({
+                            value,
+                            label,
+                          }),
+                        )}
+                        onChange={(value) =>
+                          updateFilters({ action: value || "" })
+                        }
+                      />
+                      <Button
+                        icon={<CalendarOutlined />}
+                        onClick={() => setShowDatePicker((prev) => !prev)}
+                      >
+                        {showDatePicker ? "Ẩn ngày" : "Chọn ngày"}
+                      </Button>
+                      <Button
+                        type="primary"
+                        htmlType="submit"
+                        icon={<SearchOutlined />}
+                      >
+                        Tìm
+                      </Button>
+                      {hasActiveFilters && (
+                        <Button
+                          icon={<ClearOutlined />}
+                          onClick={clearAllFilters}
+                        >
+                          Xóa lọc
+                        </Button>
+                      )}
+                    </div>
+
+                    {showDatePicker && (
+                      <div className={styles.dateRow}>
+                        <span className={styles.pillLabel}>Từ ngày:</span>
+                        <Input
+                          type="date"
+                          style={{ width: 160 }}
+                          value={filters.from}
+                          onChange={(e) => {
+                            setDatePreset("all");
+                            updateFilters({ from: e.target.value });
+                          }}
+                        />
+                        <span className={styles.pillLabel}>Đến ngày:</span>
+                        <Input
+                          type="date"
+                          style={{ width: 160 }}
+                          value={filters.to}
+                          onChange={(e) => {
+                            setDatePreset("all");
+                            updateFilters({ to: e.target.value });
+                          }}
+                        />
+                      </div>
+                    )}
+                  </form>
+
+                  {error && (
+                    <Alert
+                      showIcon
+                      type="error"
+                      title={error}
+                      className="mb-4"
+                    />
+                  )}
+
+                  <Table<ActivityEntry>
+                    rowKey="id"
+                    size="small"
+                    dataSource={data}
+                    loading={loading}
+                    scroll={{ x: 880 }}
+                    pagination={{
+                      current: pagination.page,
+                      pageSize: pagination.limit,
+                      total,
+                      showSizeChanger: true,
+                      pageSizeOptions: [20, 50, 100],
+                      showTotal: (count) => `${count} hoạt động`,
+                      onChange: (page, limit) => setPagination({ page, limit }),
+                    }}
+                    columns={[
+                      {
+                        title: "Thời điểm",
+                        dataIndex: "createdAt",
+                        render: timeLabel,
+                        width: 155,
+                      },
+                      {
+                        title: "Người thực hiện",
+                        key: "actor",
+                        width: 220,
+                        render: (_, entry: ActivityEntry) => (
+                          <div className={styles.actorCell}>
+                            {entry.actorName ? (
+                              <>
+                                <span className={styles.actorName}>
+                                  {entry.actorName}
+                                </span>
+                                <span className={styles.actorEmail}>
+                                  {entry.actorEmail}
+                                </span>
+                              </>
+                            ) : (
+                              <span className={styles.actorName}>
+                                {entry.actorEmail}
+                              </span>
+                            )}
+                          </div>
+                        ),
+                      },
+                      {
+                        title: "Hoạt động",
+                        dataIndex: "action",
+                        width: 220,
+                        render: (value: string) => (
+                          <Typography.Text strong style={{ fontSize: 13 }}>
+                            {activityLabels[value] || value}
+                          </Typography.Text>
+                        ),
+                      },
+                      {
+                        title: "Đối tượng",
+                        key: "target",
+                        render: (_, entry: ActivityEntry) => {
+                          const target = resolveTarget(entry);
+                          if (!target) {
+                            return (
+                              <Typography.Text type="secondary">
+                                —
+                              </Typography.Text>
+                            );
+                          }
+                          return (
+                            <Typography.Text ellipsis={{ tooltip: target }}>
+                              {target}
+                            </Typography.Text>
+                          );
+                        },
+                      },
+                      {
+                        title: "Kết quả",
+                        dataIndex: "result",
+                        width: 115,
+                        render: (value: string) => (
+                          <Tag color={value === "SUCCESS" ? "green" : "red"}>
+                            {value === "SUCCESS" ? "Thành công" : "Thất bại"}
+                          </Tag>
+                        ),
+                      },
+                      {
+                        title: "",
+                        key: "detail",
+                        width: 84,
+                        fixed: "right",
+                        render: (_, entry) => (
+                          <Button
+                            type="link"
+                            size="small"
+                            icon={<EyeOutlined />}
+                            onClick={() => setSelected(entry)}
+                          >
+                            Xem
+                          </Button>
+                        ),
+                      },
+                    ]}
+                  />
+                </div>
+              ),
+            },
+            {
+              key: "security",
+              label: (
+                <Space size={6}>
+                  <SafetyOutlined />
+                  <span>An ninh đăng nhập (24h)</span>
+                  <Badge
+                    count={openSecurityCount}
+                    showZero
+                    color={openSecurityCount > 0 ? "#ef4444" : "#10b981"}
+                  />
+                </Space>
+              ),
+              children: (
+                <div>
+                  {securityError && (
+                    <Alert
+                      showIcon
+                      type="warning"
+                      title={securityError}
+                      className="mb-4"
+                    />
+                  )}
+                  {security && (
+                    <>
+                      <div className={styles.securityStats}>
+                        <div className={styles.securityStatCard}>
+                          <div className={styles.securityStatLabel}>
+                            Đăng nhập thất bại (24h)
+                          </div>
+                          <div className={styles.securityStatValue}>
+                            {security.failedLogins}
+                          </div>
+                        </div>
+                        <div className={styles.securityStatCard}>
+                          <div className={styles.securityStatLabel}>
+                            Request bị chặn tần suất
+                          </div>
+                          <div className={styles.securityStatValue}>
+                            {security.rateLimitedRequests}
+                          </div>
+                        </div>
+                        <div className={styles.securityStatCard}>
+                          <div className={styles.securityStatLabel}>
+                            Cảnh báo cần xử lý
+                          </div>
+                          <div
+                            className={styles.securityStatValue}
+                            style={{
+                              color:
+                                openSecurityCount > 0 ? "#ef4444" : "#10b981",
+                            }}
+                          >
+                            {openSecurityCount}
+                          </div>
+                        </div>
+                      </div>
+
+                      {security.alerts.length ? (
+                        <List
+                          bordered
+                          size="small"
+                          dataSource={security.alerts}
+                          renderItem={(alert) => (
+                            <SecurityAlertItem
+                              alert={alert}
+                              onStatusChange={updateSecurityAlertStatus}
+                              statusLoading={
+                                securityActionId?.startsWith(`${alert.id}:`)
+                                  ? (securityActionId.split(
+                                      ":",
+                                    )[1] as SecurityAlertStatus)
+                                  : null
+                              }
+                            />
+                          )}
+                        />
+                      ) : (
+                        <Alert
+                          showIcon
+                          type="success"
+                          title="Chưa phát hiện đăng nhập bất thường trong 24 giờ gần nhất"
+                        />
+                      )}
+                    </>
+                  )}
+                </div>
+              ),
+            },
+            {
+              key: "sessions",
+              label: (
+                <Space size={6}>
+                  <DesktopOutlined />
+                  <span>Phiên đăng nhập</span>
+                  <Badge count={sessions.length} showZero color="#0284c7" />
+                </Space>
+              ),
+              children: (
+                <div>
+                  {sessionsError && (
+                    <Alert
+                      showIcon
+                      type="warning"
+                      title={sessionsError}
+                      className="mb-4"
+                    />
+                  )}
+                  {!sessionsLoading &&
+                    sessions.length === 0 &&
+                    !sessionsError && (
+                      <Empty description="Không có phiên đăng nhập đang hoạt động" />
+                    )}
+                  {sessions.length > 0 && (
+                    <List
+                      bordered
+                      size="small"
+                      loading={sessionsLoading}
+                      dataSource={sessions}
+                      renderItem={(session) => {
+                        const device =
+                          friendlyDeviceLabel(session.userAgent) ||
+                          "Trình duyệt web";
+                        return (
+                          <List.Item
+                            actions={[
+                              <Button
+                                key="revoke"
+                                danger
+                                size="small"
+                                disabled={session.current}
+                                loading={sessionActionId === session.id}
+                                onClick={() =>
+                                  Modal.confirm({
+                                    title: "Thu hồi phiên đăng nhập này?",
+                                    content:
+                                      "Thiết bị sẽ phải đăng nhập lại ở lần truy cập tiếp theo.",
+                                    okText: "Thu hồi",
+                                    okButtonProps: { danger: true },
+                                    cancelText: "Hủy",
+                                    onOk: () => revokeSession(session.id),
+                                  })
+                                }
+                              >
+                                {session.current ? "Đang dùng" : "Thu hồi"}
+                              </Button>,
+                            ]}
+                          >
+                            <List.Item.Meta
+                              title={
+                                <Space wrap>
+                                  <Typography.Text strong>
+                                    {device}
+                                  </Typography.Text>
+                                  {session.current && (
+                                    <Tag color="blue">Thiết bị này</Tag>
+                                  )}
+                                  {session.ip && <Tag>{session.ip}</Tag>}
+                                </Space>
+                              }
+                              description={
+                                <Typography.Text
+                                  type="secondary"
+                                  style={{ fontSize: 12 }}
+                                >
+                                  Đăng nhập: {timeLabel(session.createdAt)} ·
+                                  Hết hạn: {timeLabel(session.expiresAt)}
+                                </Typography.Text>
+                              }
+                            />
+                          </List.Item>
+                        );
+                      }}
+                    />
+                  )}
+                </div>
+              ),
+            },
+          ]}
+        />
+      </Card>
+
+      {/* Clean, Selective Activity Detail Modal */}
       <Modal
         title="Chi tiết hoạt động"
         open={!!selected}
         onCancel={() => setSelected(null)}
         footer={null}
-        width={960}
+        width="min(680px, 100vw)"
       >
         {selected && (
-          <Space direction="vertical" size={16} className="w-full">
+          <Space direction="vertical" size={14} className="w-full">
+            <div className={styles.summaryStrip}>
+              <div>
+                <div className={styles.summaryTitle}>
+                  {activityLabels[selected.action] || selected.action}
+                </div>
+                <div className={styles.summaryTime}>
+                  {timeLabel(selected.createdAt)}
+                </div>
+              </div>
+              <Tag
+                color={selected.result === "SUCCESS" ? "green" : "red"}
+                style={{ margin: 0, fontSize: 13, padding: "2px 10px" }}
+              >
+                {selected.result === "SUCCESS" ? "Thành công" : "Thất bại"}
+              </Tag>
+            </div>
+
             <Descriptions bordered column={1} size="small">
-              <Descriptions.Item label="Thời điểm">
-                {timeLabel(selected.createdAt)}
-              </Descriptions.Item>
               <Descriptions.Item label="Người thực hiện">
                 {selected.actorName
                   ? `${selected.actorName} (${selected.actorEmail})`
                   : selected.actorEmail}
               </Descriptions.Item>
-              <Descriptions.Item label="Hoạt động">
-                {activityLabels[selected.action] || selected.action}
-              </Descriptions.Item>
-              <Descriptions.Item label="Nhóm đối tượng">
-                {selected.targetKind
-                  ? targetKindLabels[selected.targetKind] || selected.targetKind
-                  : "Không xác định"}
-              </Descriptions.Item>
-              <Descriptions.Item label="Đối tượng">
-                <Typography.Text strong>{targetText(selected)}</Typography.Text>
-              </Descriptions.Item>
-              <Descriptions.Item label="Kết quả">
-                <Tag color={selected.result === "SUCCESS" ? "green" : "red"}>
-                  {selected.result === "SUCCESS" ? "Thành công" : "Thất bại"}
-                </Tag>
-              </Descriptions.Item>
+              {selectedTargetKind && (
+                <Descriptions.Item label="Loại hồ sơ">
+                  <Tag color="blue" style={{ margin: 0 }}>
+                    {selectedTargetKind}
+                  </Tag>
+                </Descriptions.Item>
+              )}
+              {selectedTarget && (
+                <Descriptions.Item label="Đối tượng">
+                  <Typography.Text strong>{selectedTarget}</Typography.Text>
+                </Descriptions.Item>
+              )}
+              {selected.ip && (
+                <Descriptions.Item label="Địa chỉ IP">
+                  {selected.ip}
+                </Descriptions.Item>
+              )}
+              {selectedDevice && (
+                <Descriptions.Item label="Thiết bị">
+                  {selectedDevice}
+                </Descriptions.Item>
+              )}
             </Descriptions>
-
-            <Alert
-              type="info"
-              showIcon
-              message="Tên tài khoản và hồ sơ liên quan là thông tin hiện tại; nội dung nhật ký phản ánh dữ liệu đã ghi khi thực hiện thao tác."
-            />
-            {selected.action === "COMMIT_IMPORT_ROW" && (
-              <Alert
-                type="info"
-                showIcon
-                message="Đây là thao tác lưu hồ sơ đã rà soát, không tự xác nhận việc phát hành hoặc ghi blockchain."
-              />
-            )}
 
             {selected.errorMessage && (
               <Alert
                 showIcon
                 type="error"
-                message="Chi tiết lỗi"
+                title="Chi tiết lỗi"
                 description={selected.errorMessage}
               />
             )}
 
-            <Card size="small" title="Hồ sơ liên quan (thông tin hiện tại)">
-              {selected.references.some((reference) => reference.details) ? (
-                <List
-                  size="small"
-                  bordered
-                  dataSource={selected.references.filter(
-                    (reference) => reference.details,
-                  )}
-                  renderItem={(reference) => (
-                    <List.Item>
-                      <Space direction="vertical" className="w-full">
-                        <Typography.Text strong>
-                          {reference.key === "target" &&
-                          selected.targetKind === "import-row"
-                            ? "Dòng dữ liệu nguồn"
-                            : reference.key === "graduationId"
-                              ? "Hồ sơ tốt nghiệp"
-                              : reference.key === "replacementId"
-                                ? "Văn bằng thay thế"
-                                : "Văn bằng"}
-                        </Typography.Text>
-                        <MetadataValue
-                          fieldKey="details"
-                          value={reference.details}
-                        />
-                      </Space>
-                    </List.Item>
-                  )}
-                />
-              ) : (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description="Không có thông tin hồ sơ liên quan trong phạm vi dữ liệu"
-                />
-              )}
-            </Card>
+            {cleanReferences.length > 0 && (
+              <Card
+                size="small"
+                className={styles.detailSection}
+                title="Hồ sơ liên quan"
+              >
+                <Space direction="vertical" size={10} className="w-full">
+                  {cleanReferences.map(({ reference, details }, index) => (
+                    <div key={`${reference.key}-${index}`}>
+                      <Typography.Text
+                        strong
+                        style={{ display: "block", marginBottom: 6 }}
+                      >
+                        {reference.key === "target" &&
+                        selected.targetKind === "import-row"
+                          ? "Dòng dữ liệu nguồn"
+                          : reference.key === "graduationId"
+                            ? "Hồ sơ tốt nghiệp"
+                            : reference.key === "replacementId"
+                              ? "Văn bằng thay thế"
+                              : "Thông tin văn bằng"}
+                      </Typography.Text>
+                      <MetadataValue fieldKey="details" value={details} />
+                    </div>
+                  ))}
+                </Space>
+              </Card>
+            )}
 
-            {(selected.metadata?.before !== undefined ||
-              selected.metadata?.after !== undefined ||
-              Array.isArray(selected.metadata?.changes)) && (
-              <Card size="small" title="So sánh trước và sau thay đổi">
-                {diffRows.length ? (
-                  <Table<DiffRow>
-                    rowKey="key"
-                    size="small"
-                    pagination={false}
-                    scroll={{ x: 650 }}
-                    dataSource={diffRows}
-                    columns={[
-                      { title: "Trường", dataIndex: "field", width: 220 },
-                      {
-                        title: "Trước thay đổi",
-                        dataIndex: "before",
-                        render: (value: unknown, row) => (
-                          <MetadataValue
-                            fieldKey={row.field}
-                            value={
-                              typeof value === "string" &&
-                              uuidPattern.test(value)
-                                ? "Mã nội bộ: xem thông tin kỹ thuật"
-                                : value
-                            }
-                          />
-                        ),
-                      },
-                      {
-                        title: "Sau thay đổi",
-                        dataIndex: "after",
-                        render: (value: unknown, row) => (
-                          <MetadataValue
-                            fieldKey={row.field}
-                            value={
-                              typeof value === "string" &&
-                              uuidPattern.test(value)
-                                ? "Mã nội bộ: xem thông tin kỹ thuật"
-                                : value
-                            }
-                          />
-                        ),
-                      },
-                    ]}
-                  />
-                ) : (
-                  <Alert
-                    type="info"
-                    message="Không có trường dữ liệu khác nhau"
-                  />
-                )}
+            {diffRows.length > 0 && (
+              <Card
+                size="small"
+                className={styles.detailSection}
+                title="Nội dung đã thay đổi"
+              >
+                <Table<DiffRow>
+                  rowKey="key"
+                  size="small"
+                  pagination={false}
+                  scroll={{ x: 520 }}
+                  dataSource={diffRows}
+                  columns={[
+                    { title: "Trường", dataIndex: "field", width: 170 },
+                    {
+                      title: "Trước",
+                      dataIndex: "before",
+                      render: (value: unknown, row) => (
+                        <MetadataValue fieldKey={row.field} value={value} />
+                      ),
+                    },
+                    {
+                      title: "Sau",
+                      dataIndex: "after",
+                      render: (value: unknown, row) => (
+                        <MetadataValue fieldKey={row.field} value={value} />
+                      ),
+                    },
+                  ]}
+                />
               </Card>
             )}
 
             {detailMetadata && (
-              <Card size="small" title="Thông tin ghi nhận">
+              <Card
+                size="small"
+                className={styles.detailSection}
+                title="Thông tin bổ sung"
+              >
                 <MetadataValue fieldKey="metadata" value={detailMetadata} />
               </Card>
             )}
 
-            <Collapse
-              items={[
-                {
-                  key: "technical",
-                  label: "Thông tin kỹ thuật và dữ liệu nhật ký gốc",
-                  children: (
-                    <Space direction="vertical" className="w-full" size={12}>
-                      <Descriptions bordered column={1} size="small">
-                        <Descriptions.Item label="Mã nhật ký">
-                          <CodeValue value={selected.id} />
-                        </Descriptions.Item>
-                        <Descriptions.Item label="Mã tài khoản">
-                          <CodeValue value={selected.actorId} />
-                        </Descriptions.Item>
-                        <Descriptions.Item label="Mã đơn vị">
-                          <CodeValue value={selected.institutionId} />
-                        </Descriptions.Item>
-                        <Descriptions.Item label="Địa chỉ IP">
-                          <CodeValue value={selected.ip} />
-                        </Descriptions.Item>
-                        <Descriptions.Item label="Thiết bị / trình duyệt">
-                          {selected.userAgent || "Không có dữ liệu"}
-                        </Descriptions.Item>
-                      </Descriptions>
-                      {selected.references.length > 0 && (
-                        <List
-                          size="small"
-                          bordered
-                          dataSource={selected.references}
-                          renderItem={(reference) => (
-                            <List.Item>
-                              <Space wrap>
-                                <Tag>
-                                  {referenceKindLabels[reference.kind] ||
-                                    reference.kind}
-                                </Tag>
-                                <Typography.Text>
-                                  {reference.label}
-                                </Typography.Text>
-                                <CodeValue value={reference.value} />
-                              </Space>
-                            </List.Item>
-                          )}
-                        />
-                      )}
-                      {selected.metadata && (
-                        <MetadataValue
-                          fieldKey="metadata"
-                          value={selected.metadata}
-                        />
-                      )}
-                    </Space>
-                  ),
-                },
-              ]}
-            />
-
-            <Card
-              size="small"
-              title={`Chuỗi hoạt động liên quan${related.length ? ` (${related.length})` : ""}`}
-            >
-              <Typography.Paragraph type="secondary">
-                Tối đa 50 hoạt động trong khoảng 180 ngày trước và sau thao tác,
-                theo đối tượng hoặc thao tác cùng loại; danh sách có thể chưa
-                đầy đủ.
-              </Typography.Paragraph>
-              {relatedError && (
-                <Alert showIcon type="warning" message={relatedError} />
-              )}
-              {relatedLoading ? (
-                <Typography.Text type="secondary">
-                  Đang tải hoạt động liên quan...
-                </Typography.Text>
-              ) : related.length ? (
+            {!relatedLoading && related.length > 0 && (
+              <Card
+                size="small"
+                className={styles.detailSection}
+                title={`Hoạt động liên quan (${related.length})`}
+              >
                 <List
                   size="small"
-                  bordered
-                  dataSource={related}
-                  renderItem={(entry) => (
-                    <List.Item
-                      actions={[
-                        <Button
-                          key="view"
-                          type="link"
-                          size="small"
-                          onClick={() => setSelected(entry)}
-                        >
-                          Xem
-                        </Button>,
-                      ]}
-                    >
-                      <List.Item.Meta
-                        title={
-                          <Space wrap>
-                            <Typography.Text>
-                              {timeLabel(entry.createdAt)}
-                            </Typography.Text>
-                            <Tag>
-                              {activityLabels[entry.action] || entry.action}
-                            </Tag>
-                            <Tag
-                              color={
-                                entry.result === "SUCCESS" ? "green" : "red"
-                              }
+                  dataSource={related.slice(0, 8)}
+                  renderItem={(entry) => {
+                    const relTarget = resolveTarget(entry);
+                    return (
+                      <List.Item
+                        actions={[
+                          <Button
+                            key="view"
+                            type="link"
+                            size="small"
+                            onClick={() => setSelected(entry)}
+                          >
+                            Xem
+                          </Button>,
+                        ]}
+                      >
+                        <List.Item.Meta
+                          title={
+                            <Space wrap size={6}>
+                              <Typography.Text style={{ fontSize: 12.5 }}>
+                                {timeLabel(entry.createdAt)}
+                              </Typography.Text>
+                              <Tag style={{ margin: 0 }}>
+                                {activityLabels[entry.action] || entry.action}
+                              </Tag>
+                              <Tag
+                                color={
+                                  entry.result === "SUCCESS" ? "green" : "red"
+                                }
+                                style={{ margin: 0 }}
+                              >
+                                {entry.result === "SUCCESS"
+                                  ? "Thành công"
+                                  : "Thất bại"}
+                              </Tag>
+                            </Space>
+                          }
+                          description={
+                            <Typography.Text
+                              type="secondary"
+                              style={{ fontSize: 12 }}
                             >
-                              {entry.result === "SUCCESS"
-                                ? "Thành công"
-                                : "Thất bại"}
-                            </Tag>
-                          </Space>
-                        }
-                        description={
-                          <Space direction="vertical" size={0}>
-                            <Typography.Text>
-                              {targetText(entry)}
+                              {relTarget
+                                ? `${relTarget} · ${entry.actorEmail}`
+                                : entry.actorEmail}
                             </Typography.Text>
-                            <Typography.Text type="secondary">
-                              {entry.actorEmail}
-                            </Typography.Text>
-                          </Space>
-                        }
-                      />
-                    </List.Item>
-                  )}
+                          }
+                        />
+                      </List.Item>
+                    );
+                  }}
                 />
-              ) : (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description="Chưa tìm thấy hoạt động liên quan"
-                />
-              )}
-            </Card>
+              </Card>
+            )}
           </Space>
         )}
       </Modal>
