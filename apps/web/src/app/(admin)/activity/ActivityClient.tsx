@@ -34,10 +34,13 @@ import {
 } from "@ant-design/icons";
 import { workflowJson } from "@/lib/diploma-workflow";
 import {
+  activityGroups,
   activityLabels,
   activitySearchParams,
+  getActivityGroup,
   type ActivityEntry,
   type ActivityFilters,
+  type ActivityGroupKey,
   type SecurityAlert,
   type SecurityAlertStatus,
   type SecuritySummary,
@@ -47,6 +50,7 @@ import styles from "./Activity.module.css";
 
 const emptyFilters: ActivityFilters = {
   search: "",
+  group: "",
   action: "",
   result: "",
   from: "",
@@ -756,11 +760,32 @@ export default function ActivityClient() {
 
   const hasActiveFilters = Boolean(
     filters.search ||
+      filters.group ||
       filters.action ||
       filters.result ||
       filters.from ||
       filters.to,
   );
+
+  const groupedActionOptions = useMemo(() => {
+    const groups = filters.group
+      ? activityGroups.filter((g) => g.key === filters.group)
+      : activityGroups;
+    return groups.map((group) => ({
+      label: group.label,
+      options: group.actions.map((code) => ({
+        value: code,
+        label: activityLabels[code] || code,
+      })),
+    }));
+  }, [filters.group]);
+
+  function selectGroup(nextGroup: ActivityGroupKey | "") {
+    updateFilters({
+      group: filters.group === nextGroup ? "" : nextGroup,
+      action: "",
+    });
+  }
 
   const openSecurityCount =
     security?.alerts.filter((a) => a.status === "OPEN").length ?? 0;
@@ -795,7 +820,16 @@ export default function ActivityClient() {
               onClick={async () => {
                 try {
                   const params = new URLSearchParams();
-                  if (filters.action) params.set("action", filters.action);
+                  if (filters.action) {
+                    params.set("action", filters.action);
+                  } else if (filters.group) {
+                    const grp = activityGroups.find(
+                      (g) => g.key === filters.group,
+                    );
+                    if (grp?.actions.length) {
+                      params.set("actions", grp.actions.join(","));
+                    }
+                  }
                   if (filters.result) params.set("result", filters.result);
                   const res = await fetch(
                     `/api/activity/export${params.toString() ? `?${params.toString()}` : ""}`,
@@ -852,6 +886,45 @@ export default function ActivityClient() {
                       updateFilters({ search: searchDraft });
                     }}
                   >
+                    <div className={styles.pillRow}>
+                      <span className={styles.pillLabel}>Nhóm:</span>
+                      <button
+                        type="button"
+                        className={
+                          !filters.group
+                            ? styles.pillBtnActive
+                            : styles.pillBtn
+                        }
+                        onClick={() => updateFilters({ group: "", action: "" })}
+                      >
+                        Tất cả
+                      </button>
+                      {activityGroups.map((group) => {
+                        const active = filters.group === group.key;
+                        return (
+                          <button
+                            key={group.key}
+                            type="button"
+                            className={
+                              active ? styles.pillBtnActive : styles.pillBtn
+                            }
+                            onClick={() => selectGroup(group.key)}
+                          >
+                            <span
+                              style={{
+                                width: 8,
+                                height: 8,
+                                borderRadius: "50%",
+                                background: active ? "#ffffff" : group.hex,
+                                flexShrink: 0,
+                              }}
+                            />
+                            {group.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
                     <div className={styles.pillRow}>
                       <span className={styles.pillLabel}>Kết quả:</span>
                       {(
@@ -922,14 +995,13 @@ export default function ActivityClient() {
                         showSearch
                         optionFilterProp="label"
                         className={styles.actionSelect}
-                        placeholder="Lọc theo hoạt động"
+                        placeholder={
+                          filters.group
+                            ? "Chọn thao tác trong nhóm..."
+                            : "Chọn hoạt động chi tiết..."
+                        }
                         value={filters.action || undefined}
-                        options={Object.entries(activityLabels).map(
-                          ([value, label]) => ({
-                            value,
-                            label,
-                          }),
-                        )}
+                        options={groupedActionOptions}
                         onChange={(value) =>
                           updateFilters({ action: value || "" })
                         }
@@ -1040,12 +1112,29 @@ export default function ActivityClient() {
                       {
                         title: "Hoạt động",
                         dataIndex: "action",
-                        width: 220,
-                        render: (value: string) => (
-                          <Typography.Text strong style={{ fontSize: 13 }}>
-                            {activityLabels[value] || value}
-                          </Typography.Text>
-                        ),
+                        width: 260,
+                        render: (value: string) => {
+                          const group = getActivityGroup(value);
+                          return (
+                            <Space direction="vertical" size={2}>
+                              {group && (
+                                <Tag
+                                  color={group.color}
+                                  style={{
+                                    margin: 0,
+                                    fontSize: 11,
+                                    lineHeight: "18px",
+                                  }}
+                                >
+                                  {group.label}
+                                </Tag>
+                              )}
+                              <Typography.Text strong style={{ fontSize: 13 }}>
+                                {activityLabels[value] || value}
+                              </Typography.Text>
+                            </Space>
+                          );
+                        },
                       },
                       {
                         title: "Đối tượng",
@@ -1291,9 +1380,19 @@ export default function ActivityClient() {
           <Space direction="vertical" size={14} className="w-full">
             <div className={styles.summaryStrip}>
               <div>
-                <div className={styles.summaryTitle}>
-                  {activityLabels[selected.action] || selected.action}
-                </div>
+                <Space size={8} wrap>
+                  {(() => {
+                    const group = getActivityGroup(selected.action);
+                    return group ? (
+                      <Tag color={group.color} style={{ margin: 0 }}>
+                        {group.label}
+                      </Tag>
+                    ) : null;
+                  })()}
+                  <span className={styles.summaryTitle}>
+                    {activityLabels[selected.action] || selected.action}
+                  </span>
+                </Space>
                 <div className={styles.summaryTime}>
                   {timeLabel(selected.createdAt)}
                 </div>

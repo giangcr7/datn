@@ -29,6 +29,11 @@ export class AuditQueryDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(600)
+  actions?: string;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(255)
   search?: string;
 

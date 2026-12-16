@@ -679,12 +679,33 @@ export class AuditService {
     }
   }
 
+  private parseActionFilter(
+    action?: string,
+    actions?: string,
+  ): Prisma.AuditLogWhereInput {
+    if (action?.trim()) return { action: action.trim() };
+    if (!actions?.trim()) return {};
+    const list = Array.from(
+      new Set(
+        actions
+          .split(',')
+          .map((item) => item.trim())
+          .filter((item) => /^[A-Z0-9_]{1,64}$/.test(item)),
+      ),
+    ).slice(0, 30);
+    if (!list.length) return {};
+    return list.length === 1 ? { action: list[0] } : { action: { in: list } };
+  }
+
   async findAll(
     actor: AuthActor,
     page = 1,
     limit = 20,
     action?: string,
-    filters: Pick<AuditQueryDto, 'search' | 'result' | 'from' | 'to'> = {},
+    filters: Pick<
+      AuditQueryDto,
+      'search' | 'result' | 'from' | 'to' | 'actions'
+    > = {},
   ) {
     this.assertReader(actor);
     const { skip, take } = pagination(page, limit);
@@ -698,7 +719,7 @@ export class AuditService {
       throw new BadRequestException('Khoảng thời gian tra cứu không hợp lệ');
     const search = filters.search?.trim();
     const where: Prisma.AuditLogWhereInput = {
-      ...(action ? { action } : {}),
+      ...this.parseActionFilter(action, filters.actions),
       institutionId: actor.institutionId,
       ...(filters.result ? { result: filters.result } : {}),
       ...(from || to ? { createdAt: { gte: from, lte: to } } : {}),
@@ -927,7 +948,7 @@ export class AuditService {
     }
     const where: Prisma.AuditLogWhereInput = {
       institutionId: actor.institutionId,
-      ...(query?.action ? { action: query.action } : {}),
+      ...this.parseActionFilter(query?.action, query?.actions),
       ...(query?.result ? { result: query.result } : {}),
     };
     const logs = await this.database.auditLog.findMany({
