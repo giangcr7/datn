@@ -3,6 +3,7 @@
 import PageTitle from "@/components/PageTitle";
 import ReportsPanel from "@/components/ReportsPanel";
 import SystemHealthPkiPanel from "@/components/SystemHealthPkiPanel";
+import styles from "@/components/DashboardAnalytics.module.css";
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -16,42 +17,92 @@ import {
   Progress,
   Row,
   Space,
-  Statistic,
   Table,
   Tag,
   Typography,
 } from "antd";
 import {
+  AreaChartOutlined,
   ArrowRightOutlined,
+  BarChartOutlined,
+  CalendarOutlined,
+  FileTextOutlined,
+  FolderOpenOutlined,
+  FundProjectionScreenOutlined,
+  PieChartOutlined,
   ReloadOutlined,
+  RiseOutlined,
   SafetyCertificateOutlined,
+  TeamOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
 import {
-  BarChart,
+  Area,
+  AreaChart,
   Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
 } from "recharts";
 import { getWorkspace, type WorkspaceUser } from "@/lib/workspace-access";
 import {
   dashboardBatchLink,
   dashboardTasks,
   dashboardTime,
-  type DashboardBatch,
   type DashboardIssued,
   type DashboardOverview,
 } from "@/lib/dashboard";
 
-const { Title, Text, Paragraph } = Typography;
+const { Text } = Typography;
+
 const diplomaStatuses: Record<string, { label: string; color: string }> = {
   ACTIVE: { label: "Đã phát hành", color: "green" },
   REVOKED: { label: "Đã thu hồi", color: "red" },
   SUPERSEDED: { label: "Đã thay thế", color: "default" },
 };
+
+const PIPELINE_COLORS = [
+  "#ef4444",
+  "#3b82f6",
+  "#8b5cf6",
+  "#06b6d4",
+  "#f59e0b",
+  "#10b981",
+];
+
+const SHORT_STAGE_LABELS: Record<string, string> = {
+  "Dòng dữ liệu cần rà soát": "Cần rà soát",
+  "Dòng sẵn sàng nhập": "Sẵn sàng nhập",
+  "Hồ sơ cần tạo văn bằng": "Chờ tạo nháp",
+  "Bản nháp cần hoàn thiện": "Hoàn thiện nháp",
+  "Hồ sơ chờ duyệt": "Chờ duyệt ký",
+  "Hồ sơ chờ blockchain": "Chờ blockchain",
+};
+
+const MAJOR_COLORS = [
+  "#0057d9",
+  "#1d70eb",
+  "#0284c7",
+  "#0ea5e9",
+  "#0d9488",
+  "#10b981",
+  "#6366f1",
+  "#8b5cf6",
+  "#f59e0b",
+  "#64748b",
+];
+
+function compactFileName(name: string) {
+  const clean = name.replace(/\.xlsx?$/i, "");
+  return clean.length > 22 ? clean.slice(0, 21) + "…" : clean;
+}
 
 export default function DashboardClient({
   user,
@@ -72,6 +123,7 @@ export default function DashboardClient({
     openTotal: number;
     affectedDiplomas: number;
   } | null>(null);
+
   const workspace = getWorkspace(user);
   const approver = workspace.kind === "approver";
   const data = initialOverview;
@@ -101,120 +153,231 @@ export default function DashboardClient({
       active = false;
     };
   }, []);
-  const indicators = [
-    { label: "Hồ sơ cấp văn bằng", value: stats?.totalRecords },
-    { label: "Văn bằng trong sổ", value: stats?.registered },
-    { label: "Ghi nhận trong tháng", value: stats?.registeredThisMonth },
-    { label: "Sinh viên", value: stats?.students },
+
+  const totalRecords = stats?.totalRecords ?? 0;
+  const registered = stats?.registered ?? 0;
+  const activeCount = stats?.active ?? 0;
+  const registeredPct =
+    totalRecords > 0 ? Math.min(100, Math.round((registered / totalRecords) * 100)) : 0;
+  const activePct =
+    registered > 0 ? Math.min(100, Math.round((activeCount / registered) * 100)) : 0;
+  const monthlyPct =
+    registered > 0
+      ? Math.min(100, Math.round(((stats?.registeredThisMonth ?? 0) / registered) * 100))
+      : 0;
+  const studentCoverage =
+    (stats?.students ?? 0) > 0
+      ? Math.min(100, Math.round((registered / (stats?.students || 1)) * 100))
+      : 0;
+
+  const kpiCards = [
+    {
+      label: "Hồ sơ văn bằng",
+      value: stats?.totalRecords,
+      sub: stats ? `${registeredPct}% đã vào sổ` : "Chưa tải",
+      pct: registeredPct,
+      color: "#0057d9",
+      bg: "#eaf2ff",
+      icon: <FileTextOutlined />,
+    },
+    {
+      label: "Văn bằng trong sổ",
+      value: stats?.registered,
+      sub: stats ? `${activePct}% hiệu lực` : "Chưa tải",
+      pct: activePct,
+      color: "#10b981",
+      bg: "#ecfdf5",
+      icon: <SafetyCertificateOutlined />,
+    },
+    {
+      label: "Ghi nhận tháng này",
+      value: stats?.registeredThisMonth,
+      sub: stats ? `${monthlyPct}% tổng sổ` : "Chưa tải",
+      pct: monthlyPct,
+      color: "#7c3aed",
+      bg: "#f3e8ff",
+      icon: <RiseOutlined />,
+    },
+    {
+      label: "Sinh viên",
+      value: stats?.students,
+      sub: stats ? `${studentCoverage}% đã cấp` : "Chưa tải",
+      pct: studentCoverage,
+      color: "#0284c7",
+      bg: "#e0f2fe",
+      icon: <TeamOutlined />,
+    },
+  ];
+
+  const statusDistribution = stats
+    ? [
+        { name: "Đang hiệu lực", value: stats.active, color: "#10b981" },
+        { name: "Hồ sơ nháp", value: stats.draftRecords, color: "#3b82f6" },
+        {
+          name: "Chờ blockchain",
+          value: stats.pendingAnchoring,
+          color: "#f59e0b",
+        },
+        { name: "Đã thay thế", value: stats.replaced, color: "#64748b" },
+        { name: "Đã thu hồi", value: stats.revoked, color: "#ef4444" },
+      ]
+    : [];
+  const donutData = statusDistribution.filter((item) => item.value > 0);
+  const donutTotal = statusDistribution.reduce((sum, item) => sum + item.value, 0);
+
+  const tasks = dashboardTasks(data, approver);
+  const pipelineChartData = tasks.map((task, idx) => ({
+    shortName: SHORT_STAGE_LABELS[task.label] || task.label,
+    fullName: task.label,
+    value: task.value ?? 0,
+    href: task.href,
+    color: PIPELINE_COLORS[idx % PIPELINE_COLORS.length],
+  }));
+
+  const yearChartData = [...(data?.byYear || [])].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+
+  const batchChartData = (data?.imports.batches || []).slice(0, 8).map((batch) => ({
+    id: batch.id,
+    name: compactFileName(batch.fileName),
+    fullName: batch.fileName,
+    needsReview: batch.needsReview,
+    ready: batch.ready,
+    graduationOnly: batch.graduationOnly,
+    prepare: batch.prepare,
+    href: dashboardBatchLink(batch),
+  }));
+
+  const exceptionItems = [
+    ...(approver
+      ? [
+          {
+            label: "Thay thế đang soạn",
+            value: stats?.replacementDrafts,
+            color: "#3b82f6",
+            href: "/pending?view=replacements",
+          },
+          {
+            label: "Thay thế chờ duyệt",
+            value: stats?.replacementRequested,
+            color: "#f59e0b",
+            href: "/pending?view=replacements&stage=REQUESTED",
+          },
+          {
+            label: "Thay thế từ chối",
+            value: stats?.replacementRejected,
+            color: "#ef4444",
+            href: "/pending?view=replacements&stage=REJECTED",
+          },
+          {
+            label: "Đang bổ sung",
+            value: stats?.reopenedDrafts,
+            color: "#0ea5e9",
+            href: "/pending?view=rejected&stage=DRAFT",
+          },
+        ]
+      : []),
+    {
+      label: "Hồ sơ từ chối",
+      value: stats?.rejectedRecords,
+      color: "#f97316",
+      href: approver ? "/pending?view=rejected" : undefined,
+    },
   ];
 
   return (
     <div className="workspace-page">
-      <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
+      <div className={styles.heroBar}>
         <div>
           <PageTitle>Tổng quan</PageTitle>
-          <Text type="secondary">
-            Cập nhật: {dashboardTime(data?.generatedAt)} (giờ Việt Nam)
-          </Text>
+          <div className={styles.heroMeta}>
+            <span className={styles.liveDot} aria-hidden="true" />
+            <span>Cập nhật: {dashboardTime(data?.generatedAt)}</span>
+          </div>
         </div>
         <Button
+          type="primary"
+          ghost
           icon={<ReloadOutlined />}
           loading={refreshing}
           onClick={() => startRefresh(() => router.refresh())}
         >
-          Làm mới dữ liệu
+          Làm mới
         </Button>
       </div>
+
       {loadError && (
         <Alert
           type="error"
           showIcon
-          className="mb-6"
-          title="Chưa tải được Tổng quan"
-          description="Không thể lấy số liệu hiện tại. Các ô chưa có dữ liệu hiển thị —, không phải 0. Anh có thể làm mới để thử lại."
+          className="mb-5"
+          title="Chưa tải được số liệu tổng quan"
+          description="Nhấn Làm mới để thử kết nối lại."
         />
       )}
-      {workspace.kind === "admin" && <SystemHealthPkiPanel isAdmin />}
-      <Row gutter={[16, 16]} className="mb-4">
-        {indicators.map((indicator) => (
-          <Col xs={24} sm={12} xl={6} key={indicator.label}>
-            <Card>
-              <Statistic
-                title={indicator.label}
-                value={indicator.value ?? "—"}
-                styles={{ content: { color: workspace.color } }}
-              />
-            </Card>
-          </Col>
-        ))}
-      </Row>
-      <Space wrap className="mb-6">
-        {approver && (
-          <>
-            <Link href="/pending?view=replacements">
-              <Tag color="blue">
-                Thay thế đang soạn: {stats?.replacementDrafts ?? "—"}
-              </Tag>
-            </Link>
-            <Link href="/pending?view=replacements&stage=REQUESTED">
-              <Tag color="orange">
-                Thay thế chờ duyệt: {stats?.replacementRequested ?? "—"}
-              </Tag>
-            </Link>
-          </>
-        )}
-        {approver && (
-          <Link href="/pending?view=replacements&stage=REJECTED">
-            <Tag color="red">
-              Thay thế bị từ chối: {stats?.replacementRejected ?? "—"}
-            </Tag>
-          </Link>
-        )}
-        <Tag color="green">Đang hiệu lực: {stats?.active ?? "—"}</Tag>
-        <Tag color="red">Đã thu hồi: {stats?.revoked ?? "—"}</Tag>
-        <Tag>Đã thay thế: {stats?.replaced ?? "—"}</Tag>
-        <Tag>Hồ sơ nháp: {stats?.draftRecords ?? "—"}</Tag>
-        {approver && (
-          <Link href="/pending?view=rejected&stage=DRAFT">
-            <Tag color="blue">
-              Đang bổ sung: {stats?.reopenedDrafts ?? "—"} · Xử lý
-            </Tag>
-          </Link>
-        )}
-        {approver ? (
-          <Link href="/pending?view=rejected">
-            <Tag color="orange">
-              Đã từ chối: {stats?.rejectedRecords ?? "—"} · Xử lý
-            </Tag>
-          </Link>
-        ) : (
-          <Tag>Đã từ chối: {stats?.rejectedRecords ?? "—"}</Tag>
-        )}
-      </Space>
 
-      <Title level={4} className="mb-3">
-        {approver ? "Việc cần xử lý" : "Theo dõi phát hành"}
-      </Title>
-      <Row gutter={[16, 16]} className="mb-6">
-        {dashboardTasks(data, approver).map((task) => (
-          <Col xs={24} md={12} xl={8} key={task.label}>
-            <Card style={{ height: "100%" }}>
-              <Statistic title={task.label} value={task.value ?? "—"} />
-              <Paragraph type="secondary" style={{ marginTop: 12 }}>
-                {task.description}
-              </Paragraph>
-              <Link href={task.href}>
-                <Button icon={<ArrowRightOutlined />}>Mở chức năng</Button>
-              </Link>
+      {!!stats?.failedTransactions && (
+        <Alert
+          type="warning"
+          showIcon
+          className="mb-5"
+          title={`${stats.failedTransactions} giao dịch blockchain lỗi đồng bộ`}
+          action={
+            <Link href="/explorer">
+              <Button size="small" type="primary" ghost>
+                Kiểm tra
+              </Button>
+            </Link>
+          }
+        />
+      )}
+
+      {workspace.kind === "admin" && <SystemHealthPkiPanel isAdmin />}
+
+      {/* Row 1: Visual KPI Cards */}
+      <Row gutter={[16, 16]} className="mb-5">
+        {kpiCards.map((item) => (
+          <Col xs={24} sm={12} xl={6} key={item.label}>
+            <Card className={styles.kpiCard} styles={{ body: { padding: 18 } }}>
+              <div className={styles.kpiTop}>
+                <div>
+                  <span className={styles.kpiLabel}>{item.label}</span>
+                  <div className={styles.kpiValue}>
+                    {item.value != null
+                      ? item.value.toLocaleString("vi-VN")
+                      : "—"}
+                  </div>
+                </div>
+                <span
+                  className={styles.kpiIcon}
+                  style={{ background: item.bg, color: item.color }}
+                  aria-hidden="true"
+                >
+                  {item.icon}
+                </span>
+              </div>
+              <div className={styles.kpiFooter}>
+                <div className={styles.kpiTrack}>
+                  <div
+                    className={styles.kpiFill}
+                    style={{ width: `${item.pct}%`, background: item.color }}
+                  />
+                </div>
+                <span className={styles.kpiSub}>{item.sub}</span>
+              </div>
             </Card>
           </Col>
         ))}
       </Row>
+
+      {/* Compact AI Risk Gauge Banner */}
       {aiSummary && (
         <Card
-          className="mb-6"
+          className="mb-5"
           size="small"
           style={{
+            borderRadius: 14,
             borderColor:
               aiSummary.critical > 0
                 ? "#ffa39e"
@@ -229,18 +392,18 @@ export default function DashboardClient({
                   : "#f6ffed",
           }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
+          <div className={styles.healthStrip}>
+            <div className={styles.healthLeft}>
               <Progress
                 type="circle"
                 percent={aiSummary.healthScore}
-                size={54}
+                size={48}
                 strokeColor={
                   aiSummary.healthScore >= 85
-                    ? "#52c41a"
+                    ? "#10b981"
                     : aiSummary.healthScore >= 65
-                      ? "#faad14"
-                      : "#ff4d4f"
+                      ? "#f59e0b"
+                      : "#ef4444"
                 }
               />
               <div>
@@ -248,31 +411,28 @@ export default function DashboardClient({
                   {aiSummary.critical > 0 || aiSummary.high > 0 ? (
                     <WarningOutlined style={{ color: "#cf1322" }} />
                   ) : (
-                    <SafetyCertificateOutlined style={{ color: "#389e0d" }} />
+                    <SafetyCertificateOutlined style={{ color: "#15803d" }} />
                   )}
-                  <Text strong>
-                    Phát hiện bất thường & Cảnh báo rủi ro · Chỉ số an toàn vận
-                    hành {aiSummary.healthScore}/100
-                  </Text>
+                  <Text strong>An toàn vận hành</Text>
                   {aiSummary.critical > 0 && (
                     <Tag color="red">{aiSummary.critical} Critical</Tag>
                   )}
                   {aiSummary.high > 0 && (
                     <Tag color="volcano">{aiSummary.high} High</Tag>
                   )}
-                  {aiSummary.openTotal === 0 && (
-                    <Tag color="green">Không có cảnh báo mở</Tag>
+                  {aiSummary.openTotal > 0 ? (
+                    <Tag color="gold">
+                      {aiSummary.openTotal} cảnh báo / {aiSummary.affectedDiplomas} hồ sơ
+                    </Tag>
+                  ) : (
+                    <Tag color="green">Ổn định · 0 cảnh báo</Tag>
                   )}
                 </Space>
-                <div className="text-xs text-slate-600 mt-1">
-                  {aiSummary.openTotal > 0
-                    ? `${aiSummary.openTotal} cảnh báo mở trên ${aiSummary.affectedDiplomas} hồ sơ văn bằng.`
-                    : "Hệ thống vận hành ổn định."}
-                </div>
               </div>
             </div>
             <Link href="/anomalies">
               <Button
+                size="small"
                 type={
                   aiSummary.critical > 0 || aiSummary.high > 0
                     ? "primary"
@@ -281,83 +441,340 @@ export default function DashboardClient({
                 danger={aiSummary.critical > 0}
                 icon={<ArrowRightOutlined />}
               >
-                Xem cảnh báo rủi ro
+                Cảnh báo rủi ro
               </Button>
             </Link>
           </div>
         </Card>
       )}
-      {!!stats?.failedTransactions && (
-        <Alert
-          type="warning"
-          showIcon
-          className="mb-6"
-          title={`${stats.failedTransactions} giao dịch lỗi đồng bộ`}
-          action={
-            <Link href="/explorer">
-              <Button size="small">Xem giao dịch</Button>
-            </Link>
-          }
-        />
-      )}
 
-      {approver && (
-        <Card
-          title="Đợt hồ sơ cần xử lý"
-          className="mb-6"
-          extra={<Link href="/import">Xem các đợt</Link>}
-        >
-          <Table<DashboardBatch>
-            rowKey="id"
-            size="small"
-            dataSource={data?.imports.batches || []}
-            pagination={false}
-            scroll={{ x: 780 }}
-            locale={{ emptyText }}
-            columns={[
-              { title: "Tệp dữ liệu", dataIndex: "fileName", ellipsis: true },
-              { title: "Cần rà soát", dataIndex: "needsReview", width: 100 },
-              { title: "Chờ nhập", dataIndex: "ready", width: 90 },
-              {
-                title: "Chờ tạo nháp",
-                dataIndex: "graduationOnly",
-                width: 110,
-              },
-              { title: "Bản nháp", dataIndex: "prepare", width: 90 },
-              {
-                title: "Thao tác",
-                key: "open",
-                width: 110,
-                render: (_, batch) => (
-                  <Link href={dashboardBatchLink(batch)}>
-                    <Button size="small">Mở đợt</Button>
-                  </Link>
-                ),
-              },
-            ]}
-          />
-        </Card>
-      )}
-
-      <Title level={4} className="mb-3">Báo cáo cơ bản</Title>
-      <Row gutter={[16, 16]} className="mb-6">
+      {/* Row 2: Area Trend Chart + Status Donut Chart */}
+      <Row gutter={[16, 16]} className="mb-5">
         <Col xs={24} lg={14}>
           <Card
-            title="Ghi nhận phát hành trong 6 tháng gần nhất"
-            style={{ height: "100%" }}
+            className={styles.chartCard}
+            title={
+              <div className={styles.cardTitleRow}>
+                <span className={styles.cardTitleIcon}>
+                  <AreaChartOutlined />
+                </span>
+                <span>Xu hướng phát hành (6 tháng)</span>
+              </div>
+            }
+            extra={
+              !!stats?.undatedRegistrations && (
+                <Tag color="default">
+                  +{stats.undatedRegistrations} chưa có ngày
+                </Tag>
+              )
+            }
+          >
+            {data?.byMonth.length ? (
+              <div style={{ width: "100%", height: 270 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart
+                    data={data.byMonth}
+                    margin={{ top: 10, right: 16, left: -12, bottom: 0 }}
+                  >
+                    <defs>
+                      <linearGradient id="dashTrendFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#0068ff" stopOpacity={0.28} />
+                        <stop offset="95%" stopColor="#0068ff" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#edf2f7" />
+                    <XAxis
+                      dataKey="month"
+                      tick={{ fontSize: 12, fill: "#64748b" }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tick={{ fontSize: 12, fill: "#64748b" }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: 10,
+                        border: "1px solid #e2e8f0",
+                        boxShadow: "0 8px 24px rgba(15,35,66,0.1)",
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="value"
+                      name="Văn bằng phát hành"
+                      stroke="#0057d9"
+                      strokeWidth={2.5}
+                      fill="url(#dashTrendFill)"
+                      dot={{ r: 4, fill: "#0057d9", strokeWidth: 2, stroke: "#ffffff" }}
+                      activeDot={{ r: 6 }}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <Empty description={emptyText} />
+            )}
+          </Card>
+        </Col>
+
+        <Col xs={24} lg={10}>
+          <Card
+            className={styles.chartCard}
+            title={
+              <div className={styles.cardTitleRow}>
+                <span className={styles.cardTitleIcon}>
+                  <PieChartOutlined />
+                </span>
+                <span>Cơ cấu trạng thái văn bằng</span>
+              </div>
+            }
+          >
+            {donutData.length ? (
+              <>
+                <div className={styles.donutWrap}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={donutData}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={62}
+                        outerRadius={92}
+                        paddingAngle={3}
+                      >
+                        {donutData.map((entry) => (
+                          <Cell key={entry.name} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        contentStyle={{
+                          borderRadius: 10,
+                          border: "1px solid #e2e8f0",
+                        }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className={styles.donutCenter}>
+                    <span className={styles.donutCenterNum}>
+                      {donutTotal.toLocaleString("vi-VN")}
+                    </span>
+                    <span className={styles.donutCenterLabel}>Tổng bản ghi</span>
+                  </div>
+                </div>
+                <div className={styles.legendGrid}>
+                  {statusDistribution.map((item) => (
+                    <div key={item.name} className={styles.legendItem}>
+                      <span className={styles.legendLeft}>
+                        <span
+                          className={styles.legendDot}
+                          style={{ background: item.color }}
+                        />
+                        <span>{item.name}</span>
+                      </span>
+                      <span className={styles.legendCount}>{item.value}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <Empty description={emptyText} />
+            )}
+          </Card>
+        </Col>
+      </Row>
+
+      {/* Row 3: Pipeline Chart (replaces text task cards) + By-Year Column Chart (replaces year table) */}
+      <Row gutter={[16, 16]} className="mb-5">
+        <Col xs={24} lg={13}>
+          <Card
+            className={styles.chartCard}
+            title={
+              <div className={styles.cardTitleRow}>
+                <span className={styles.cardTitleIcon}>
+                  <FundProjectionScreenOutlined />
+                </span>
+                <span>
+                  {approver ? "Tiến độ xử lý hồ sơ" : "Theo dõi phát hành"}
+                </span>
+              </div>
+            }
+            extra={
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                Bấm từng bước để xử lý
+              </Text>
+            }
           >
             {data ? (
-              <div style={{ width: "100%", height: 250 }}>
+              <>
+                <div
+                  style={{
+                    width: "100%",
+                    height: Math.max(170, pipelineChartData.length * 36),
+                  }}
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={pipelineChartData}
+                      layout="vertical"
+                      margin={{ top: 4, right: 24, left: 4, bottom: 4 }}
+                    >
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        horizontal={false}
+                        stroke="#edf2f7"
+                      />
+                      <XAxis
+                        type="number"
+                        allowDecimals={false}
+                        tick={{ fontSize: 12, fill: "#64748b" }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="shortName"
+                        width={118}
+                        tick={{ fontSize: 12, fill: "#334155" }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        formatter={(val) => [val, "Số lượng"]}
+                        labelFormatter={(_, payload) =>
+                          payload?.[0]?.payload?.fullName || ""
+                        }
+                        contentStyle={{
+                          borderRadius: 10,
+                          border: "1px solid #e2e8f0",
+                        }}
+                      />
+                      <Bar
+                        dataKey="value"
+                        radius={[0, 8, 8, 0]}
+                        barSize={20}
+                        cursor="pointer"
+                        onClick={(entry) => {
+                          const target = (entry as { href?: string })?.href;
+                          if (target) router.push(target);
+                        }}
+                      >
+                        {pipelineChartData.map((item) => (
+                          <Cell key={item.shortName} fill={item.color} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <div className={styles.stageGrid}>
+                  {pipelineChartData.map((stage) => (
+                    <Link
+                      key={stage.shortName}
+                      href={stage.href}
+                      className={styles.stageChip}
+                    >
+                      <span className={styles.stageChipLabel}>
+                        <span
+                          className={styles.legendDot}
+                          style={{ background: stage.color }}
+                        />
+                        <span>{stage.shortName}</span>
+                      </span>
+                      <span className={styles.stageChipValue}>
+                        {stage.value}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+
+                <div className={styles.exceptionStrip}>
+                  {exceptionItems.map((item) =>
+                    item.href ? (
+                      <Link
+                        key={item.label}
+                        href={item.href}
+                        className={styles.exceptionPill}
+                      >
+                        <span
+                          className={styles.legendDot}
+                          style={{ background: item.color }}
+                        />
+                        <span>{item.label}:</span>
+                        <strong>{item.value ?? "—"}</strong>
+                      </Link>
+                    ) : (
+                      <span key={item.label} className={styles.exceptionPill}>
+                        <span
+                          className={styles.legendDot}
+                          style={{ background: item.color }}
+                        />
+                        <span>{item.label}:</span>
+                        <strong>{item.value ?? "—"}</strong>
+                      </span>
+                    ),
+                  )}
+                </div>
+              </>
+            ) : (
+              <Empty description={emptyText} />
+            )}
+          </Card>
+        </Col>
+
+        <Col xs={24} lg={11}>
+          <Card
+            className={styles.chartCard}
+            title={
+              <div className={styles.cardTitleRow}>
+                <span className={styles.cardTitleIcon}>
+                  <CalendarOutlined />
+                </span>
+                <span>Văn bằng theo năm tốt nghiệp</span>
+              </div>
+            }
+          >
+            {yearChartData.length ? (
+              <div style={{ width: "100%", height: 280 }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.byMonth} margin={{ left: 0, right: 16 }}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="month" />
-                    <YAxis allowDecimals={false} />
-                    <Tooltip />
+                  <BarChart
+                    data={yearChartData}
+                    margin={{ top: 10, right: 12, left: -12, bottom: 4 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="#edf2f7"
+                    />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fontSize: 12, fill: "#475569" }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tick={{ fontSize: 12, fill: "#64748b" }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: 10,
+                        border: "1px solid #e2e8f0",
+                      }}
+                    />
                     <Bar
                       dataKey="value"
                       name="Văn bằng"
-                      fill={workspace.color}
+                      fill="#0057d9"
+                      radius={[8, 8, 0, 0]}
+                      maxBarSize={44}
                     />
                   </BarChart>
                 </ResponsiveContainer>
@@ -365,89 +782,209 @@ export default function DashboardClient({
             ) : (
               <Empty description={emptyText} />
             )}
-            {!!stats?.undatedRegistrations && (
-              <Text type="secondary">
-                {stats.undatedRegistrations} văn bằng chưa có thời điểm xác
-                nhận, không đưa vào báo cáo tháng.
-              </Text>
-            )}
           </Card>
         </Col>
-        <Col xs={24} lg={10}>
-          <Card title="Theo năm tốt nghiệp" style={{ height: "100%" }}>
-            <Table
-              rowKey="name"
-              size="small"
-              dataSource={data?.byYear || []}
-              locale={{ emptyText }}
-              pagination={{
-                pageSize: 5,
-                hideOnSinglePage: true,
-                showSizeChanger: false,
-              }}
-              columns={[
-                { title: "Năm tốt nghiệp", dataIndex: "name" },
-                { title: "Văn bằng", dataIndex: "value", align: "right" },
-              ]}
-            />
-          </Card>
-        </Col>
-        <Col span={24}>
-          <Card title="Văn bằng theo ngành">
+      </Row>
+
+      {/* Row 4: By Major Chart + Stacked Batch Bottleneck Chart */}
+      <Row gutter={[16, 16]} className="mb-5">
+        <Col xs={24} lg={approver && batchChartData.length ? 13 : 24}>
+          <Card
+            className={styles.chartCard}
+            title={
+              <div className={styles.cardTitleRow}>
+                <span className={styles.cardTitleIcon}>
+                  <BarChartOutlined />
+                </span>
+                <span>Phân bổ theo ngành đào tạo</span>
+              </div>
+            }
+            extra={
+              !!data &&
+              data.byMajor.length > 10 && (
+                <Tag color="blue">Top 10 ngành</Tag>
+              )
+            }
+          >
             {data?.byMajor.length ? (
               <div
                 style={{
                   width: "100%",
-                  height: Math.max(240, Math.min(data.byMajor.length, 10) * 40),
+                  height: Math.max(240, Math.min(data.byMajor.length, 10) * 36),
                 }}
               >
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={data.byMajor.slice(0, 10)}
                     layout="vertical"
-                    margin={{ right: 30 }}
+                    margin={{ top: 4, right: 24, left: 4, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis type="number" allowDecimals={false} />
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      horizontal={false}
+                      stroke="#edf2f7"
+                    />
+                    <XAxis
+                      type="number"
+                      allowDecimals={false}
+                      tick={{ fontSize: 12, fill: "#64748b" }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
                     <YAxis
                       type="category"
                       dataKey="name"
-                      width={165}
-                      tick={{ fontSize: 12 }}
+                      width={150}
+                      tick={{ fontSize: 12, fill: "#334155" }}
+                      axisLine={false}
+                      tickLine={false}
                     />
-                    <Tooltip />
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: 10,
+                        border: "1px solid #e2e8f0",
+                      }}
+                    />
                     <Bar
                       dataKey="value"
                       name="Văn bằng"
-                      fill={workspace.color}
-                    />
+                      radius={[0, 8, 8, 0]}
+                      barSize={20}
+                    >
+                      {data.byMajor.slice(0, 10).map((entry, idx) => (
+                        <Cell
+                          key={entry.name}
+                          fill={MAJOR_COLORS[idx % MAJOR_COLORS.length]}
+                        />
+                      ))}
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             ) : (
               <Empty description={emptyText} />
             )}
-            {!!data && data.byMajor.length > 10 && (
-              <Text type="secondary">
-                Hiển thị 10 ngành có nhiều văn bằng nhất.
-              </Text>
-            )}
           </Card>
         </Col>
+
+        {approver && !!batchChartData.length && (
+          <Col xs={24} lg={11}>
+            <Card
+              className={styles.chartCard}
+              title={
+                <div className={styles.cardTitleRow}>
+                  <span className={styles.cardTitleIcon}>
+                    <FolderOpenOutlined />
+                  </span>
+                  <span>Đợt nhập hồ sơ cần xử lý</span>
+                </div>
+              }
+              extra={<Link href="/import">Tất cả đợt</Link>}
+            >
+              <div
+                style={{
+                  width: "100%",
+                  height: Math.max(220, batchChartData.length * 42),
+                }}
+              >
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={batchChartData}
+                    layout="vertical"
+                    margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      horizontal={false}
+                      stroke="#edf2f7"
+                    />
+                    <XAxis
+                      type="number"
+                      allowDecimals={false}
+                      tick={{ fontSize: 12, fill: "#64748b" }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={126}
+                      tick={{ fontSize: 11.5, fill: "#334155" }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      labelFormatter={(_, payload) =>
+                        payload?.[0]?.payload?.fullName || ""
+                      }
+                      contentStyle={{
+                        borderRadius: 10,
+                        border: "1px solid #e2e8f0",
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Bar
+                      dataKey="needsReview"
+                      name="Rà soát"
+                      stackId="batch"
+                      fill="#ef4444"
+                    />
+                    <Bar
+                      dataKey="ready"
+                      name="Chờ nhập"
+                      stackId="batch"
+                      fill="#3b82f6"
+                    />
+                    <Bar
+                      dataKey="graduationOnly"
+                      name="Tạo nháp"
+                      stackId="batch"
+                      fill="#8b5cf6"
+                    />
+                    <Bar
+                      dataKey="prepare"
+                      name="Bản nháp"
+                      stackId="batch"
+                      fill="#f59e0b"
+                      radius={[0, 6, 6, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className={styles.batchQuickList}>
+                {batchChartData.map((batch) => (
+                  <Link
+                    key={batch.id}
+                    href={batch.href}
+                    className={styles.batchPill}
+                    title={batch.fullName}
+                  >
+                    <span>{batch.name}</span>
+                    <ArrowRightOutlined />
+                  </Link>
+                ))}
+              </div>
+            </Card>
+          </Col>
+        )}
       </Row>
 
+      {/* Row 5: Interactive Visual Reports Studio */}
       <ReportsPanel />
+
+      {/* Row 6: Compact Recent Ledger */}
       <Card
+        className={styles.chartCard}
+        style={{ marginBottom: 24 }}
         title="Văn bằng ghi nhận gần đây"
-        className="mb-6"
-        extra={<Link href="/certificates">Mở sổ văn bằng</Link>}
+        extra={<Link href="/certificates">Mở sổ văn bằng →</Link>}
       >
         <Table<DashboardIssued>
           rowKey="id"
           size="small"
           dataSource={data?.recentIssued || []}
           pagination={false}
-          scroll={{ x: 760 }}
+          scroll={{ x: 720 }}
           locale={{ emptyText }}
           columns={[
             {
