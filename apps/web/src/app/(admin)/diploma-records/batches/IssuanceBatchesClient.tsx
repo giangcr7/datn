@@ -562,6 +562,10 @@ function BatchDetail({ id }: { id: string }) {
     setRevision((value) => value + 1);
   }
   const [operationError, setOperationError] = useState("");
+  const [signingProgress, setSigningProgress] = useState<{
+    processed: number;
+    total: number;
+  } | null>(null);
   const [liveProgress, setLiveProgress] = useState<{
     total: number;
     ready: number;
@@ -573,9 +577,11 @@ function BatchDetail({ id }: { id: string }) {
     inProgress: boolean;
   } | null>(null);
 
+  const isSigningActive = signingProgress !== null;
+
   useEffect(() => {
     const anchorPending = detail?.summary?.ANCHOR_PENDING ?? 0;
-    if (!anchorPending) {
+    if (!anchorPending && !isSigningActive) {
       setLiveProgress(null);
       return;
     }
@@ -590,7 +596,7 @@ function BatchDetail({ id }: { id: string }) {
         const data = await res.json();
         if (!active) return;
         setLiveProgress(data);
-        if (!data.inProgress) {
+        if (!data.inProgress && !isSigningActive) {
           setRevision((v) => v + 1);
         }
       } catch {
@@ -598,37 +604,74 @@ function BatchDetail({ id }: { id: string }) {
       }
     };
     void poll();
-    const timer = window.setInterval(() => void poll(), 3500);
+    const timer = window.setInterval(() => void poll(), 1500);
     return () => {
       active = false;
       window.clearInterval(timer);
     };
-  }, [id, detail?.summary?.ANCHOR_PENDING]);
+  }, [id, detail?.summary?.ANCHOR_PENDING, isSigningActive]);
 
   async function quickPublishAllReady() {
     setBusy(true);
     setError("");
     setOperationError("");
+    const chunkSize = 100;
+    const allResults: WorkflowResult[] = [];
+    let totalProcessed = 0;
+    let totalSucceeded = 0;
+    let initialTotalReady = detail?.summary?.ready || 0;
     try {
-      const response = await workflowJson<{
-        total: number;
-        succeeded: number;
-        failed: number;
-        results: WorkflowResult[];
-      }>(endpoint + "/" + encodeURIComponent(id) + "/quick-publish", {
-        method: "POST",
-      });
-      if (response.total === 0) {
-        message.info("Không có hồ sơ nào sẵn sàng để ký phát hành ngay.");
-      } else {
-        message.success(
-          `Đã ký số & đưa ${response.succeeded}/${response.total} văn bằng vào hàng đợi neo Blockchain.`,
+      while (true) {
+        const response = await workflowJson<{
+          total: number;
+          totalReady?: number;
+          remainingReady?: number;
+          succeeded: number;
+          failed: number;
+          results: WorkflowResult[];
+        }>(
+          endpoint +
+            "/" +
+            encodeURIComponent(id) +
+            "/quick-publish?limit=" +
+            chunkSize,
+          {
+            method: "POST",
+          },
         );
-        setResults(response.results);
+        if (totalProcessed === 0 && response.total === 0) {
+          message.info("Không có hồ sơ nào sẵn sàng để ký phát hành ngay.");
+          return;
+        }
+        if (response.totalReady && response.totalReady > initialTotalReady) {
+          initialTotalReady = totalProcessed + response.totalReady;
+        }
+        totalProcessed += response.total;
+        totalSucceeded += response.succeeded;
+        allResults.push(...response.results);
+        setSigningProgress({
+          processed: totalProcessed,
+          total: Math.max(initialTotalReady, totalProcessed),
+        });
+        if (
+          !response.remainingReady ||
+          response.remainingReady <= 0 ||
+          response.succeeded === 0
+        ) {
+          break;
+        }
       }
+      message.success(
+        `Đã ký số & đưa ${totalSucceeded}/${totalProcessed} văn bằng vào hàng đợi neo Blockchain.`,
+      );
+      setResults(allResults);
     } catch (cause) {
+      if (allResults.length > 0) {
+        setResults(allResults);
+      }
       setOperationError(errorText(cause));
     } finally {
+      setSigningProgress(null);
       setBusy(false);
       refresh();
     }
@@ -904,6 +947,41 @@ function BatchDetail({ id }: { id: string }) {
               </div>
             }
           />
+          {signingProgress && (
+            <Card
+              size="small"
+              className="mb-4"
+              style={{
+                marginBottom: 16,
+                borderColor: "#b7eb8f",
+                background: "#f6ffed",
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <Typography.Text strong>
+                  Đang tạo & ký số PDF theo cụm: {signingProgress.processed}/
+                  {signingProgress.total} hồ sơ
+                </Typography.Text>
+                <Tag color="processing">
+                  Đang đẩy song song sang hàng đợi Blockchain
+                </Tag>
+              </div>
+              <Progress
+                percent={
+                  signingProgress.total > 0
+                    ? Math.min(
+                        100,
+                        Math.round(
+                          (signingProgress.processed / signingProgress.total) *
+                            100,
+                        ),
+                      )
+                    : 0
+                }
+                status="active"
+              />
+            </Card>
+          )}
           {liveProgress && (liveProgress.inProgress || liveProgress.anchorPending > 0) && (
             <Card
               size="small"

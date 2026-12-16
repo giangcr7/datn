@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { DegreeType, Prisma } from '../generated/prisma/client';
@@ -50,6 +51,7 @@ import {
   replacementSource,
   queueReplacementRevocation,
 } from './replacement-state';
+import { OutboxService } from '../outbox/outbox.service';
 
 type BulkAction = 'submit' | 'approve' | 'reject';
 type BulkResult = {
@@ -65,6 +67,7 @@ export class CertService {
   constructor(
     private readonly database: DatabaseService,
     private readonly pdfSignatures?: PdfSignatureService,
+    @Optional() private readonly outbox?: OutboxService,
   ) {}
 
   private staff(actor: AuthActor) {
@@ -417,38 +420,56 @@ export class CertService {
       throw new BadRequestException(
         'Lý do từ chối phải có từ 1 đến 2000 ký tự',
       );
-    const results: BulkResult[] = [];
-    for (const uuid of diplomaIds) {
-      try {
-        if (action === 'submit') await this.submitDraft(uuid, undefined, actor);
-        else if (action === 'approve') await this.approveCert(uuid, actor, ip);
-        else await this.rejectCert(uuid, reason!.trim(), actor, ip);
-        results.push({
-          uuid,
-          success: true,
-          status:
-            action === 'submit'
-              ? 'PENDING'
-              : action === 'approve'
-                ? 'ANCHOR_PENDING'
-                : 'REJECTED',
-        });
-      } catch (error) {
-        if (!(error instanceof HttpException))
-          this.logger.error(
-            'Bulk diploma operation failed',
-            error instanceof Error ? error.stack : String(error),
-          );
-        results.push({
-          uuid,
-          success: false,
-          error:
-            error instanceof HttpException
-              ? error.message
-              : 'Không xử lý được hồ sơ; vui lòng thử lại hoặc liên hệ quản trị',
-        });
+    const results = new Array<BulkResult>(diplomaIds.length);
+    const maxWorkers =
+      this.database instanceof DatabaseService
+        ? Math.min(
+            diplomaIds.length,
+            Math.max(
+              1,
+              Math.min(Number(process.env.BATCH_SIGN_CONCURRENCY || 6), 12),
+            ),
+          )
+        : 1;
+    let cursor = 0;
+    const runWorker = async () => {
+      while (cursor < diplomaIds.length) {
+        const index = cursor++;
+        const uuid = diplomaIds[index];
+        try {
+          if (action === 'submit')
+            await this.submitDraft(uuid, undefined, actor);
+          else if (action === 'approve')
+            await this.approveCert(uuid, actor, ip);
+          else await this.rejectCert(uuid, reason!.trim(), actor, ip);
+          results[index] = {
+            uuid,
+            success: true,
+            status:
+              action === 'submit'
+                ? 'PENDING'
+                : action === 'approve'
+                  ? 'ANCHOR_PENDING'
+                  : 'REJECTED',
+          };
+        } catch (error) {
+          if (!(error instanceof HttpException))
+            this.logger.error(
+              'Bulk diploma operation failed',
+              error instanceof Error ? error.stack : String(error),
+            );
+          results[index] = {
+            uuid,
+            success: false,
+            error:
+              error instanceof HttpException
+                ? error.message
+                : 'Không xử lý được hồ sơ; vui lòng thử lại hoặc liên hệ quản trị',
+          };
+        }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: maxWorkers }, () => runWorker()));
     const succeeded = results.filter((result) => result.success).length;
     return {
       success: true,
@@ -761,7 +782,7 @@ export class CertService {
     },
   ) {
     this.approver(actor);
-    return this.database.$transaction(async (transaction) => {
+    const approved = await this.database.$transaction(async (transaction) => {
       const authority = await transaction.campus.findFirst({
         where: {
           id: actor.campusId,
@@ -986,6 +1007,8 @@ export class CertService {
         message: 'Đã phê duyệt trong database; đang chờ Fabric xác nhận',
       };
     });
+    this.outbox?.trigger();
+    return approved;
   }
 
   signExistingRequest(_uuid: string, actor: AuthActor) {
@@ -1080,7 +1103,7 @@ export class CertService {
 
   async revoke(uuid: string, reason: string, actor: AuthActor, ip?: string) {
     this.approver(actor);
-    return this.database.$transaction(async (transaction) => {
+    const revoked = await this.database.$transaction(async (transaction) => {
       await transaction.$queryRaw`SELECT id FROM diplomas WHERE id = ${uuid}::uuid FOR UPDATE`;
       const diploma = await transaction.diploma.findFirst({
         where: { id: uuid, ...this.scope(actor) },
@@ -1148,6 +1171,8 @@ export class CertService {
         message: 'Đã thu hồi trong database; yêu cầu Fabric đang chờ đồng bộ',
       };
     });
+    this.outbox?.trigger();
+    return revoked;
   }
 
   async findPending(actor: AuthActor) {

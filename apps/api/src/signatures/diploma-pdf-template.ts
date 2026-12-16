@@ -21,12 +21,26 @@ const signatureBoxes = [
   { page: 0, x: 516, y: 116, width: 246, height: 55 },
 ];
 
+let cachedFontBytes: Promise<[Buffer, Buffer, Buffer]> | null = null;
+
+function loadFontBytes(): Promise<[Buffer, Buffer, Buffer]> {
+  if (!cachedFontBytes) {
+    cachedFontBytes = (
+      Promise.all(
+        ['Regular', 'Bold', 'Italic'].map((style) =>
+          readFile(resolve(assets, 'fonts/Tinos-' + style + '.ttf')),
+        ),
+      ) as Promise<[Buffer, Buffer, Buffer]>
+    ).catch((error) => {
+      cachedFontBytes = null;
+      throw error;
+    });
+  }
+  return cachedFontBytes;
+}
+
 async function fonts(pdf: PdfDocument) {
-  const bytes = await Promise.all(
-    ['Regular', 'Bold', 'Italic'].map((style) =>
-      readFile(resolve(assets, 'fonts/Tinos-' + style + '.ttf')),
-    ),
-  );
+  const bytes = await loadFontBytes();
   return {
     regular: pdf.embedFont(bytes[0]),
     bold: pdf.embedFont(bytes[1]),

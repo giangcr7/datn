@@ -104,8 +104,14 @@ export class IssuanceBatchController {
   @Post(':id/quick-publish')
   quickPublish(
     @Param('id', new ParseUUIDPipe()) id: string,
+    @Query('limit') limitRaw: string | undefined,
     @Req() req: { user: AuthActor; ip?: string },
   ) {
-    return this.service.quickPublish(id, req.user, req.ip);
+    const parsed = limitRaw !== undefined ? Number(limitRaw) : undefined;
+    const chunkLimit =
+      parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
+        ? Math.min(Math.floor(parsed), 500)
+        : undefined;
+    return this.service.quickPublish(id, req.user, req.ip, chunkLimit);
   }
 }

@@ -9,6 +9,7 @@ import { OUTBOX_MAX_ATTEMPTS } from './outbox-policy';
 @Injectable()
 export class OutboxService {
   private busy = false;
+  private wakeRequested = false;
   private readonly logger = new Logger(OutboxService.name);
   constructor(
     private readonly database: DatabaseService,
@@ -16,48 +17,67 @@ export class OutboxService {
     @Optional() private readonly notifications?: NotificationDeliveryService,
   ) {}
   private batchSize() {
-    const raw = Number(process.env.OUTBOX_BATCH_SIZE || 10);
-    if (!Number.isFinite(raw) || raw < 1) return 10;
-    return Math.min(Math.floor(raw), 100);
+    const raw = Number(process.env.OUTBOX_BATCH_SIZE || 50);
+    if (!Number.isFinite(raw) || raw < 1) return 50;
+    return Math.min(Math.floor(raw), 200);
   }
 
   private concurrency() {
-    const raw = Number(process.env.OUTBOX_CONCURRENCY || 1);
-    if (!Number.isFinite(raw) || raw < 1) return 1;
-    return Math.min(Math.floor(raw), 5);
+    const raw = Number(process.env.OUTBOX_CONCURRENCY || 10);
+    if (!Number.isFinite(raw) || raw < 1) return 10;
+    return Math.min(Math.floor(raw), 20);
   }
 
-  @Interval(5000)
+  trigger() {
+    if (!this.fabric.enabled || process.env.OUTBOX_ENABLED === 'false') return;
+    setImmediate(() => {
+      void this.tick();
+    });
+  }
+
+  @Interval(3000)
   async tick() {
-    if (
-      this.busy ||
-      !this.fabric.enabled ||
-      process.env.OUTBOX_ENABLED === 'false'
-    )
+    if (!this.fabric.enabled || process.env.OUTBOX_ENABLED === 'false') return;
+    if (this.busy) {
+      this.wakeRequested = true;
       return;
+    }
     this.busy = true;
     try {
       const limit = this.batchSize();
       const workers = this.concurrency();
-      let processed = 0;
-      if (workers <= 1) {
-        for (let count = 0; count < limit; count++) {
-          if (!(await this.processOne())) break;
-        }
-      } else {
-        const runWorker = async () => {
-          while (processed < limit) {
-            processed++;
-            const claimed = await this.processOne();
-            if (!claimed) break;
+      let passes = 0;
+      do {
+        this.wakeRequested = false;
+        let claimedInPass = 0;
+        let attemptsInPass = 0;
+        if (workers <= 1) {
+          for (let count = 0; count < limit; count++) {
+            if (!(await this.processOne())) break;
+            claimedInPass++;
           }
-        };
-        await Promise.all(Array.from({ length: workers }, () => runWorker()));
-      }
+        } else {
+          const runWorker = async () => {
+            while (attemptsInPass < limit) {
+              attemptsInPass++;
+              const claimed = await this.processOne();
+              if (!claimed) break;
+              claimedInPass++;
+            }
+          };
+          await Promise.all(Array.from({ length: workers }, () => runWorker()));
+        }
+        passes++;
+        if (claimedInPass === 0 && !this.wakeRequested) break;
+      } while (passes < 50);
     } catch {
       this.logger.error('Outbox worker không truy cập được database');
     } finally {
       this.busy = false;
+      if (this.wakeRequested) {
+        this.wakeRequested = false;
+        this.trigger();
+      }
     }
   }
   async processOne() {

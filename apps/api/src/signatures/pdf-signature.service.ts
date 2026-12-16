@@ -50,9 +50,15 @@ export type PreparedSignedPdf = {
   payload: Record<string, unknown>;
 };
 
+const SIGNER_CACHE_TTL_MS = 45_000;
+
 @Injectable()
 export class PdfSignatureService {
   private readonly pki = new PkiService();
+  private readonly signerCache = new Map<
+    string,
+    { fingerprint: string; expiresAt: number; promise: Promise<Signer> }
+  >();
   constructor(private readonly storage: DocumentStorageService) {}
 
   private async storePdf(
@@ -76,7 +82,53 @@ export class PdfSignatureService {
     );
   }
 
+  private signerConfigFingerprint(prefix: 'ORG1' | 'ORG2'): string {
+    return [
+      prefix,
+      process.env.NODE_ENV || '',
+      process.env.PDF_SIGNING_MODE || '',
+      process.env['PDF_' + prefix + '_PASSWORD'] || '',
+      process.env['PDF_' + prefix + '_CERT_PATH'] || '',
+      process.env['PDF_' + prefix + '_KEY_PATH'] || '',
+      process.env['PDF_' + prefix + '_P12_PATH'] || '',
+      process.env['PDF_' + prefix + '_CERT_SHA256'] || '',
+      process.env.PDF_PKI_ENABLED || '',
+      process.env.PDF_CA_BUNDLE_PATH || '',
+      process.env.PDF_OCSP_URL || '',
+      process.env.PDF_CRL_URL || '',
+      process.env.PDF_TSA_URL || '',
+    ].join('|');
+  }
+
   private async signer(prefix: 'ORG1' | 'ORG2'): Promise<Signer> {
+    const fingerprint = this.signerConfigFingerprint(prefix);
+    const now = Date.now();
+    const cached = this.signerCache.get(prefix);
+    if (
+      cached &&
+      cached.fingerprint === fingerprint &&
+      cached.expiresAt > now
+    ) {
+      return cached.promise;
+    }
+    const promise = this.loadAndValidateSigner(prefix).catch((error) => {
+      const current = this.signerCache.get(prefix);
+      if (current?.promise === promise) {
+        this.signerCache.delete(prefix);
+      }
+      throw error;
+    });
+    this.signerCache.set(prefix, {
+      fingerprint,
+      expiresAt: now + SIGNER_CACHE_TTL_MS,
+      promise,
+    });
+    return promise;
+  }
+
+  private async loadAndValidateSigner(
+    prefix: 'ORG1' | 'ORG2',
+  ): Promise<Signer> {
     const mode = process.env.PDF_SIGNING_MODE;
     if (
       !['demo', 'certificate'].includes(mode || '') ||
@@ -105,7 +157,7 @@ export class PdfSignatureService {
       const certificate = certificateInfo(signer.certificate);
       if (
         certificate.validFrom > new Date() ||
-        certificate.validTo <= new Date()
+        certificate.validTo.getTime() <= Date.now() + 5000
       )
         throw new Error('Signing certificate expired');
       const expected = process.env['PDF_' + prefix + '_CERT_SHA256'];

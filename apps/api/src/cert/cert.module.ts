@@ -7,8 +7,10 @@ import { ReplacementController } from './replacement.controller';
 import { ReplacementService } from './replacement.service';
 import { IssuanceBatchController } from './issuance-batch.controller';
 import { IssuanceBatchService } from './issuance-batch.service';
+import { OutboxModule } from '../outbox/outbox.module';
 
 @Module({
+  imports: [OutboxModule],
   controllers: [
     IssuanceBatchController,
     CorrectionController,

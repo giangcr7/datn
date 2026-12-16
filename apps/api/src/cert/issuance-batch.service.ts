@@ -503,67 +503,83 @@ export class IssuanceBatchService {
   ) {
     this.scope(actor);
     const batch = await this.batch(this.database, id, actor);
-    const results: {
+    const results = new Array<{
       uuid: string;
       success: boolean;
       status?: string;
       error?: string;
-    }[] = [];
-    for (const entry of body.entries) {
-      try {
-        const record = await this.database.diploma.findFirst({
-          where: {
-            ...this.scope(actor),
-            id: entry.uuid,
-            issuanceBatchId: id,
-            supersedesId: null,
-          },
-          include: checkedInclude,
-        });
-        if (!record)
-          throw new ConflictException(
-            'Hồ sơ không còn thuộc đợt cấp văn bằng này',
+    }>(body.entries.length);
+    const maxWorkers =
+      this.database instanceof DatabaseService
+        ? Math.min(
+            body.entries.length,
+            Math.max(
+              1,
+              Math.min(Number(process.env.BATCH_SIGN_CONCURRENCY || 6), 12),
+            ),
+          )
+        : 1;
+    let cursor = 0;
+    const runWorker = async () => {
+      while (cursor < body.entries.length) {
+        const index = cursor++;
+        const entry = body.entries[index];
+        try {
+          const record = await this.database.diploma.findFirst({
+            where: {
+              ...this.scope(actor),
+              id: entry.uuid,
+              issuanceBatchId: id,
+              supersedesId: null,
+            },
+            include: checkedInclude,
+          });
+          if (!record)
+            throw new ConflictException(
+              'Hồ sơ không còn thuộc đợt cấp văn bằng này',
+            );
+          const checked = issuanceBatchRow(record, batch.issuanceYear);
+          if (!checked.ready)
+            throw new ConflictException(
+              checked.checkErrors.join('; ') ||
+                'Hồ sơ không còn ở trạng thái được duyệt',
+            );
+          await this.certificates.approveCert(
+            entry.uuid,
+            actor,
+            ip,
+            undefined,
+            undefined,
+            {
+              id,
+              updatedAt: entry.expectedUpdatedAt,
+              reviewToken: entry.expectedReviewToken,
+              issuanceYear: batch.issuanceYear,
+            },
           );
-        const checked = issuanceBatchRow(record, batch.issuanceYear);
-        if (!checked.ready)
-          throw new ConflictException(
-            checked.checkErrors.join('; ') ||
-              'Hồ sơ không còn ở trạng thái được duyệt',
-          );
-        await this.certificates.approveCert(
-          entry.uuid,
-          actor,
-          ip,
-          undefined,
-          undefined,
-          {
-            id,
-            updatedAt: entry.expectedUpdatedAt,
-            reviewToken: entry.expectedReviewToken,
-            issuanceYear: batch.issuanceYear,
-          },
-        );
-        results.push({
-          uuid: entry.uuid,
-          success: true,
-          status: 'ANCHOR_PENDING',
-        });
-      } catch (error) {
-        if (!(error instanceof HttpException))
-          this.logger.error(
-            'Issuance batch publish failed',
-            error instanceof Error ? error.stack : String(error),
-          );
-        results.push({
-          uuid: entry.uuid,
-          success: false,
-          error:
-            error instanceof HttpException
-              ? error.message
-              : 'Không xử lý được hồ sơ; hãy tải lại và kiểm tra trạng thái trước khi thử lại',
-        });
+          results[index] = {
+            uuid: entry.uuid,
+            success: true,
+            status: 'ANCHOR_PENDING',
+          };
+        } catch (error) {
+          if (!(error instanceof HttpException))
+            this.logger.error(
+              'Issuance batch publish failed',
+              error instanceof Error ? error.stack : String(error),
+            );
+          results[index] = {
+            uuid: entry.uuid,
+            success: false,
+            error:
+              error instanceof HttpException
+                ? error.message
+                : 'Không xử lý được hồ sơ; hãy tải lại và kiểm tra trạng thái trước khi thử lại',
+          };
+        }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: maxWorkers }, () => runWorker()));
     const succeeded = results.filter((entry) => entry.success).length;
     return {
       success: true,
@@ -616,14 +632,20 @@ export class IssuanceBatchService {
     };
   }
 
-  async quickPublish(id: string, actor: AuthActor, ip?: string) {
+  async quickPublish(
+    id: string,
+    actor: AuthActor,
+    ip?: string,
+    chunkLimit?: number,
+  ) {
     const scope = this.scope(actor);
     const batch = await this.batch(this.database, id, actor);
     const records = await this.database.diploma.findMany({
       where: { ...scope, issuanceBatchId: id, supersedesId: null },
       include: checkedInclude,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
-    const entries = records
+    const allReady = records
       .map((record) => ({
         record,
         row: issuanceBatchRow(record, batch.issuanceYear),
@@ -634,15 +656,24 @@ export class IssuanceBatchService {
         expectedUpdatedAt: record.updatedAt.toISOString(),
         expectedReviewToken: row.reviewToken,
       }));
-    if (entries.length === 0) {
+    if (allReady.length === 0) {
       return {
         success: true,
         total: 0,
+        totalReady: 0,
+        remainingReady: 0,
         succeeded: 0,
         failed: 0,
         results: [],
       };
     }
-    return this.publish(id, { entries }, actor, ip);
+    const entries =
+      chunkLimit && chunkLimit > 0 ? allReady.slice(0, chunkLimit) : allReady;
+    const published = await this.publish(id, { entries }, actor, ip);
+    return {
+      ...published,
+      totalReady: allReady.length,
+      remainingReady: Math.max(0, allReady.length - entries.length),
+    };
   }
 }
