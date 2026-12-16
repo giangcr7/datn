@@ -226,12 +226,16 @@ export class AuthService {
         ...this.actor(account, current.membershipId),
         sessionId: current.familyId,
       };
+      const resolvedUserAgent =
+        userAgent && userAgent.trim().toLowerCase() !== 'node'
+          ? userAgent
+          : current.userAgent || userAgent;
       const session = this.newSession(
         current.accountId,
         current.membershipId,
         current.familyId,
-        ip,
-        userAgent,
+        ip || current.ip || undefined,
+        resolvedUserAgent || undefined,
       );
       const next = await transaction.refreshSession.create({
         data: session.data,

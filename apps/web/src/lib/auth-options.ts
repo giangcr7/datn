@@ -1,7 +1,12 @@
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { SESSION_MAX_AGE_SECONDS } from "@/lib/auth-session-cookie";
-import { forwardedClientHeaders, requestClientHeaders } from "@/lib/client-ip";
+import {
+  forwardedClientHeaders,
+  forwardedDeviceHeaders,
+  requestClientHeaders,
+  requestDeviceHeaders,
+} from "@/lib/client-ip";
 
 const API_URL =
   process.env.API_URL ||
@@ -19,6 +24,7 @@ async function refreshAccessToken(token: any) {
       headers: {
         "Content-Type": "application/json",
         ...(await requestClientHeaders()),
+        ...(await requestDeviceHeaders()),
       },
       body: JSON.stringify({ refreshToken: token.refreshToken }),
     });
@@ -70,6 +76,7 @@ export const authOptions: NextAuthOptions = {
           headers: {
             "Content-Type": "application/json",
             ...forwardedClientHeaders(request.headers || {}),
+            ...forwardedDeviceHeaders(request.headers || {}),
           },
           body: JSON.stringify({
             email: credentials.email,

@@ -28,9 +28,12 @@ import {
   DownloadOutlined,
   EyeOutlined,
   HistoryOutlined,
+  LaptopOutlined,
+  MobileOutlined,
   ReloadOutlined,
   SafetyOutlined,
   SearchOutlined,
+  TabletOutlined,
 } from "@ant-design/icons";
 import { workflowJson } from "@/lib/diploma-workflow";
 import {
@@ -195,32 +198,79 @@ function dateRangeForPreset(preset: DatePreset): { from: string; to: string } {
   return { from: formatDateLocal(start), to: today };
 }
 
+type ParsedDevice = {
+  title: string;
+  deviceType: "mobile" | "tablet" | "desktop";
+  deviceTypeLabel: string;
+  browser: string | null;
+  os: string | null;
+};
+
+function parseDeviceInfo(ua: string | null | undefined): ParsedDevice | null {
+  const raw = ua?.trim();
+  if (!raw || raw.toLowerCase() === "node") return null;
+
+  const browser = /coc_coc_browser/i.test(raw)
+    ? "Cốc Cốc"
+    : /Edg\//i.test(raw)
+      ? "Microsoft Edge"
+      : /OPR\/|Opera/i.test(raw)
+        ? "Opera"
+        : /Chrome\//i.test(raw) && !/Chromium/i.test(raw)
+          ? "Google Chrome"
+          : /Firefox\//i.test(raw)
+            ? "Firefox"
+            : /Safari\//i.test(raw) && !/Chrome/i.test(raw)
+              ? "Safari"
+              : null;
+
+  const isTablet = /iPad|Tablet|PlayBook|Silk/i.test(raw);
+  const isMobile = !isTablet && /iPhone|Android.*Mobile|Mobile/i.test(raw);
+  const deviceType: ParsedDevice["deviceType"] = isTablet
+    ? "tablet"
+    : isMobile
+      ? "mobile"
+      : "desktop";
+  const deviceTypeLabel = isTablet
+    ? "Máy tính bảng"
+    : isMobile
+      ? "Điện thoại"
+      : "Máy tính";
+
+  const os = /iPhone/i.test(raw)
+    ? "iPhone (iOS)"
+    : /iPad/i.test(raw)
+      ? "iPad (iPadOS)"
+      : /Android/i.test(raw)
+        ? "Android"
+        : /Windows NT 10\.0/i.test(raw)
+          ? "Windows 10/11"
+          : /Windows/i.test(raw)
+            ? "Windows"
+            : /Mac OS X|Macintosh/i.test(raw)
+              ? "macOS"
+              : /Linux/i.test(raw)
+                ? "Linux"
+                : null;
+
+  const parts = [browser, os].filter(Boolean);
+  const title = parts.length
+    ? `${parts.join(" · ")} (${deviceTypeLabel})`
+    : raw.length > 60
+      ? raw.slice(0, 58) + "…"
+      : raw;
+
+  return { title, deviceType, deviceTypeLabel, browser, os };
+}
+
 function friendlyDeviceLabel(ua: string | null | undefined): string | null {
-  if (!ua?.trim()) return null;
-  const browser = /Edg\//i.test(ua)
-    ? "Microsoft Edge"
-    : /Chrome\//i.test(ua) && !/Chromium/i.test(ua)
-      ? "Google Chrome"
-      : /Firefox\//i.test(ua)
-        ? "Firefox"
-        : /Safari\//i.test(ua) && !/Chrome/i.test(ua)
-          ? "Safari"
-          : null;
-  const os = /Windows/i.test(ua)
-    ? "Windows"
-    : /Android/i.test(ua)
-      ? "Android"
-      : /iPhone|iPad|iOS/i.test(ua)
-        ? "iOS"
-        : /Mac OS X|Macintosh/i.test(ua)
-          ? "macOS"
-          : /Linux/i.test(ua)
-            ? "Linux"
-            : null;
-  if (browser && os) return `${browser} · ${os}`;
-  if (browser) return browser;
-  if (os) return os;
-  return ua.length > 60 ? ua.slice(0, 58) + "…" : ua;
+  return parseDeviceInfo(ua)?.title || null;
+}
+
+function deviceIcon(type: ParsedDevice["deviceType"] | undefined) {
+  if (type === "mobile") return <MobileOutlined style={{ color: "#0057d9" }} />;
+  if (type === "tablet") return <TabletOutlined style={{ color: "#0057d9" }} />;
+  return <LaptopOutlined style={{ color: "#0057d9" }} />;
 }
 
 /** Returns human-readable target text, or null if absent/UUID/unknown */
@@ -1306,9 +1356,16 @@ export default function ActivityClient() {
                       loading={sessionsLoading}
                       dataSource={sessions}
                       renderItem={(session) => {
-                        const device =
-                          friendlyDeviceLabel(session.userAgent) ||
-                          "Trình duyệt web";
+                        const effectiveUa =
+                          session.userAgent &&
+                          session.userAgent.trim().toLowerCase() !== "node"
+                            ? session.userAgent
+                            : session.current && typeof navigator !== "undefined"
+                              ? navigator.userAgent
+                              : null;
+                        const parsed = parseDeviceInfo(effectiveUa);
+                        const deviceTitle =
+                          parsed?.title || "Phiên web (chưa ghi nhận thiết bị)";
                         return (
                           <List.Item
                             actions={[
@@ -1336,14 +1393,21 @@ export default function ActivityClient() {
                           >
                             <List.Item.Meta
                               title={
-                                <Space wrap>
+                                <Space wrap size={6}>
+                                  {deviceIcon(parsed?.deviceType)}
                                   <Typography.Text strong>
-                                    {device}
+                                    {deviceTitle}
                                   </Typography.Text>
                                   {session.current && (
-                                    <Tag color="blue">Thiết bị này</Tag>
+                                    <Tag color="blue" style={{ margin: 0 }}>
+                                      Thiết bị đang dùng
+                                    </Tag>
                                   )}
-                                  {session.ip && <Tag>{session.ip}</Tag>}
+                                  {session.ip && (
+                                    <Tag style={{ margin: 0 }}>
+                                      IP: {session.ip}
+                                    </Tag>
+                                  )}
                                 </Space>
                               }
                               description={
