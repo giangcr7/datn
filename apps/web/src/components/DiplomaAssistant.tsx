@@ -9,7 +9,6 @@ import {
   CommentOutlined,
   DeleteOutlined,
   ExportOutlined,
-  LockOutlined,
   SendOutlined,
 } from "@ant-design/icons";
 import { useSession } from "next-auth/react";
@@ -312,18 +311,6 @@ export default function DiplomaAssistant() {
           </div>
         </header>
 
-        <details className={styles.privacyBar}>
-          <summary>
-            <LockOutlined aria-hidden="true" />
-            <span>Quyền riêng tư · Trò chuyện tạm thời, không lưu hồ sơ</span>
-          </summary>
-          <p>
-            Nội dung chat chỉ giữ tạm trên phiên hiện tại. AI bên ngoài (khi bật)
-            chỉ diễn đạt lại tài liệu hướng dẫn nội bộ, không nhận nguyên văn câu
-            hỏi, tài khoản hay dữ liệu văn bằng cá nhân.
-          </p>
-        </details>
-
         <div
           className={styles.messages}
           role="log"
@@ -586,10 +573,6 @@ export default function DiplomaAssistant() {
               />
             )}
           </div>
-
-          <span className={styles.shortcutHint}>
-            Enter để gửi · Shift+Enter để xuống dòng
-          </span>
         </form>
       </dialog>
     </>

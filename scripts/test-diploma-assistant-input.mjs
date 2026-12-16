@@ -189,12 +189,9 @@ try {
       .includes("Không gửi thông tin cá nhân, mật khẩu, OTP hoặc tệp văn bằng"),
   );
   check(
-    "privacy explanation retained",
-    widget.text().includes("Quyền riêng tư"),
-  );
-  check(
-    "keyboard guidance visible",
-    widget.text().includes("Enter để gửi · Shift+Enter để xuống dòng"),
+    "privacy notice and shortcut clutter omitted for clean Messenger UI",
+    !widget.text().includes("Nội dung chat chỉ giữ tạm") &&
+      !widget.text().includes("Enter để gửi · Shift+Enter để xuống dòng"),
   );
   check(
     "question length stays bounded",
