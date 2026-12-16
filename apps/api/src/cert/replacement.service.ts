@@ -268,16 +268,103 @@ export class ReplacementService {
             'Chỉ lập thay thế cho văn bằng còn hiệu lực, đã ghi blockchain và chưa có hồ sơ thay thế',
           );
         const view = diplomaProjection(source);
+        const printed = view.printedDiploma;
+        const hasFieldEdits = [
+          body.fullName,
+          body.dob,
+          body.programId,
+          body.namTotNghiep,
+          body.grade,
+          body.gpa,
+          body.degreeType,
+          body.className,
+          body.fullNameLatin,
+          body.majorNameEn,
+          body.issuePlace,
+          body.diplomaSignerName,
+          body.diplomaSignerTitle,
+        ].some((value) => value !== undefined);
+
+        let targetProgramId = view.programId;
+        let targetMajor = view.major;
+        let defaultMajorNameEn = printed?.majorNameEn;
+        if (body.programId !== undefined || body.submitImmediately) {
+          const program = await transaction.program.findFirst({
+            where: {
+              id: body.programId ?? view.programId,
+              institutionId: actor.institutionId,
+              active: true,
+            },
+          });
+          if (!program)
+            throw new BadRequestException(
+              'Ngành đào tạo chưa hợp lệ hoặc không còn được sử dụng',
+            );
+          targetProgramId = program.id;
+          targetMajor = program.name;
+          if (
+            body.programId !== undefined &&
+            body.programId !== view.programId
+          ) {
+            defaultMajorNameEn = program.nameEn || printed?.majorNameEn;
+          }
+        }
+
+        let targetGrade = view.grade;
+        if (body.grade !== undefined) {
+          const classification = classificationFrom(body.grade);
+          if (!classification)
+            throw new BadRequestException('Xếp loại chưa hợp lệ');
+          targetGrade = CLASSIFICATION_LABELS[classification];
+        }
+
+        const targetDob = body.dob ?? view.dob;
+        if (body.dob !== undefined && !parseDateOnly(body.dob)) {
+          throw new BadRequestException('Ngày sinh chưa hợp lệ');
+        }
+
+        const targetGradYear = body.namTotNghiep ?? view.namTotNghiep;
         if (
           certificateNo === source.certificateNo ||
           registryNo === source.registryNo ||
-          issuedOn.getUTCFullYear() < view.namTotNghiep ||
+          issuedOn.getUTCFullYear() < targetGradYear ||
           (source.issuedOn && issuedOn < source.issuedOn)
         )
           throw new BadRequestException(
             'Dùng số hiệu/số vào sổ mới; ngày cấp thay thế không được trước văn bằng gốc hoặc năm tốt nghiệp',
           );
-        const printed = view.printedDiploma;
+
+        const targetFullName =
+          body.fullName !== undefined
+            ? normalizeText(body.fullName)
+            : view.fullName;
+        const fullNameChanged = targetFullName !== view.fullName;
+        const targetFullNameLatin =
+          body.fullNameLatin !== undefined
+            ? normalizeText(body.fullNameLatin) || null
+            : fullNameChanged
+              ? null
+              : printed?.fullNameLatin;
+        const targetMajorNameEn =
+          body.majorNameEn !== undefined
+            ? normalizeText(body.majorNameEn)
+            : defaultMajorNameEn;
+        const targetIssuePlace =
+          body.issuePlace !== undefined
+            ? normalizeText(body.issuePlace)
+            : printed?.issuePlace;
+        const targetSignerName =
+          body.diplomaSignerName !== undefined
+            ? normalizeText(body.diplomaSignerName)
+            : printed?.diplomaSignerName;
+        const targetSignerTitle =
+          body.diplomaSignerTitle !== undefined
+            ? normalizeText(body.diplomaSignerTitle)
+            : printed?.diplomaSignerTitle;
+        const targetWorkflowStatus = body.submitImmediately
+          ? 'REQUESTED'
+          : 'DRAFT';
+
         const record = await transaction.diploma.create({
           data: {
             ...scope,
@@ -288,11 +375,15 @@ export class ReplacementService {
             issuedOn,
             originType: 'ISSUANCE',
             printTemplate: DIPLOMA_PRINT_TEMPLATE,
-            fullNameLatin: printed?.fullNameLatin,
-            majorNameEn: printed?.majorNameEn,
-            issuePlace: printed?.issuePlace,
-            diplomaSignerName: printed?.diplomaSignerName,
-            diplomaSignerTitle: printed?.diplomaSignerTitle,
+            workflowStatus: targetWorkflowStatus,
+            ...(body.submitImmediately
+              ? { requestedById: actor.id, requestedAt: new Date() }
+              : {}),
+            fullNameLatin: targetFullNameLatin,
+            majorNameEn: targetMajorNameEn,
+            issuePlace: targetIssuePlace,
+            diplomaSignerName: targetSignerName,
+            diplomaSignerTitle: targetSignerTitle,
             replacementData: jsonData({
               previousUuid: source.id,
               previousVersion: version.version,
@@ -303,19 +394,31 @@ export class ReplacementService {
               decisionNo: view.decisionNo,
               decisionDate: view.decisionDate,
               signerName: view.signerName,
-              fullName: view.fullName,
-              dob: view.dob,
-              programId: view.programId,
-              major: view.major,
-              gpa: view.gpa,
+              fullName: targetFullName,
+              dob: targetDob,
+              programId: targetProgramId,
+              major: targetMajor,
+              gpa: body.gpa !== undefined ? (body.gpa ?? null) : view.gpa,
               gpaScale: view.gpaScale,
-              grade: view.grade,
-              degreeType: view.degreeType,
-              className: view.className,
-              namTotNghiep: view.namTotNghiep,
+              grade: targetGrade,
+              degreeType: body.degreeType ?? view.degreeType,
+              className:
+                body.className !== undefined
+                  ? normalizeText(body.className) || null
+                  : view.className,
+              namTotNghiep: targetGradYear,
             }),
           },
+          include: diplomaInclude,
         });
+
+        if (hasFieldEdits || body.submitImmediately) {
+          const validationErrors = replacementErrors(record);
+          if (validationErrors.length)
+            throw new BadRequestException(validationErrors.join('; '));
+          await replacementSource(transaction, record);
+        }
+
         await this.log(
           transaction,
           actor,
@@ -325,6 +428,17 @@ export class ReplacementService {
           { sourceId: source.id, sourceHash: version.payloadHash, basis },
           ip,
         );
+        if (body.submitImmediately) {
+          await this.log(
+            transaction,
+            actor,
+            record.id,
+            'SUBMIT_REPLACEMENT',
+            note,
+            { from: 'DRAFT', to: 'REQUESTED', sourceId: source.id },
+            ip,
+          );
+        }
         await transaction.diplomaEvent.create({
           data: {
             diplomaId: source.id,
@@ -335,7 +449,7 @@ export class ReplacementService {
             createdAt: new Date(),
           },
         });
-        return { success: true, uuid: record.id, status: 'DRAFT' };
+        return { success: true, uuid: record.id, status: targetWorkflowStatus };
       });
     } catch (error) {
       this.uniqueConflict(error);

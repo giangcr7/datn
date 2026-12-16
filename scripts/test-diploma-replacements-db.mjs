@@ -25,6 +25,9 @@ const {
   ReplacementService,
 } = require('../apps/api/dist/cert/replacement.service.js');
 const {
+  IssuanceBatchService,
+} = require('../apps/api/dist/cert/issuance-batch.service.js');
+const {
   ReplacementQueryDto,
 } = require('../apps/api/dist/cert/replacement.dto.js');
 const { CertModule } = require('../apps/api/dist/cert/cert.module.js');
@@ -732,6 +735,7 @@ try {
             useValue: new CorrectionService(scoped),
           },
           { provide: ReplacementService, useValue: service },
+          { provide: IssuanceBatchService, useValue: {} },
         ],
       })
         .overrideGuard(JwtAuthGuard)
@@ -783,6 +787,31 @@ try {
               mssv: 'hijack',
             })
           ).status === 400,
+        );
+        const directSource = await issued();
+        const directRes = await post(
+          '/cert/replacements/' + directSource.diploma.id + '/create',
+          {
+            ...(await createBody(directSource.diploma.id)),
+            fullName: 'Trần Thị Đính Chính',
+            dob: '2001-05-15',
+            grade: 'Xuất sắc',
+            gpa: 3.85,
+            submitImmediately: true,
+          },
+        );
+        const directJson = await directRes.json();
+        const directView = directJson.uuid
+          ? await view(directJson.uuid)
+          : null;
+        check(
+          'HTTP create accepts inline field corrections and immediate submit',
+          directRes.status === 201 &&
+            directJson.status === 'REQUESTED' &&
+            directView?.fullName === 'Trần Thị Đính Chính' &&
+            directView?.dob === '2001-05-15' &&
+            directView?.grade === 'Xuất sắc' &&
+            directView?.gpa === 3.85,
         );
         for (const flags of [
           { role: 'admin' },
