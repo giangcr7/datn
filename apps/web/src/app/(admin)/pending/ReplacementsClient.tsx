@@ -7,17 +7,31 @@ import {
   Alert,
   Button,
   Descriptions,
+  Dropdown,
   Form,
   Input,
   Modal,
-  Select,
+  Segmented,
   Space,
   Table,
   Tag,
   Timeline,
+  Tooltip,
   Typography,
   message,
 } from "antd";
+import type { MenuProps } from "antd";
+import {
+  CheckOutlined,
+  EditOutlined,
+  FilePdfOutlined,
+  HistoryOutlined,
+  MoreOutlined,
+  ReloadOutlined,
+  RollbackOutlined,
+  SendOutlined,
+  SwapOutlined,
+} from "@ant-design/icons";
 import { workflowJson } from "@/lib/diploma-workflow";
 import {
   correctionEventLabels,
@@ -36,10 +50,10 @@ import CorrectionEditor from "./CorrectionEditor";
 
 type Action = "submit" | "reopen" | "reject" | "approve";
 const actionLabels: Record<Action, string> = {
-  submit: "Trình duyệt thay thế",
+  submit: "Chốt hồ sơ chờ ký phát hành",
   reopen: "Mở lại để sửa",
-  reject: "Từ chối hồ sơ",
-  approve: "Duyệt và phát hành thay thế",
+  reject: "Hủy / Trả lại sửa",
+  approve: "Duyệt & ký phát hành thay thế",
 };
 type HistoryEvent = {
   id: string;
@@ -185,12 +199,13 @@ export default function ReplacementsClient({
       <div className="mb-4">
         <PageTitle level={2}>Sửa sai và phát hành văn bằng thay thế</PageTitle>
       </div>
-      <Space wrap className="mb-4">
-        <Select
+      <Space wrap className="mb-4" size={10}>
+        <Segmented<ReplacementStage>
           aria-label="Trạng thái hồ sơ thay thế"
           value={stage}
-          options={replacementStages}
-          style={{ minWidth: 210 }}
+          options={
+            replacementStages as { value: ReplacementStage; label: string }[]
+          }
           onChange={(value) => {
             setStage(value);
             setPage(1);
@@ -199,14 +214,14 @@ export default function ReplacementsClient({
         <Input.Search
           placeholder="Họ tên, MSSV, số hiệu, số vào sổ"
           allowClear
-          enterButton="Tra cứu"
+          enterButton="Tìm"
           onSearch={(value) => {
             setSearch(value);
             setPage(1);
           }}
-          style={{ width: 350, maxWidth: "100%" }}
+          style={{ width: 300, maxWidth: "100%" }}
         />
-        <Button onClick={refresh} loading={loading}>
+        <Button icon={<ReloadOutlined />} onClick={refresh} loading={loading}>
           Làm mới
         </Button>
         <Link href="/certificates">Về Sổ văn bằng</Link>
@@ -312,83 +327,169 @@ export default function ReplacementsClient({
                   ))}
                 </ul>
               ) : (
-                <Tag color="green">Đủ thông tin để trình duyệt</Tag>
+                <Tag color="green">Đủ thông tin · Chờ chốt</Tag>
               ),
           },
           {
             title: "Thao tác",
             key: "actions",
-            width: 300,
-            render: (_, record) => (
-              <Space wrap>
-                <Button onClick={() => setComparison(record)}>
-                  Đối chiếu trước / sau
-                </Button>
-                {stage === "DRAFT" && (
-                  <Button onClick={() => setEditor(record)}>
-                    Sửa thông tin
-                  </Button>
-                )}
-                {(stage === "DRAFT" || stage === "REQUESTED") &&
-                  !record.correctionErrors.length && (
+            width: 220,
+            render: (_, record) => {
+              const hasErrors = !!record.correctionErrors.length;
+              const openAction = (kind: Action) => {
+                actionForm.resetFields();
+                setAction({ record, kind });
+              };
+              const openPreviewPdf = () =>
+                window.open(
+                  "/api/cert/" + record.uuid + "/preview",
+                  "_blank",
+                  "noopener,noreferrer",
+                );
+              const openFinalPdf = () =>
+                window.open(
+                  "/api/cert/" + record.uuid + "/pdf",
+                  "_blank",
+                  "noopener,noreferrer",
+                );
+
+              const menuItems: MenuProps["items"] = [
+                ...(stage === "DRAFT" && !hasErrors
+                  ? [
+                      {
+                        key: "edit",
+                        icon: <EditOutlined />,
+                        label: "Sửa thông tin",
+                        onClick: () => setEditor(record),
+                      },
+                    ]
+                  : []),
+                ...(stage === "DRAFT" || stage === "REQUESTED"
+                  ? [
+                      {
+                        key: "compare",
+                        icon: <SwapOutlined />,
+                        label: "Đối chiếu trước / sau",
+                        onClick: () => setComparison(record),
+                      },
+                    ]
+                  : []),
+                {
+                  key: "history",
+                  icon: <HistoryOutlined />,
+                  label: "Lịch sử xử lý",
+                  onClick: () => void openHistory(record),
+                },
+                ...(stage === "REQUESTED"
+                  ? [
+                      { type: "divider" as const },
+                      {
+                        key: "reject",
+                        danger: true,
+                        label: "Từ chối hồ sơ",
+                        onClick: () => openAction("reject"),
+                      },
+                    ]
+                  : []),
+              ];
+
+              return (
+                <Space size={6}>
+                  {stage === "DRAFT" &&
+                    (hasErrors ? (
+                      <Button
+                        type="primary"
+                        size="small"
+                        icon={<EditOutlined />}
+                        onClick={() => setEditor(record)}
+                      >
+                        Sửa thông tin
+                      </Button>
+                    ) : (
+                      <Tooltip title="Xác nhận xong chỉnh sửa để chuyển sang bước ký phát hành">
+                        <Button
+                          type="primary"
+                          size="small"
+                          icon={<SendOutlined />}
+                          onClick={() => openAction("submit")}
+                        >
+                          Chốt hồ sơ
+                        </Button>
+                      </Tooltip>
+                    ))}
+
+                  {stage === "REQUESTED" && (
+                    <Tooltip title="Duyệt và ký số phát hành văn bằng thay thế">
+                      <Button
+                        type="primary"
+                        size="small"
+                        icon={<CheckOutlined />}
+                        disabled={hasErrors}
+                        onClick={() => openAction("approve")}
+                      >
+                        Ký phát hành
+                      </Button>
+                    </Tooltip>
+                  )}
+
+                  {stage === "REJECTED" && (
                     <Button
-                      onClick={() =>
-                        window.open(
-                          "/api/cert/" + record.uuid + "/preview",
-                          "_blank",
-                          "noopener,noreferrer",
-                        )
-                      }
+                      type="primary"
+                      size="small"
+                      icon={<RollbackOutlined />}
+                      onClick={() => openAction("reopen")}
                     >
-                      Xem trước PDF
+                      Mở lại sửa
                     </Button>
                   )}
-                {(stage === "DRAFT"
-                  ? (["submit"] as const)
-                  : stage === "REQUESTED"
-                    ? (["approve", "reject"] as const)
-                    : stage === "REJECTED"
-                      ? (["reopen"] as const)
-                      : []
-                ).map((kind) => (
-                  <Button
-                    key={kind}
-                    type={
-                      kind === "submit" || kind === "approve"
-                        ? "primary"
-                        : "default"
-                    }
-                    danger={kind === "reject"}
-                    disabled={
-                      (kind === "submit" || kind === "approve") &&
-                      !!record.correctionErrors.length
-                    }
-                    onClick={() => {
-                      actionForm.resetFields();
-                      setAction({ record, kind });
-                    }}
-                  >
-                    {actionLabels[kind]}
-                  </Button>
-                ))}
-                {stage === "APPROVED" && record.status === "ON_CHAIN" && (
-                  <Button
-                    onClick={() =>
-                      window.open(
-                        "/api/cert/" + record.uuid + "/pdf",
-                        "_blank",
-                        "noopener,noreferrer",
-                      )
-                    }
-                  >
-                    Tải PDF mới
-                  </Button>
-                )}
-                <Button onClick={() => void openHistory(record)}>
-                  Lịch sử
-                </Button>
-              </Space>
-            ),
+
+                  {stage === "APPROVED" && record.status === "ON_CHAIN" && (
+                    <Button
+                      type="primary"
+                      size="small"
+                      icon={<FilePdfOutlined />}
+                      onClick={openFinalPdf}
+                    >
+                      Xem PDF
+                    </Button>
+                  )}
+
+                  {(stage === "DRAFT" || stage === "REQUESTED") &&
+                    !hasErrors && (
+                      <Tooltip title="Xem trước file PDF văn bằng thay thế">
+                        <Button
+                          size="small"
+                          icon={<FilePdfOutlined />}
+                          onClick={openPreviewPdf}
+                        >
+                          PDF
+                        </Button>
+                      </Tooltip>
+                    )}
+
+                  {(stage === "REJECTED" || stage === "APPROVED") && (
+                    <Tooltip title="Đối chiếu văn bằng gốc và bản thay thế">
+                      <Button
+                        size="small"
+                        icon={<SwapOutlined />}
+                        onClick={() => setComparison(record)}
+                      >
+                        Đối chiếu
+                      </Button>
+                    </Tooltip>
+                  )}
+
+                  <Dropdown menu={{ items: menuItems }} trigger={["click"]}>
+                    <Button
+                      size="small"
+                      aria-label="Thao tác khác"
+                      title="Thao tác khác"
+                      icon={<MoreOutlined />}
+                    />
+                  </Dropdown>
+                </Space>
+              );
+            },
           },
         ]}
       />
@@ -406,7 +507,7 @@ export default function ReplacementsClient({
       <Modal
         open={!!comparison}
         title="Đối chiếu văn bằng gốc và văn bằng thay thế"
-        width={980}
+        width="min(980px, 100vw)"
         footer={null}
         onCancel={() => setComparison(null)}
       >

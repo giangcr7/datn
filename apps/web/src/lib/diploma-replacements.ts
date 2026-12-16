@@ -19,11 +19,11 @@ export interface ReplacementDiploma extends Omit<
   };
 }
 
-export const replacementStages = [
+export const replacementStages: { value: ReplacementStage; label: string }[] = [
   { value: "DRAFT", label: "Đang soạn" },
-  { value: "REQUESTED", label: "Chờ duyệt" },
-  { value: "REJECTED", label: "Bị từ chối" },
-  { value: "APPROVED", label: "Đã duyệt / Phát hành" },
+  { value: "REQUESTED", label: "Chờ ký phát hành" },
+  { value: "REJECTED", label: "Cần sửa lại" },
+  { value: "APPROVED", label: "Đã phát hành" },
 ];
 
 export const replacementEventLabels: Record<string, string> = {
