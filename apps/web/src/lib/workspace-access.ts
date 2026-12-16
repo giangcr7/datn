@@ -202,6 +202,8 @@ export function canAccessWorkspacePath(
   const path = pathname.split("?")[0]?.replace(/\/$/, "") || "/";
   if (path === "/dashboard") return ["admin", "approver"].includes(kind);
   if (path === "/students/import") return kind === "approver";
+  if (/^\/certificates\/[0-9a-f-]{36}\/replace$/i.test(path))
+    return kind === "approver";
   return (
     kind !== "none" &&
     getWorkspaceLinks(user).some((link) => link.path === path)

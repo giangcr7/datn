@@ -71,6 +71,9 @@ export default function AdminShell({
   const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
+  const selectedMenuKey = /^\/certificates\/[^/]+\/replace$/i.test(pathname)
+    ? "/certificates"
+    : pathname;
   const router = useRouter();
   const workspace = getWorkspace(user);
   const menuItems = [
@@ -154,7 +157,7 @@ export default function AdminShell({
         <nav id="workspace-desktop-navigation" aria-label="Menu quản lý">
           <Menu
             mode="inline"
-            selectedKeys={[pathname]}
+            selectedKeys={[selectedMenuKey]}
             defaultOpenKeys={["group:/diploma-records"]}
             items={menuItems}
             onClick={navigate}
