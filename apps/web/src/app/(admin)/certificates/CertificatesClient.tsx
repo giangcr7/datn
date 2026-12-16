@@ -49,7 +49,7 @@ import {
   FilePdfOutlined,
 } from "@ant-design/icons";
 import Link from "next/link";
-import ReplacementCreateModal from "@/components/ReplacementCreateModal";
+import { useRouter } from "next/navigation";
 import DiplomaDiffPanel from "@/components/DiplomaDiffPanel";
 import {
   downloadAuditEvidenceJson,
@@ -82,11 +82,11 @@ export default function CertificatesClient({
   user: WorkspaceUser;
   initialSearch?: string;
 }) {
+  const router = useRouter();
   const workspace = getWorkspace(user);
   const [detailRecord, setDetailRecord] = useState<any>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
-  const [replacementRecord, setReplacementRecord] = useState<any>(null);
   const [loadingVerify, setLoadingVerify] = useState<Record<string, boolean>>(
     {},
   );
@@ -507,7 +507,12 @@ export default function CertificatesClient({
                 {
                   key: "replacement",
                   label: "Sửa sai và phát hành thay thế",
-                  onClick: () => setReplacementRecord(record),
+                  onClick: () =>
+                    router.push(
+                      "/certificates/" +
+                        encodeURIComponent(record.uuid) +
+                        "/replace",
+                    ),
                 },
               ]
             : []),
@@ -589,12 +594,6 @@ export default function CertificatesClient({
             Quản lý hồ sơ sửa sai và phát hành thay thế
           </Link>
         </div>
-      )}
-      {replacementRecord && (
-        <ReplacementCreateModal
-          source={replacementRecord}
-          onClose={() => setReplacementRecord(null)}
-        />
       )}
       <Modal
         open={!!detailRecord}
