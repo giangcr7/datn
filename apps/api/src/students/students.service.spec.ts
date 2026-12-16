@@ -480,6 +480,43 @@ describe('student profile CRUD', () => {
 });
 
 describe('student Excel imports', () => {
+  it('sends newly created account emails in parallel batches', async () => {
+    const { database } = fixture();
+    let active = 0;
+    let maxActive = 0;
+    const notify = {
+      sendStudentTemporaryPassword: jest.fn(async () => {
+        active++;
+        maxActive = Math.max(maxActive, active);
+        await Promise.resolve();
+        active--;
+      }),
+    } as unknown as NotifyService;
+    const service = new StudentsService(
+      database as unknown as DatabaseService,
+      notify,
+    );
+
+    const result = await service.importFromExcel(
+      'students.xlsx',
+      await excel([
+        ['0099999981', 'Student One', 'one@example.test'],
+        ['0099999982', 'Student Two', 'two@example.test'],
+        ['0099999983', 'Student Three', 'three@example.test'],
+      ]),
+      actor,
+    );
+
+    expect(result).toMatchObject({
+      created: 3,
+      skipped: 0,
+      failed: 0,
+      emailFailed: 0,
+    });
+    expect(notify.sendStudentTemporaryPassword).toHaveBeenCalledTimes(3);
+    expect(maxActive).toBe(3);
+  });
+
   it('imports 1000 rows through the real creation path with unique hashes', async () => {
     const { service, transaction } = fixture();
     const rows = Array.from({ length: 1000 }, (_, i) => [

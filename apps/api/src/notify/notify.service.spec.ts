@@ -57,6 +57,29 @@ describe('NotifyService email transport', () => {
     );
   });
 
+  it('brands student activation emails with the school logo and Roboto', async () => {
+    const service = new NotifyService();
+
+    await service.sendStudentTemporaryPassword(
+      'student@school.edu',
+      'Student',
+      '1234567890',
+      'TempPass!123',
+    );
+
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        html: expect.stringContaining('font-family:Roboto,Arial,sans-serif'),
+        attachments: [
+          expect.objectContaining({
+            cid: 'tlu-logo',
+            filename: 'logo-tlu-full.png',
+          }),
+        ],
+      }),
+    );
+  });
+
   it('removes display spaces from a Gmail app password', async () => {
     process.env.EMAIL_PASS = 'abcd efgh ijkl mnop';
 

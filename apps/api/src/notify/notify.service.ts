@@ -3,6 +3,8 @@ import {
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import * as nodemailer from 'nodemailer';
 
 @Injectable()
@@ -27,13 +29,26 @@ export class NotifyService {
       : pass;
   }
 
+  private schoolLogoPath() {
+    const candidates = [
+      join(__dirname, '../../assets/branding/logo-tlu-full.png'),
+      join(__dirname, '../../../web/public/logo-tlu-full.png'),
+      join(process.cwd(), '..', 'web', 'public', 'logo-tlu-full.png'),
+    ];
+    return candidates.find((candidate) => existsSync(candidate));
+  }
+
   private escapeHtml(value: string) {
     return value.replace(
       /[&<>"']/g,
       (character) =>
-        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
-          character
-        ] || character,
+        ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;',
+        })[character] || character,
     );
   }
 
@@ -108,7 +123,7 @@ export class NotifyService {
         to,
         subject: 'Thông báo cấp phát văn bằng - ĐH Thủy Lợi',
         html: `
-          <div style="font-family:Arial;max-width:600px;margin:0 auto">
+          <div style="font-family:Roboto,Arial,sans-serif;max-width:600px;margin:0 auto">
             <div style="background:#0056b3;padding:24px;text-align:center">
               <h2 style="color:white;margin:0">TRƯỜNG ĐẠI HỌC THỦY LỢI</h2>
             </div>
@@ -151,7 +166,7 @@ export class NotifyService {
         to,
         subject: 'Thông báo thu hồi văn bằng - ĐH Thủy Lợi',
         html: `
-          <div style="font-family:Arial;max-width:600px;margin:0 auto">
+          <div style="font-family:Roboto,Arial,sans-serif;max-width:600px;margin:0 auto">
             <div style="background:#cc0000;padding:24px;text-align:center">
               <h2 style="color:white;margin:0">TRƯỜNG ĐẠI HỌC THỦY LỢI</h2>
             </div>
@@ -195,7 +210,7 @@ export class NotifyService {
         to: this.emailUser(),
         subject: `Cảnh báo toàn vẹn dữ liệu — ${alerts.length} bất thường`,
         html: `
-          <div style="font-family:Arial;max-width:700px;margin:0 auto">
+          <div style="font-family:Roboto,Arial,sans-serif;max-width:700px;margin:0 auto">
             <div style="background:#cc0000;padding:20px;text-align:center">
               <h2 style="color:white;margin:0">CẢNH BÁO TOÀN VẸN DỮ LIỆU</h2>
               <p style="color:#ffcccc">Hệ thống Văn bằng Blockchain — ĐH Thủy Lợi</p>
@@ -232,7 +247,7 @@ export class NotifyService {
         to,
         subject: 'Mã xác thực kích hoạt tài khoản - ĐH Thủy Lợi',
         html: `
-          <div style="font-family:Arial, sans-serif;max-width:600px;margin:0 auto;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden">
+          <div style="font-family:Roboto,Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden">
             <div style="background:#0056b3;padding:24px;text-align:center">
               <h2 style="color:white;margin:0;font-size:20px;">TRƯỜNG ĐẠI HỌC THỦY LỢI</h2>
               <p style="color:#d0e2ff;margin:4px 0 0 0;font-size:13px;">Hệ thống Quản lý Văn bằng Blockchain</p>
@@ -275,7 +290,7 @@ export class NotifyService {
           `Mã OTP đặt lại mật khẩu DiplomaChain của bạn là: ${otp}\n` +
           'Mã có hiệu lực trong 5 phút. Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua email này.',
         html: `
-          <div style="font-family:Arial, sans-serif;max-width:600px;margin:0 auto;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden">
+          <div style="font-family:Roboto,Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden">
             <div style="background:#0056b3;padding:24px;text-align:center">
               <h2 style="color:white;margin:0;font-size:20px;">TRƯỜNG ĐẠI HỌC THỦY LỢI</h2>
               <p style="color:#d0e2ff;margin:4px 0 0 0;font-size:13px;">Khôi phục mật khẩu — DiplomaChain</p>
@@ -318,11 +333,31 @@ export class NotifyService {
       '',
     );
     const loginUrl = `${baseUrl}/login?type=student`;
+    const logoPath = this.schoolLogoPath();
+    const safeStudentName = this.escapeHtml(studentName || 'Sinh viên');
+    const safeMssv = this.escapeHtml(mssv);
+    const safeEmail = this.escapeHtml(to);
+    const safeTemporaryPassword = this.escapeHtml(temporaryPassword);
+    const safeLoginUrl = this.escapeHtml(loginUrl);
+    const logoMarkup = logoPath
+      ? '<img src="cid:tlu-logo" alt="Trường Đại học Thủy lợi" style="display:block;max-width:260px;height:auto;margin:0 auto">'
+      : '<div style="font-size:20px;font-weight:700;letter-spacing:.3px">TRƯỜNG ĐẠI HỌC THỦY LỢI</div>';
     try {
       await this.getTransporter().sendMail({
         from: this.emailFrom(),
         to,
         subject: 'Kích hoạt tài khoản sinh viên - DiplomaChain',
+        ...(logoPath
+          ? {
+              attachments: [
+                {
+                  filename: 'logo-tlu-full.png',
+                  path: logoPath,
+                  cid: 'tlu-logo',
+                },
+              ],
+            }
+          : {}),
         text:
           `Xin chào ${studentName || 'Sinh viên'},\n\n` +
           'Tài khoản DiplomaChain của bạn đã được tạo. Dùng thông tin dưới đây để đăng nhập lần đầu:\n\n' +
@@ -330,19 +365,20 @@ export class NotifyService {
           `${loginUrl}\n\n` +
           'Sau khi đăng nhập, hệ thống sẽ bắt buộc đổi mật khẩu. Không chia sẻ mật khẩu tạm thời cho người khác.',
         html: `
-          <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto">
-            <div style="background:#0056b3;padding:24px;text-align:center;color:#fff">
-              <h2 style="margin:0">DiplomaChain</h2>
+          <div style="font-family:Roboto,Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #dbe4ee;border-radius:12px;overflow:hidden;background:#fff">
+            <div style="background:#0056b3;padding:22px 24px;text-align:center;color:#fff">
+              ${logoMarkup}
+              <div style="margin-top:10px;font-size:13px;color:#dbeafe;letter-spacing:.2px">Hệ thống quản lý văn bằng DiplomaChain</div>
             </div>
             <div style="padding:28px;background:#fff;color:#333">
-              <p>Xin chào <strong>${studentName || 'Sinh viên'}</strong>,</p>
+              <p>Xin chào <strong>${safeStudentName}</strong>,</p>
               <p>Tài khoản sinh viên của bạn đã được nhà trường tạo. Dùng thông tin dưới đây để đăng nhập lần đầu:</p>
               <div style="background:#f0f5ff;border:1px solid #b7d1f5;border-radius:8px;padding:16px;margin:20px 0">
-                <p><strong>MSSV:</strong> ${mssv}</p>
-                <p><strong>Email:</strong> ${to}</p>
-                <p><strong>Mật khẩu tạm thời:</strong> ${temporaryPassword}</p>
+                <p><strong>MSSV:</strong> ${safeMssv}</p>
+                <p><strong>Email:</strong> ${safeEmail}</p>
+                <p><strong>Mật khẩu tạm thời:</strong> ${safeTemporaryPassword}</p>
               </div>
-              <p><a href="${loginUrl}" style="display:inline-block;background:#0056b3;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">Đăng nhập sinh viên</a></p>
+              <p><a href="${safeLoginUrl}" style="display:inline-block;background:#0056b3;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">Đăng nhập sinh viên</a></p>
               <p style="color:#666;font-size:13px">Sau khi đăng nhập, hệ thống sẽ bắt buộc đổi mật khẩu. Không chia sẻ mật khẩu tạm thời.</p>
             </div>
           </div>
@@ -374,7 +410,7 @@ export class NotifyService {
           `Mở liên kết để xác thực: ${shareUrl}\n\n` +
           `Liên kết hết hạn lúc ${expiresAt.toLocaleString('vi-VN')}.`,
         html: `
-          <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto">
+          <div style="font-family:Roboto,Arial,sans-serif;max-width:600px;margin:0 auto">
             <div style="background:#0056b3;padding:24px;text-align:center;color:#fff">
               <h2 style="margin:0">Xác thực văn bằng</h2>
             </div>
@@ -420,7 +456,7 @@ export class NotifyService {
         `Ngay cap: ${data.issueDate || 'Chua cap nhat'}\n\n` +
         `Xac thuc van bang: ${data.verifyUrl}`,
       html: `
-        <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto">
+          <div style="font-family:Roboto,Arial,sans-serif;max-width:600px;margin:0 auto">
           <div style="background:#0056b3;padding:24px;text-align:center;color:#fff">
             <h2 style="margin:0">DiplomaChain</h2>
           </div>
@@ -445,7 +481,7 @@ export class NotifyService {
       subject: `[DiplomaChain] ${title}`,
       text: [title, '', ...lines].join('\n'),
       html: `
-        <div style="font-family:Arial,sans-serif;max-width:650px;margin:0 auto">
+        <div style="font-family:Roboto,Arial,sans-serif;max-width:650px;margin:0 auto">
           <div style="background:#b42318;padding:20px;color:#fff">
             <h2 style="margin:0">${safeTitle}</h2>
           </div>

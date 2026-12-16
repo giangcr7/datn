@@ -1,4 +1,4 @@
-﻿loai_kiem_thu,man_hinh,tinh_nang,du_lieu_hoac_file_dung,ket_qua_mong_muon
+loai_kiem_thu,man_hinh,tinh_nang,du_lieu_hoac_file_dung,ket_qua_mong_muon
 SAI,/verify (Tab Kiểm tra tệp PDF),Kéo-thả PDF giả mạo,kiemthu/04_Xac_thuc_tra_cuu_va_bao_mat/16_Kiem_thu_xac_thuc_PDF_FILE_GIA_MAO_LOI.pdf (khi đã đăng nhập),Bật cảnh báo ĐỎ 'CẢNH BÁO: TỆP PDF KHÔNG HỢP LỆ / NGHI VẤN GIẢ MẠO' kèm mã PDF_NOT_REGISTERED
 DUNG,/verify (Tab Kiểm tra tệp PDF),Kéo-thả PDF ký số gốc,Tải file PDF ký số thật từ /certificates hoặc /student/dashboard rồi kéo thả vào /verify,Bật thông báo XANH 'TỆP PDF HỢP LỆ — KHỚP 100% BẢN KÝ SỐ GỐC' kèm đầy đủ thông tin văn bằng và giao dịch Fabric
 SAI,/verify (Tab Kiểm tra tệp PDF),Chưa đăng nhập,Mở /verify ở tab ẩn danh -> kéo thả 1 file .pdf,Hiển thị thông báo yêu cầu đăng nhập kèm nút 'Đăng nhập ngay' tới /login

@@ -40,6 +40,15 @@ type StudentProfileData = {
   phone?: string | null;
 };
 
+type PendingStudentEmail = {
+  email: string;
+  name: string;
+  studentCode: string;
+  temporaryPassword: string;
+};
+
+const IMPORT_EMAIL_BATCH_SIZE = 4;
+
 @Injectable()
 export class StudentsService {
   constructor(
@@ -345,6 +354,7 @@ export class StudentsService {
       skipExisting?: boolean;
       createAccount?: boolean;
       profile?: StudentProfileInput;
+      sendEmail?: boolean;
     } = {},
   ) {
     this.staff(actor);
@@ -352,6 +362,7 @@ export class StudentsService {
     name = normalizeText(name);
     const profileData = this.profileData(options.profile || {});
     const createAccount = options.createAccount !== false;
+    const sendEmail = options.sendEmail !== false;
     if (!/^\d{10}$/.test(studentCode) || !name || !email.includes('@'))
       throw new BadRequestException('MSSV, họ tên hoặc email không hợp lệ');
     let created: boolean;
@@ -479,7 +490,7 @@ export class StudentsService {
         );
       throw error;
     }
-    if (created && createAccount && this.notify) {
+    if (created && createAccount && sendEmail && this.notify) {
       try {
         await this.notify.sendStudentTemporaryPassword(
           email,
@@ -496,6 +507,9 @@ export class StudentsService {
       success: true,
       created,
       ...(emailSent === undefined ? {} : { emailSent }),
+      ...(!sendEmail && created && createAccount
+        ? { email, name, studentCode, temporaryPassword }
+        : {}),
     };
   }
 
@@ -679,6 +693,7 @@ export class StudentsService {
     let skipped = 0;
     let emailFailed = 0;
     const errors: { row: number; message: string }[] = [];
+    const pendingEmails: PendingStudentEmail[] = [];
     for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber++) {
       const row = sheet.getRow(rowNumber);
       if (
@@ -693,16 +708,55 @@ export class StudentsService {
           row.getCell(emailCol).text,
           row.getCell(codeCol).text,
           actor,
-          { skipExisting: true },
+          { skipExisting: true, sendEmail: false },
         );
-        if (result.created) created++;
-        else skipped++;
-        if (result.emailSent === false) emailFailed++;
+        if (result.created) {
+          created++;
+          if (
+            this.notify &&
+            result.temporaryPassword &&
+            result.email &&
+            result.name &&
+            result.studentCode
+          ) {
+            pendingEmails.push({
+              email: result.email,
+              name: result.name,
+              studentCode: result.studentCode,
+              temporaryPassword: result.temporaryPassword,
+            });
+          }
+        } else skipped++;
       } catch (error) {
         errors.push({
           row: rowNumber,
           message: error instanceof Error ? error.message : 'Lỗi dữ liệu',
         });
+      }
+    }
+    if (this.notify) {
+      for (
+        let offset = 0;
+        offset < pendingEmails.length;
+        offset += IMPORT_EMAIL_BATCH_SIZE
+      ) {
+        const batch = pendingEmails.slice(
+          offset,
+          offset + IMPORT_EMAIL_BATCH_SIZE,
+        );
+        const results = await Promise.allSettled(
+          batch.map((student) =>
+            this.notify!.sendStudentTemporaryPassword(
+              student.email,
+              student.name,
+              student.studentCode,
+              student.temporaryPassword,
+            ),
+          ),
+        );
+        emailFailed += results.filter(
+          (result) => result.status === 'rejected',
+        ).length;
       }
     }
     return {
