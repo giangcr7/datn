@@ -243,7 +243,7 @@ export class ReplacementService {
         'Ngày cấp văn bằng thay thế không hợp lệ hoặc đang ở tương lai',
       );
     try {
-      return await this.database.$transaction(async (transaction) => {
+      const created = await this.database.$transaction(async (transaction) => {
         await transaction.$queryRaw`SELECT id FROM diplomas WHERE id = ${uuid}::uuid FOR UPDATE`;
         const source = await transaction.diploma.findFirst({
           where: { id: uuid, ...scope },
@@ -287,10 +287,13 @@ export class ReplacementService {
           body.diplomaSignerTitle,
         ].some((value) => value !== undefined);
 
+        const shouldSubmit = Boolean(
+          body.submitImmediately || body.issueImmediately,
+        );
         let targetProgramId = view.programId;
         let targetMajor = view.major;
         let defaultMajorNameEn = printed?.majorNameEn;
-        if (body.programId !== undefined || body.submitImmediately) {
+        if (body.programId !== undefined || shouldSubmit) {
           const program = await transaction.program.findFirst({
             where: {
               id: body.programId ?? view.programId,
@@ -363,7 +366,7 @@ export class ReplacementService {
           body.diplomaSignerTitle !== undefined
             ? normalizeText(body.diplomaSignerTitle)
             : printed?.diplomaSignerTitle;
-        const targetWorkflowStatus = body.submitImmediately
+        const targetWorkflowStatus = shouldSubmit
           ? 'REQUESTED'
           : 'DRAFT';
 
@@ -378,7 +381,7 @@ export class ReplacementService {
             originType: 'ISSUANCE',
             printTemplate: DIPLOMA_PRINT_TEMPLATE,
             workflowStatus: targetWorkflowStatus,
-            ...(body.submitImmediately
+            ...(shouldSubmit
               ? { requestedById: actor.id, requestedAt: new Date() }
               : {}),
             fullNameLatin: targetFullNameLatin,
@@ -414,7 +417,7 @@ export class ReplacementService {
           include: diplomaInclude,
         });
 
-        if (hasFieldEdits || body.submitImmediately) {
+        if (hasFieldEdits || shouldSubmit) {
           const validationErrors = replacementErrors(record);
           if (validationErrors.length)
             throw new BadRequestException(validationErrors.join('; '));
@@ -430,7 +433,7 @@ export class ReplacementService {
           { sourceId: source.id, sourceHash: version.payloadHash, basis },
           ip,
         );
-        if (body.submitImmediately) {
+        if (shouldSubmit) {
           await this.log(
             transaction,
             actor,
@@ -467,8 +470,8 @@ export class ReplacementService {
                 revision: { increment: 1 },
               },
             });
-            const syncNote = body.submitImmediately
-              ? `Phòng Đào tạo đã chấp thuận đề nghị đính chính và chuyển hồ sơ văn bằng thay thế (${certificateNo}) sang danh sách chờ ký số phát hành.`
+            const syncNote = shouldSubmit
+              ? `Phòng Đào tạo đã chấp thuận đề nghị đính chính và chuyển hồ sơ văn bằng thay thế (${certificateNo}) sang bước ký số phát hành.`
               : `Phòng Đào tạo đã chấp thuận đề nghị đính chính và khởi tạo hồ sơ văn bằng thay thế (${certificateNo}).`;
             await transaction.diplomaChangeRequestEvent.create({
               data: {
@@ -481,8 +484,29 @@ export class ReplacementService {
             });
           }
         }
-        return { success: true, uuid: record.id, status: targetWorkflowStatus };
+        return {
+          success: true,
+          uuid: record.id,
+          status: targetWorkflowStatus,
+          updatedAt: record.updatedAt.toISOString(),
+        };
       });
+      if (body.issueImmediately) {
+        return await this.approve(
+          created.uuid,
+          {
+            note,
+            expectedUpdatedAt: created.updatedAt,
+          },
+          actor,
+          ip,
+        );
+      }
+      return {
+        success: created.success,
+        uuid: created.uuid,
+        status: created.status,
+      };
     } catch (error) {
       this.uniqueConflict(error);
     }

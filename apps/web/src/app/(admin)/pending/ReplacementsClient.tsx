@@ -204,6 +204,41 @@ export default function ReplacementsClient({
 
   const refresh = () => setRevision((value) => value + 1);
 
+  const hasAnchorPending = useMemo(
+    () =>
+      stage === "APPROVED" &&
+      data.some((record) => record.status === "ANCHOR_PENDING"),
+    [stage, data],
+  );
+
+  // Tự động đồng bộ ngầm mỗi 1.5s khi còn hồ sơ đang neo sổ cái (ANCHOR_PENDING)
+  // để tự chuyển sang "Đã phát hành" + hiện nút Xem PDF mà không bắt bấm Làm mới tay.
+  useEffect(() => {
+    if (!hasAnchorPending) return;
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      workflowJson<{
+        data: ReplacementDiploma[];
+        pagination: { total: number; totalPages: number };
+      }>("/api/cert/replacements?" + correctionParams(stage, search, page, limit))
+        .then((result) => {
+          if (cancelled) return;
+          setData(result.data);
+          setTotal(result.pagination.total);
+          if (
+            !result.data.some((record) => record.status === "ANCHOR_PENDING")
+          ) {
+            window.dispatchEvent(new Event("diplomachain:inbox-sync"));
+          }
+        })
+        .catch(() => undefined);
+    }, 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [hasAnchorPending, stage, search, page, limit]);
+
   const approveChangedRows = useMemo(() => {
     if (!modalAction || modalAction.kind !== "approve") return [];
     return buildComparisonRows(modalAction.record).filter((row) => row.changed);

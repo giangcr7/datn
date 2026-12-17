@@ -189,7 +189,9 @@ export default function ReplaceDiplomaClient({
     useState<ReplaceProgramOption[]>(initialPrograms);
   const [autoReason, setAutoReason] = useState(true);
   const [selectedPreset, setSelectedPreset] = useState<string>("auto");
-  const [busyMode, setBusyMode] = useState<"draft" | "submit" | null>(null);
+  const [busyMode, setBusyMode] = useState<"draft" | "submit" | "issue" | null>(
+    null,
+  );
   const router = useRouter();
 
   useEffect(() => {
@@ -587,14 +589,14 @@ export default function ReplaceDiplomaClient({
     message.info("Đã khôi phục nội dung văn bằng về giống bản gốc");
   }
 
-  async function submitReplacement(submitImmediately: boolean) {
+  async function submitReplacement(mode: "draft" | "submit" | "issue") {
     if (!source || !initialFormValues) return;
     const values = await form.validateFields().catch(() => null);
     if (!values) {
       message.warning("Vui lòng kiểm tra đầy đủ các mục bắt buộc trên biểu mẫu");
       return;
     }
-    setBusyMode(submitImmediately ? "submit" : "draft");
+    setBusyMode(mode);
     try {
       await workflowJson("/api/cert/replacements/" + source.uuid + "/create", {
         method: "POST",
@@ -622,11 +624,20 @@ export default function ReplaceDiplomaClient({
           issuePlace: values.issuePlace,
           diplomaSignerName: values.diplomaSignerName,
           diplomaSignerTitle: values.diplomaSignerTitle,
-          submitImmediately,
+          submitImmediately: mode !== "draft",
+          issueImmediately: mode === "issue",
           expectedUpdatedAt: source.updatedAt,
         }),
       });
-      if (submitImmediately) {
+      if (mode === "issue") {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("diplomachain:inbox-sync"));
+        }
+        message.success(
+          "Đã ký số PDF văn bằng thay thế và đẩy giao dịch thu hồi bản cũ + neo bản mới lên Blockchain.",
+        );
+        router.push("/pending?view=replacements&stage=APPROVED");
+      } else if (mode === "submit") {
         message.success(
           "Đã lập và chốt hồ sơ thay thế sang danh sách Chờ ký phát hành.",
         );
@@ -1403,19 +1414,27 @@ export default function ReplaceDiplomaClient({
                 <Button
                   loading={busyMode === "draft"}
                   disabled={!eligible || (busy && busyMode !== "draft")}
-                  onClick={() => void submitReplacement(false)}
+                  onClick={() => void submitReplacement("draft")}
                 >
                   Lưu nháp
                 </Button>
                 <Button
-                  type="primary"
-                  size="large"
                   icon={<SendOutlined />}
                   loading={busyMode === "submit"}
                   disabled={!eligible || (busy && busyMode !== "submit")}
-                  onClick={() => void submitReplacement(true)}
+                  onClick={() => void submitReplacement("submit")}
                 >
-                  Lập & chốt hồ sơ chờ ký
+                  Chuyển chờ ký
+                </Button>
+                <Button
+                  type="primary"
+                  size="large"
+                  icon={<SafetyCertificateOutlined />}
+                  loading={busyMode === "issue"}
+                  disabled={!eligible || (busy && busyMode !== "issue")}
+                  onClick={() => void submitReplacement("issue")}
+                >
+                  Lập & Ký số phát hành ngay
                 </Button>
               </div>
             </Card>

@@ -70,4 +70,5 @@ export class CreateReplacementDto extends CorrectionActionDto {
   @MaxLength(120)
   diplomaSignerTitle?: string;
   @IsOptional() @IsBoolean() submitImmediately?: boolean;
+  @IsOptional() @IsBoolean() issueImmediately?: boolean;
 }

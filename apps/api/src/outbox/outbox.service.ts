@@ -237,6 +237,9 @@ export class OutboxService {
             },
           },
         });
+        if (event.eventType === 'REVOKE') {
+          this.wakeRequested = true;
+        }
         if (
           event.eventType === 'ISSUE' &&
           event.version.diploma.supersedesId &&
