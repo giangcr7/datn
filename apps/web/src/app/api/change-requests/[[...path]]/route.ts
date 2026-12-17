@@ -19,6 +19,18 @@ async function proxy(
       { error: "Không có quyền xử lý yêu cầu" },
       { status: 403 },
     );
+  const expectedActor = request.headers.get("x-workdesk-actor");
+  if (expectedActor && expectedActor !== kind) {
+    return NextResponse.json(
+      {
+        error:
+          expectedActor === "student"
+            ? "Trình duyệt đang đăng nhập sang tài khoản Nhà trường ở tab khác. Vui lòng đăng nhập lại tài khoản Sinh viên (hoặc mở Sinh viên ở cửa sổ ẩn danh riêng) để thực hiện."
+            : "Trình duyệt đang đăng nhập sang tài khoản Sinh viên ở tab khác. Vui lòng đăng nhập lại tài khoản Nhà trường.",
+      },
+      { status: 409 },
+    );
+  }
   const parts = (await context.params).path || [];
   const isAttachmentGet =
     request.method === "GET" &&

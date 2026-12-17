@@ -16,40 +16,150 @@ const API_URL =
 // Access token backend cấp có hạn 15 phút — trừ hao 30s để tránh trường hợp
 // vừa hết hạn ngay lúc dùng do lệch giờ nhẹ giữa client/server.
 const ACCESS_TOKEN_TTL_MS = 15 * 60 * 1000 - 30 * 1000;
+const ROTATED_CACHE_RETENTION_MS = 2 * 60 * 60 * 1000;
+
+type CachedRotatedSession = {
+  accessToken: string;
+  refreshToken: string;
+  accessTokenExpires: number;
+  role: unknown;
+  org: unknown;
+  campusId: unknown;
+  campusName: unknown;
+  isHeadquarters: unknown;
+  canApproveDiplomas: unknown;
+  mustChangePassword: unknown;
+  cachedAt: number;
+};
+
+// Trong Next.js App Router, getServerSession() ở Route Handlers (/api/inbox,
+// /api/inbox/stream, /api/change-requests...) không tự ghi lại Set-Cookie về
+// trình duyệt, và nhiều request song song (SSE + fetch) có thể cùng mang một
+// refreshToken cũ khi accessToken vừa hết hạn 15 phút. Bộ nhớ đệm in-flight +
+// chuỗi token đã xoay vòng giúp ngăn gửi trùng refreshToken cũ làm kích hoạt
+// cơ chế chống dùng lại (reuse detection) gây văng phiên oan.
+const inFlightRefreshes = new Map<string, Promise<any>>();
+const rotatedRefreshCache = new Map<string, CachedRotatedSession>();
+
+function pruneRotatedCache() {
+  const now = Date.now();
+  for (const [oldRt, entry] of rotatedRefreshCache) {
+    if (now - entry.cachedAt > ROTATED_CACHE_RETENTION_MS) {
+      rotatedRefreshCache.delete(oldRt);
+    }
+  }
+}
+
+function resolveLatestRotated(initialRefreshToken: string): {
+  effectiveRefreshToken: string;
+  freshEntry: CachedRotatedSession | null;
+} {
+  let current = initialRefreshToken;
+  let latestEntry: CachedRotatedSession | null = null;
+  const visited = new Set<string>();
+  while (rotatedRefreshCache.has(current) && !visited.has(current)) {
+    visited.add(current);
+    const next = rotatedRefreshCache.get(current)!;
+    latestEntry = next;
+    current = next.refreshToken;
+  }
+  if (latestEntry && Date.now() < latestEntry.accessTokenExpires) {
+    return { effectiveRefreshToken: current, freshEntry: latestEntry };
+  }
+  return { effectiveRefreshToken: current, freshEntry: null };
+}
 
 async function refreshAccessToken(token: any) {
-  try {
-    const res = await fetch(`${API_URL}/auth/refresh`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(await requestClientHeaders()),
-        ...(await requestDeviceHeaders()),
-      },
-      body: JSON.stringify({ refreshToken: token.refreshToken }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || "Refresh thất bại");
-
-    return {
-      ...token,
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token, // rotation — backend luôn cấp refresh token mới
-      role: data.user.role,
-      org: data.user.org,
-      campusId: data.user.campusId,
-      campusName: data.user.campusName,
-      isHeadquarters: data.user.isHeadquarters,
-      canApproveDiplomas: data.user.canApproveDiplomas,
-      mustChangePassword: data.user.mustChangePassword,
-      accessTokenExpires: Date.now() + ACCESS_TOKEN_TTL_MS,
-      error: undefined,
-    };
-  } catch (err) {
-    // Refresh thất bại (hết hạn 7 ngày / bị thu hồi / reuse detection) —
-    // đánh dấu lỗi để phía client biết mà signOut(), không giữ session "sống ảo".
+  const incomingRt =
+    typeof token?.refreshToken === "string" ? token.refreshToken : "";
+  if (!incomingRt) {
     return { ...token, error: "RefreshAccessTokenError" };
   }
+
+  pruneRotatedCache();
+  const { effectiveRefreshToken, freshEntry } =
+    resolveLatestRotated(incomingRt);
+  if (freshEntry) {
+    return {
+      ...token,
+      accessToken: freshEntry.accessToken,
+      refreshToken: freshEntry.refreshToken,
+      role: freshEntry.role,
+      org: freshEntry.org,
+      campusId: freshEntry.campusId,
+      campusName: freshEntry.campusName,
+      isHeadquarters: freshEntry.isHeadquarters,
+      canApproveDiplomas: freshEntry.canApproveDiplomas,
+      mustChangePassword: freshEntry.mustChangePassword,
+      accessTokenExpires: freshEntry.accessTokenExpires,
+      error: undefined,
+    };
+  }
+
+  const existingPromise = inFlightRefreshes.get(effectiveRefreshToken);
+  if (existingPromise) {
+    const shared = await existingPromise;
+    return shared.error
+      ? { ...token, error: shared.error }
+      : { ...token, ...shared, error: undefined };
+  }
+
+  const refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_URL}/auth/refresh`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(await requestClientHeaders()),
+          ...(await requestDeviceHeaders()),
+        },
+        body: JSON.stringify({ refreshToken: effectiveRefreshToken }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Refresh thất bại");
+
+      const nextExpires = Date.now() + ACCESS_TOKEN_TTL_MS;
+      const entry: CachedRotatedSession = {
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+        accessTokenExpires: nextExpires,
+        role: data.user.role,
+        org: data.user.org,
+        campusId: data.user.campusId,
+        campusName: data.user.campusName,
+        isHeadquarters: data.user.isHeadquarters,
+        canApproveDiplomas: data.user.canApproveDiplomas,
+        mustChangePassword: data.user.mustChangePassword,
+        cachedAt: Date.now(),
+      };
+      rotatedRefreshCache.set(effectiveRefreshToken, entry);
+
+      return {
+        accessToken: entry.accessToken,
+        refreshToken: entry.refreshToken,
+        role: entry.role,
+        org: entry.org,
+        campusId: entry.campusId,
+        campusName: entry.campusName,
+        isHeadquarters: entry.isHeadquarters,
+        canApproveDiplomas: entry.canApproveDiplomas,
+        mustChangePassword: entry.mustChangePassword,
+        accessTokenExpires: entry.accessTokenExpires,
+        error: undefined,
+      };
+    } catch {
+      return { error: "RefreshAccessTokenError" };
+    } finally {
+      inFlightRefreshes.delete(effectiveRefreshToken);
+    }
+  })();
+
+  inFlightRefreshes.set(effectiveRefreshToken, refreshPromise);
+  const outcome = await refreshPromise;
+  if (outcome.error) {
+    return { ...token, error: outcome.error };
+  }
+  return { ...token, ...outcome, error: undefined };
 }
 
 export const authOptions: NextAuthOptions = {
@@ -158,13 +268,21 @@ export const authOptions: NextAuthOptions = {
     // Khi user bấm logout — báo cho backend thu hồi refresh token trong DB,
     // không chỉ xoá cookie session phía client.
     async signOut({ token }) {
-      const refreshToken = (token as any)?.refreshToken;
-      if (refreshToken) {
+      const initialRt = (token as any)?.refreshToken;
+      if (typeof initialRt === "string" && initialRt) {
+        let latestRt = initialRt;
+        const visited = new Set<string>();
+        while (rotatedRefreshCache.has(latestRt) && !visited.has(latestRt)) {
+          visited.add(latestRt);
+          const next = rotatedRefreshCache.get(latestRt)!;
+          rotatedRefreshCache.delete(latestRt);
+          latestRt = next.refreshToken;
+        }
         try {
           await fetch(`${API_URL}/auth/logout`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ refreshToken }),
+            body: JSON.stringify({ refreshToken: latestRt }),
           });
         } catch {
           // Không chặn signOut phía client dù revoke phía server thất bại

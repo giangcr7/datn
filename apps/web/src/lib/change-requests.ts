@@ -92,17 +92,27 @@ export interface DiplomaChangeRequest {
 export async function workdeskFetch<T>(
   url: string,
   body?: unknown,
+  expectedActor?: "student" | "approver",
 ): Promise<T> {
   const response = await fetch(url, {
     method: body === undefined ? "GET" : "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(expectedActor ? { "X-Workdesk-Actor": expectedActor } : {}),
+    },
     cache: "no-store",
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const data = await response.json();
-  if (!response.ok)
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401) {
+      throw new Error(
+        "Phiên đăng nhập đã hết hạn hoặc đã chuyển tài khoản khác trên trình duyệt. Vui lòng đăng nhập lại.",
+      );
+    }
     throw new Error(
       data.error || data.message || "Không thực hiện được thao tác",
     );
+  }
   return data as T;
 }

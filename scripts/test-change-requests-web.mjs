@@ -303,6 +303,17 @@ try {
       .get("cache-control")
       .includes("no-store"),
   );
+  check(
+    "cross-tab role switch detected with actionable 409 message",
+    (
+      await fetch(base + "/api/change-requests", {
+        headers: {
+          Cookie: "next-auth.session-token=" + officer,
+          "X-Workdesk-Actor": "student",
+        },
+      })
+    ).status === 409,
+  );
   for (const [route, session] of [
     ["/student/requests", officer],
     ["/diploma-records/requests", student],
@@ -487,6 +498,25 @@ try {
       ),
     );
     await page.locator(".ant-drawer-close").click();
+    await page
+      .getByRole("button", { name: "Rút đề nghị", exact: true })
+      .click();
+    dialog = page.getByRole("dialog").filter({
+      has: page.getByLabel("Lý do rút đề nghị", { exact: true }),
+    });
+    await dialog
+      .getByRole("button", { name: "Xác nhận rút", exact: true })
+      .click();
+    await dialog.waitFor({ state: "hidden" });
+    check(
+      "student withdraws request in 1 click with prefilled reason",
+      calls.some(
+        (call) =>
+          call.body?.status === "CANCELLED" &&
+          call.body.expectedRevision === 3 &&
+          call.body.note.includes("Sinh viên chủ động rút lại"),
+      ),
+    );
     failList = true;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page

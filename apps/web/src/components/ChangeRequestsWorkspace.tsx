@@ -389,6 +389,8 @@ export default function ChangeRequestsWorkspace({
   const [diplomaTypes, setDiplomaTypes] = useState<DiplomaTypeOption[]>([]);
   const [saving, setSaving] = useState(false);
   const [action, setAction] = useState<string>();
+  const [actionTarget, setActionTarget] =
+    useState<DiplomaChangeRequest | null>(null);
   const [actionForm] = Form.useForm();
 
   // State chuyên biệt cho Modal tạo phiếu đề nghị của sinh viên
@@ -428,6 +430,7 @@ export default function ChangeRequestsWorkspace({
     return Array.from(new Set([...DEFAULT_DEGREE_TYPES, ...names]));
   }, [diplomaTypes]);
 
+  const expectedActor = student ? "student" : "approver";
   const sequence = useRef(0);
   const reload = useCallback(async () => {
     const current = ++sequence.current;
@@ -441,6 +444,8 @@ export default function ChangeRequestsWorkspace({
           page +
           "&limit=10" +
           (status ? "&status=" + status : ""),
+        undefined,
+        expectedActor,
       );
       if (sequence.current !== current) return;
       setRecords(result.data);
@@ -456,7 +461,7 @@ export default function ChangeRequestsWorkspace({
     } finally {
       if (sequence.current === current) setLoading(false);
     }
-  }, [page, status]);
+  }, [page, status, expectedActor]);
 
   const invalidate = useCallback(() => {
     sequence.current += 1;
@@ -565,6 +570,8 @@ export default function ChangeRequestsWorkspace({
     try {
       const result = await workdeskFetch<EligibleResponse>(
         "/api/change-requests/eligible",
+        undefined,
+        expectedActor,
       );
       const list = result.data || [];
       setEligible(list);
@@ -690,28 +697,32 @@ export default function ChangeRequestsWorkspace({
     if (!diploma || !canSubmitCreate) return;
     setSaving(true);
     try {
-      await workdeskFetch("/api/change-requests", {
-        diplomaId: diploma.id,
-        reason: composedReason,
-        changes: fieldValidations.map((item) => ({
-          field: item.field,
-          value: item.nextValue,
-          basis:
-            fieldBasis[item.field] ||
-            FIELD_BASIS_PRESETS[item.field].options[0],
-        })),
-        ...(draftFiles.length > 0
-          ? {
-              attachments: draftFiles.map((file) => ({
-                field: file.field,
-                basisLabel:
-                  (file.field && fieldBasis[file.field]) || file.basisLabel,
-                fileName: file.fileName,
-                fileData: file.base64Data,
-              })),
-            }
-          : {}),
-      });
+      await workdeskFetch(
+        "/api/change-requests",
+        {
+          diplomaId: diploma.id,
+          reason: composedReason,
+          changes: fieldValidations.map((item) => ({
+            field: item.field,
+            value: item.nextValue,
+            basis:
+              fieldBasis[item.field] ||
+              FIELD_BASIS_PRESETS[item.field].options[0],
+          })),
+          ...(draftFiles.length > 0
+            ? {
+                attachments: draftFiles.map((file) => ({
+                  field: file.field,
+                  basisLabel:
+                    (file.field && fieldBasis[file.field]) || file.basisLabel,
+                  fileName: file.fileName,
+                  fileData: file.base64Data,
+                })),
+              }
+            : {}),
+        },
+        expectedActor,
+      );
       setCreating(false);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("diplomachain:inbox-sync"));
@@ -726,18 +737,19 @@ export default function ChangeRequestsWorkspace({
   }
 
   async function applyAction() {
-    if (!selected || !action) return;
+    const targetRecord = actionTarget || selected;
+    if (!targetRecord || !action) return;
     const values = await actionForm.validateFields();
     setSaving(true);
     try {
       const updated = await workdeskFetch<DiplomaChangeRequest>(
-        "/api/change-requests/" + selected.id + "/action",
+        "/api/change-requests/" + targetRecord.id + "/action",
         {
           status: action,
-          expectedRevision: selected.revision,
+          expectedRevision: targetRecord.revision,
           note: values.note,
           ...(action === "RESOLVED"
-            ? { resolvedDiplomaId: selected.replacement?.id }
+            ? { resolvedDiplomaId: targetRecord.replacement?.id }
             : {}),
           ...(student && action === "PENDING" && supplementFiles.length > 0
             ? {
@@ -749,14 +761,22 @@ export default function ChangeRequestsWorkspace({
               }
             : {}),
         },
+        expectedActor,
       );
-      setSelected(updated);
+      if (selected?.id === updated.id) {
+        setSelected(action === "CANCELLED" ? null : updated);
+      }
       setAction(undefined);
+      setActionTarget(null);
       setSupplementFiles([]);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("diplomachain:inbox-sync"));
       }
-      message.success("Đã cập nhật yêu cầu");
+      message.success(
+        action === "CANCELLED"
+          ? "Đã rút phiếu đề nghị đính chính"
+          : "Đã cập nhật yêu cầu",
+      );
       await reload();
     } catch (failure) {
       message.error((failure as Error).message);
@@ -795,6 +815,31 @@ export default function ChangeRequestsWorkspace({
       "Mục đề nghị không thuộc thông tin in trên mặt văn bằng tốt nghiệp (văn bằng chỉ in Họ tên, Ngày sinh, Danh hiệu, Ngành đào tạo và Xếp loại).",
     ],
   };
+
+  const studentCancelPresets = [
+    "Sinh viên chủ động rút lại phiếu đề nghị đính chính.",
+    "Chọn nhầm mục thông tin cần sửa, xin rút lại để tạo phiếu đề nghị mới.",
+    "Đã kiểm tra lại văn bằng, không cần chỉnh sửa nữa.",
+  ];
+
+  function openStudentAction(
+    record: DiplomaChangeRequest,
+    nextAction: string,
+    keepDrawerState = false,
+  ) {
+    setActionTarget(record);
+    if (!keepDrawerState && nextAction === "PENDING") {
+      setSelected(record);
+    }
+    actionForm.resetFields();
+    if (nextAction === "CANCELLED") {
+      actionForm.setFieldsValue({
+        note: "Sinh viên chủ động rút lại phiếu đề nghị đính chính.",
+      });
+    }
+    setSupplementFiles([]);
+    setAction(nextAction);
+  }
 
   const currentYear = new Date().getFullYear();
   const birthYearOptions = useMemo(
@@ -1097,12 +1142,9 @@ export default function ChangeRequestsWorkspace({
                         {record.status === "NEEDS_INFORMATION" && (
                           <Button
                             type="primary"
-                            onClick={() => {
-                              setSelected(record);
-                              actionForm.resetFields();
-                              setSupplementFiles([]);
-                              setAction("PENDING");
-                            }}
+                            onClick={() =>
+                              openStudentAction(record, "PENDING", true)
+                            }
                           >
                             Bổ sung hồ sơ ngay
                           </Button>
@@ -1116,12 +1158,9 @@ export default function ChangeRequestsWorkspace({
                           record.status === "NEEDS_INFORMATION") && (
                           <Button
                             danger
-                            onClick={() => {
-                              setSelected(record);
-                              actionForm.resetFields();
-                              setSupplementFiles([]);
-                              setAction("CANCELLED");
-                            }}
+                            onClick={() =>
+                              openStudentAction(record, "CANCELLED", true)
+                            }
                           >
                             Rút đề nghị
                           </Button>
@@ -1660,11 +1699,7 @@ export default function ChangeRequestsWorkspace({
                         key={next}
                         type={next === "PENDING" ? "primary" : "default"}
                         danger={next === "CANCELLED"}
-                        onClick={() => {
-                          actionForm.resetFields();
-                          setSupplementFiles([]);
-                          setAction(next);
-                        }}
+                        onClick={() => openStudentAction(selected, next, true)}
                       >
                         {actionLabels[next]}
                       </Button>
@@ -2292,14 +2327,21 @@ export default function ChangeRequestsWorkspace({
       </Modal>
 
       <Modal
+        forceRender
         title={action ? actionLabels[action] : ""}
         open={!!action}
         onCancel={() => {
-          if (!saving) setAction(undefined);
+          if (!saving) {
+            setAction(undefined);
+            setActionTarget(null);
+          }
         }}
         onOk={() => void applyAction().catch(() => undefined)}
         confirmLoading={saving}
-        okText="Xác nhận"
+        okText={action === "CANCELLED" ? "Xác nhận rút" : "Xác nhận"}
+        okButtonProps={{
+          danger: action === "CANCELLED" || action === "REJECTED",
+        }}
         cancelText="Hủy"
       >
         {action === "RESOLVED" && (
@@ -2307,10 +2349,19 @@ export default function ChangeRequestsWorkspace({
             type="info"
             title={
               "Liên kết văn bằng thay thế: " +
-              (selected?.replacement?.certificateNo || "")
+              ((actionTarget || selected)?.replacement?.certificateNo || "")
             }
             description="Chỉ hoàn tất khi văn bằng thay thế đã được blockchain xác nhận."
             style={{ marginBottom: 16 }}
+          />
+        )}
+        {student && action === "CANCELLED" && (
+          <Alert
+            type="warning"
+            showIcon
+            title="Xác nhận rút lại phiếu đề nghị đính chính"
+            description="Sau khi rút lại, hồ sơ này sẽ kết thúc xử lý và bạn có thể gửi lại phiếu đề nghị mới nếu cần đính chính thông tin in trên văn bằng."
+            style={{ marginBottom: 14 }}
           />
         )}
         <Form form={actionForm} layout="vertical">
@@ -2340,10 +2391,40 @@ export default function ChangeRequestsWorkspace({
               </div>
             </div>
           ) : null}
+          {student && action === "CANCELLED" ? (
+            <div>
+              <div
+                style={{
+                  fontSize: 12.2,
+                  fontWeight: 600,
+                  color: "#475569",
+                  marginBottom: 6,
+                }}
+              >
+                Chọn nhanh lý do rút đề nghị:
+              </div>
+              <div className={styles.presetChipList}>
+                {studentCancelPresets.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={styles.presetChipBtn}
+                    onClick={() => actionForm.setFieldValue("note", preset)}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <Form.Item
             name="note"
             label={
-              student ? "Nội dung gửi nhà trường" : "Ý kiến xử lý và căn cứ"
+              student
+                ? action === "CANCELLED"
+                  ? "Lý do rút đề nghị"
+                  : "Nội dung gửi nhà trường"
+                : "Ý kiến xử lý và căn cứ"
             }
             rules={[
               {
