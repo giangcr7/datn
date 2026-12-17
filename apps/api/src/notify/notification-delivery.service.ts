@@ -16,6 +16,9 @@ type DiplomaIssuedPayload = {
   certificateNo: string;
   issueDate: string | null;
   verifyUrl: string;
+  isReplacement?: boolean;
+  replacedCertificateNo?: string | null;
+  replacementReason?: string | null;
 };
 
 type OperationalPayload = {
@@ -85,11 +88,20 @@ export class NotificationDeliveryService {
         where: { accountId: input.recipientAccountId, active: true },
         select: { id: true, tokenHash: true },
       });
+      const isRepl = input.payload.isReplacement === true;
       const pushPayload: FcmPushPayload = {
-        title: 'Văn bằng đã phát hành và có thể xác thực',
-        body: `Văn bằng ${input.payload.certificateNo} đã được ghi nhận trên blockchain.`,
+        title: isRepl
+          ? 'Đã đính chính và cấp lại văn bằng mới'
+          : 'Văn bằng đã phát hành và có thể xác thực',
+        body: isRepl
+          ? `Văn bằng thay thế ${input.payload.certificateNo}${
+              input.payload.replacedCertificateNo
+                ? ` (thay cho ${input.payload.replacedCertificateNo})`
+                : ''
+            } đã có hiệu lực chính thức.`
+          : `Văn bằng ${input.payload.certificateNo} đã được ghi nhận trên blockchain.`,
         href: '/student/dashboard',
-        key: 'student-diploma-issued',
+        key: isRepl ? 'student-replacement-issued' : 'student-diploma-issued',
         severity: 'info',
         fingerprint: `DIPLOMA_ISSUED:${input.diplomaId}`,
       };

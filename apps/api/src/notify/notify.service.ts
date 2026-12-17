@@ -637,11 +637,80 @@ export class NotifyService {
       certificateNo: string;
       issueDate: string | null;
       verifyUrl: string;
+      isReplacement?: boolean;
+      replacedCertificateNo?: string | null;
+      replacementReason?: string | null;
     },
   ) {
     const logoPath = this.schoolLogoPath();
     const safeStudentName = this.escapeHtml(data.studentName || 'Sinh viên');
     const issueDateText = data.issueDate || 'Theo quyết định phát hành';
+
+    if (data.isReplacement) {
+      const rows: Array<[string, string, boolean?]> = [
+        ['Họ và tên', data.studentName || 'Sinh viên'],
+        ['Mã số sinh viên', data.mssv],
+        ['Số hiệu văn bằng mới', data.certificateNo, true],
+      ];
+      if (data.replacedCertificateNo) {
+        rows.push([
+          'Thay thế văn bằng cũ (đã hủy)',
+          data.replacedCertificateNo,
+        ]);
+      }
+      if (data.replacementReason) {
+        rows.push(['Nội dung đính chính', data.replacementReason]);
+      }
+      rows.push(['Ngày cấp bản thay thế', issueDateText]);
+
+      await this.getTransporter().sendMail({
+        from: this.emailFrom(),
+        to,
+        subject:
+          '[Trường ĐH Thủy Lợi] Thông báo đính chính và cấp lại văn bằng tốt nghiệp thay thế',
+        ...this.logoAttachments(logoPath),
+        text:
+          `TRƯỜNG ĐẠI HỌC THỦY LỢI — PHÒNG ĐÀO TẠO\n\n` +
+          `Kính gửi sinh viên ${data.studentName || 'Sinh viên'},\n` +
+          'Phòng Đào tạo thông báo hồ sơ đính chính thông tin của bạn đã hoàn tất. Văn bằng tốt nghiệp thay thế đã được ký số phát hành chính thức và văn bằng cũ đã chấm dứt hiệu lực.\n\n' +
+          `- Mã số sinh viên: ${data.mssv}\n` +
+          `- Số hiệu văn bằng mới (có hiệu lực): ${data.certificateNo}\n` +
+          (data.replacedCertificateNo
+            ? `- Thay thế văn bằng cũ (đã hủy hiệu lực): ${data.replacedCertificateNo}\n`
+            : '') +
+          (data.replacementReason
+            ? `- Nội dung đính chính: ${data.replacementReason}\n`
+            : '') +
+          `- Ngày cấp bản thay thế: ${issueDateText}\n\n` +
+          'Lưu ý: Tệp PDF và các liên kết chia sẻ của văn bằng cũ không còn giá trị xác thực. Vui lòng truy cập Cổng sinh viên để tải bản PDF ký số mới và tạo lại liên kết chia sẻ mới:\n' +
+          `${data.verifyUrl}`,
+        html: this.renderUniversityEmail(
+          {
+            department: 'PHÒNG ĐÀO TẠO — ĐÍNH CHÍNH & CẤP LẠI VĂN BẰNG',
+            heading:
+              'Thông báo đính chính và cấp lại văn bằng tốt nghiệp điện tử',
+            bodyHtml: `
+              <p style="margin:0 0 12px 0">Kính gửi sinh viên <strong>${safeStudentName}</strong>,</p>
+              <p style="margin:0 0 12px 0">
+                Phòng Đào tạo — <strong>Trường Đại học Thủy Lợi</strong> thông báo hồ sơ đính chính thông tin văn bằng của bạn đã được xử lý hoàn tất. Văn bằng tốt nghiệp thay thế đã được ký số phát hành chính thức và ghi nhận trên sổ cái xác thực của Nhà trường.
+              </p>
+              ${this.renderInfoRows(rows)}
+              <div style="margin:14px 0;padding:11px 14px;background-color:#fff8eb;border-left:3.5px solid #d97706;border-radius:6px;color:#7c2d12;font-size:13.2px;line-height:1.55">
+                <strong>Lưu ý quan trọng:</strong> Bản PDF và các liên kết chia sẻ của văn bằng cũ trước đây đã chấm dứt hiệu lực pháp lý. Vui lòng sử dụng bản PDF ký số mới dưới đây và tạo lại liên kết chia sẻ mới khi gửi cho đơn vị tuyển dụng.
+              </div>
+              <p style="margin:0;color:#475467;font-size:13.5px">
+                Nhấn vào nút bên dưới để truy cập Cổng văn bằng sinh viên, xem trực tiếp bản PDF văn bằng mới và cấp liên kết chia sẻ xác thực:
+              </p>
+            `,
+            ctaLabel: 'Xem văn bằng mới & Chia sẻ xác thực',
+            ctaUrl: data.verifyUrl,
+          },
+          !!logoPath,
+        ),
+      });
+      return;
+    }
+
     await this.getTransporter().sendMail({
       from: this.emailFrom(),
       to,

@@ -153,4 +153,36 @@ describe('NotifyService email transport', () => {
       }),
     );
   });
+
+  it('uses a dedicated correction & replacement email template when isReplacement is true', async () => {
+    const service = new NotifyService();
+    await service.sendDiplomaIssued('student@school.edu', {
+      studentName: 'Lê Trường Giang',
+      mssv: '2651060001',
+      certificateNo: 'KT25-OK-0001-TT1',
+      issueDate: '2026-12-18',
+      verifyUrl: 'https://school.example/login/student?email=student%40school.edu',
+      isReplacement: true,
+      replacedCertificateNo: 'KT25-OK-0001',
+      replacementReason: 'Đính chính Họ và tên theo Giấy khai sinh bản gốc.',
+    });
+
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject:
+          '[Trường ĐH Thủy Lợi] Thông báo đính chính và cấp lại văn bằng tốt nghiệp thay thế',
+        html: expect.stringContaining('KT25-OK-0001-TT1'),
+      }),
+    );
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        html: expect.stringContaining('Thay thế văn bằng cũ (đã hủy)'),
+      }),
+    );
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        html: expect.stringContaining('Xem văn bằng mới &amp; Chia sẻ xác thực'),
+      }),
+    );
+  });
 });

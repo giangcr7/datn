@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
+import { replacementData } from '../database/replacement-data';
 import { FabricService } from '../fabric/fabric.service';
 import { NotificationDeliveryService } from '../notify/notification-delivery.service';
 import { OUTBOX_MAX_ATTEMPTS } from './outbox-policy';
@@ -141,6 +142,8 @@ export class OutboxService {
               select: {
                 id: true,
                 supersedesId: true,
+                replacementData: true,
+                supersedes: { select: { certificateNo: true } },
                 institutionId: true,
                 certificateNo: true,
                 issuedOn: true,
@@ -274,6 +277,12 @@ export class OutboxService {
         }
         if (event.eventType === 'ISSUE' && this.notifications) {
           const student = event.version.diploma.graduation.student;
+          const repl = replacementData(event.version.diploma.replacementData);
+          const effectiveStudentName =
+            repl?.fullName?.trim() || student.fullName;
+          const isReplacement = Boolean(event.version.diploma.supersedesId);
+          const replacedCertificateNo =
+            event.version.diploma.supersedes?.certificateNo || null;
           const recipient = student.account?.email || student.contactEmail;
           const portalUrl = new URL(
             '/login/student',
@@ -289,7 +298,7 @@ export class OutboxService {
                 recipient,
                 recipientAccountId: student.account?.id,
                 payload: {
-                  studentName: student.fullName,
+                  studentName: effectiveStudentName,
                   mssv: student.studentCode,
                   certificateNo: event.version.diploma.certificateNo,
                   issueDate:
@@ -297,6 +306,13 @@ export class OutboxService {
                       ?.toISOString()
                       .slice(0, 10) || null,
                   verifyUrl: portalUrl.toString(),
+                  ...(isReplacement
+                    ? {
+                        isReplacement: true,
+                        replacedCertificateNo,
+                        replacementReason: repl?.reason?.trim() || null,
+                      }
+                    : {}),
                 },
               })
             : false;
