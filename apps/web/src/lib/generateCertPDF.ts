@@ -1,12 +1,17 @@
+export type CertPdfStage = "issued" | "campus" | "archive";
+
 async function fetchCertPdfBlob(
   record: { uuid: string },
-  stage: "issued" | "campus" = "issued",
+  stage: CertPdfStage = "issued",
 ) {
+  const query =
+    stage === "campus"
+      ? "?stage=campus"
+      : stage === "archive"
+        ? "?stage=archive"
+        : "";
   const response = await fetch(
-    "/api/cert/" +
-      encodeURIComponent(record.uuid) +
-      "/pdf" +
-      (stage === "campus" ? "?stage=campus" : ""),
+    "/api/cert/" + encodeURIComponent(record.uuid) + "/pdf" + query,
     { cache: "no-store" },
   );
   if (
@@ -25,7 +30,7 @@ async function fetchCertPdfBlob(
 
 export async function openCertPDF(
   record: { uuid: string },
-  stage: "issued" | "campus" = "issued",
+  stage: CertPdfStage = "issued",
 ) {
   const blob = await fetchCertPdfBlob(record, stage);
   const url = URL.createObjectURL(blob);
@@ -45,17 +50,19 @@ export async function openCertPDF(
 export async function generateCertPDF(
   record: { uuid: string },
   _verifyUrl?: string,
-  stage: "issued" | "campus" = "issued",
+  stage: CertPdfStage = "issued",
 ) {
   const blob = await fetchCertPdfBlob(record, stage);
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download =
-    "VanBang_" +
-    record.uuid +
-    (stage === "campus" ? "_campus" : "_signed") +
-    ".pdf";
+  const suffix =
+    stage === "campus"
+      ? "_campus"
+      : stage === "archive"
+        ? "_luu_tru"
+        : "_signed";
+  anchor.download = "VanBang_" + record.uuid + suffix + ".pdf";
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();

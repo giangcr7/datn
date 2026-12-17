@@ -305,6 +305,7 @@ export class CertController {
       uuid,
       (req as any).user,
       stage === 'campus',
+      stage === 'archive',
     );
     res.set({
       'Content-Type': 'application/pdf',
@@ -313,7 +314,11 @@ export class CertController {
       'Content-Disposition':
         'attachment; filename="VanBang_' +
         uuid.replace(/[^a-zA-Z0-9-]/g, '') +
-        (stage === 'campus' ? '_campus' : '_signed') +
+        (stage === 'campus'
+          ? '_campus'
+          : stage === 'archive'
+            ? '_luu_tru'
+            : '_signed') +
         '.pdf"',
     });
     res.send(buffer);
