@@ -261,7 +261,7 @@ export class NotifyService {
           `Xếp loại tốt nghiệp: ${data.grade}\n` +
           `Số hiệu văn bằng: ${data.soHieu}\n` +
           `Ngày cấp: ${data.issueDate}\n\n` +
-          `Tra cứu và xác thực văn bằng tại: ${data.verifyUrl}`,
+          `Xem bản PDF văn bằng ký số và tạo liên kết chia sẻ xác thực tại Cổng sinh viên: ${data.verifyUrl}`,
         html: this.renderUniversityEmail(
           {
             heading: 'Thông báo cấp phát văn bằng tốt nghiệp',
@@ -278,10 +278,10 @@ export class NotifyService {
                 ['Ngày cấp', data.issueDate],
               ])}
               <p style="margin:0;color:#475467;font-size:13.5px">
-                Bạn có thể đăng nhập Cổng văn bằng sinh viên để tải bản PDF đã ký số hoặc nhấn nút bên dưới để kiểm tra thông tin xác thực trực tuyến:
+                Để bảo mật thông tin cá nhân, văn bằng chỉ hiển thị trong tài khoản của bạn. Hãy đăng nhập Cổng văn bằng sinh viên để xem trực tiếp bản PDF ký số, tải tệp gốc hoặc cấp liên kết chia sẻ xác thực có thời hạn cho đơn vị tuyển dụng:
               </p>
             `,
-            ctaLabel: 'Tra cứu & Xác thực văn bằng',
+            ctaLabel: 'Xem văn bằng & Chia sẻ xác thực',
             ctaUrl: data.verifyUrl,
           },
           !!logoPath,
@@ -655,7 +655,7 @@ export class NotifyService {
         `- Mã số sinh viên: ${data.mssv}\n` +
         `- Số hiệu văn bằng: ${data.certificateNo}\n` +
         `- Ngày cấp: ${issueDateText}\n\n` +
-        `Tra cứu và xác thực văn bằng tại: ${data.verifyUrl}`,
+        `Xem bản PDF văn bằng ký số và tạo liên kết chia sẻ xác thực tại Cổng sinh viên: ${data.verifyUrl}`,
       html: this.renderUniversityEmail(
         {
           heading: 'Thông báo phát hành văn bằng tốt nghiệp điện tử',
@@ -671,10 +671,10 @@ export class NotifyService {
               ['Ngày cấp', issueDateText],
             ])}
             <p style="margin:0;color:#475467;font-size:13.5px">
-              Bạn có thể tra cứu hiệu lực văn bằng trực tuyến hoặc đăng nhập Cổng văn bằng sinh viên để tải tệp PDF văn bằng đã ký số của Nhà trường:
+              Để bảo vệ dữ liệu văn bằng cá nhân, thông tin xác thực chỉ mở khi bạn chủ động chia sẻ. Vui lòng truy cập Cổng văn bằng sinh viên để xem trực tiếp bản PDF đã ký số, tải tệp gốc hoặc cấp liên kết chia sẻ xác thực có thời hạn cho nhà tuyển dụng:
             </p>
           `,
-          ctaLabel: 'Tra cứu & Xác thực văn bằng',
+          ctaLabel: 'Xem văn bằng & Chia sẻ xác thực',
           ctaUrl: data.verifyUrl,
         },
         !!logoPath,

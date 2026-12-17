@@ -28,7 +28,7 @@ describe('notification delivery worker', () => {
             mssv: '123',
             certificateNo: 'CERT-1',
             issueDate: '2026-11-29',
-            verifyUrl: 'http://localhost:3000/verify?proof=x',
+            verifyUrl: 'http://localhost:3000/login/student?email=student%40example.test',
           },
           attempts: 1,
           lockToken: 'lock-1',

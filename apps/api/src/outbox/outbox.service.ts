@@ -275,14 +275,13 @@ export class OutboxService {
         if (event.eventType === 'ISSUE' && this.notifications) {
           const student = event.version.diploma.graduation.student;
           const recipient = student.account?.email || student.contactEmail;
-          const verifyUrl = new URL(
-            '/verify',
+          const portalUrl = new URL(
+            '/login/student',
             (process.env.WEB_URL || 'http://localhost:3000').replace(/\/$/, ''),
           );
-          verifyUrl.searchParams.set(
-            'proof',
-            JSON.stringify({ uuid: event.version.diploma.id }),
-          );
+          if (recipient?.trim()) {
+            portalUrl.searchParams.set('email', recipient.trim().toLowerCase());
+          }
           const queued = this.notifications
             ? await this.notifications.enqueueDiplomaIssued(transaction, {
                 institutionId: event.version.diploma.institutionId,
@@ -297,7 +296,7 @@ export class OutboxService {
                     event.version.diploma.issuedOn
                       ?.toISOString()
                       .slice(0, 10) || null,
-                  verifyUrl: verifyUrl.toString(),
+                  verifyUrl: portalUrl.toString(),
                 },
               })
             : false;

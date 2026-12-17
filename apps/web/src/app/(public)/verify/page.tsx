@@ -462,6 +462,8 @@ function PdfDropVerification() {
 function VerifyContent() {
   const searchParams = useSearchParams();
   const shareToken = searchParams.get("share");
+  const legacyProof = searchParams.has("proof");
+  const requestedTab = searchParams.get("tab");
   const [loading, setLoading] = useState(Boolean(shareToken));
   const [verification, setVerification] = useState<DiplomaVerification | null>(
     null,
@@ -505,7 +507,21 @@ function VerifyContent() {
   }, [shareToken]);
 
   const [quickInput, setQuickInput] = useState("");
-  const [activeTab, setActiveTab] = useState("qr");
+  const [activeTab, setActiveTab] = useState(
+    requestedTab === "pdf" || requestedTab === "bulk" || requestedTab === "qr"
+      ? requestedTab
+      : "qr",
+  );
+
+  useEffect(() => {
+    if (
+      requestedTab === "pdf" ||
+      requestedTab === "bulk" ||
+      requestedTab === "qr"
+    ) {
+      setActiveTab(requestedTab);
+    }
+  }, [requestedTab]);
 
   function handleQuickVerify(raw: string) {
     const trimmed = raw.trim();
@@ -532,6 +548,22 @@ function VerifyContent() {
         </p>
       </section>
       <div className={styles.panel}>
+        {!shareToken && legacyProof && (
+          <Alert
+            showIcon
+            type="info"
+            className="mb-4"
+            title="Chế độ bảo vệ dữ liệu văn bằng cá nhân"
+            description="Đường dẫn tra cứu công khai cũ (?proof=...) đã được thay thế bằng liên kết chia sẻ riêng tư có thời hạn (?share=...) do chính sinh viên cấp. Nếu bạn là sinh viên, vui lòng đăng nhập Cổng văn bằng sinh viên để xem PDF ký số và tạo liên kết chia sẻ."
+            action={
+              <Link href="/login/student">
+                <Button size="small" type="primary">
+                  Đăng nhập Cổng sinh viên
+                </Button>
+              </Link>
+            }
+          />
+        )}
         {!shareToken && (
           <>
             <Card size="small" className="mb-4" style={{ background: "#f8fafc" }}>

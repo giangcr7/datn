@@ -645,7 +645,7 @@ export class CertService {
       '/verify',
       process.env.WEB_URL || 'http://localhost:3000',
     );
-    verifyUrl.searchParams.set('proof', JSON.stringify({ uuid }));
+    verifyUrl.searchParams.set('tab', 'pdf');
     return createDiplomaPdf(
       diplomaPayload(diploma),
       verifyUrl.toString(),

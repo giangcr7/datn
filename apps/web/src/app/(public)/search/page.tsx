@@ -629,7 +629,7 @@ export default function SearchPage() {
                     thông tin văn bằng thay thế.
                   </p>
                 )}
-                <Link className={styles.verifyLink} href="/login?type=student">
+                <Link className={styles.verifyLink} href="/login/student">
                   Kiểm tra tình trạng văn bằng <span aria-hidden="true">→</span>
                 </Link>
               </article>
@@ -645,7 +645,7 @@ export default function SearchPage() {
         </p>
         <p>
           Thông tin không khớp hoặc không nhớ số định danh?{" "}
-          <Link href="/login?type=student">Đăng nhập tài khoản sinh viên</Link>{" "}
+          <Link href="/login/student">Đăng nhập tài khoản sinh viên</Link>{" "}
           hoặc liên hệ bộ phận quản lý văn bằng của nhà trường.
         </p>
       </aside>

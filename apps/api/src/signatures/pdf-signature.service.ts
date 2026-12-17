@@ -268,7 +268,7 @@ export class PdfSignatureService {
       '/verify',
       process.env.WEB_URL || 'http://localhost:3000',
     );
-    url.searchParams.set('proof', JSON.stringify({ uuid: diploma.id }));
+    url.searchParams.set('tab', 'pdf');
     const unsigned = await createDiplomaPdf(
       basePayload,
       url.toString(),

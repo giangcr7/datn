@@ -57,14 +57,14 @@ export const assistantGuides: AssistantGuide[] = [
   },
   {
     id: "verify",
-    title: "Mở trang Xác thực PDF & QR",
+    title: "Mở trang Xác thực liên kết chia sẻ & PDF",
     href: "/verify",
-    question: "Xác thực file PDF văn bằng và quét mã QR thực hiện như thế nào?",
-    body: "Dạ tính năng Xác thực giúp mình kiểm tra trực tiếp chữ ký số trên file PDF (tối đa 10 MB) hoặc quét mã QR mà không cần gõ mã proof thủ công đâu ạ. Lưu ý nhỏ là quét QR sẽ mở liên kết đối chiếu thông tin, còn muốn kiểm tra file PDF có bị chỉnh sửa hay không thì mình tải đúng file PDF gốc lên cổng Xác thực nhé (trong khung chat này em không nhận file và không tự kết luận bằng thật/giả giúp mình được ạ).",
+    question: "Xác thực liên kết chia sẻ, mã QR bảo mật và tệp PDF văn bằng thực hiện như thế nào?",
+    body: "Dạ để bảo vệ dữ liệu cá nhân, hệ thống chỉ mở thông tin xác thực qua liên kết chia sẻ có thời hạn (?share=...) hoặc mã QR bảo mật do chính sinh viên cấp, hoặc đối chiếu trực tiếp chữ ký số trên file PDF (tối đa 10 MB) tại cổng Xác thực nhé (trong khung chat này em không nhận file và không tự kết luận bằng thật/giả giúp mình được ạ).",
     steps: [
-      "Mở trang Xác thực văn bằng rồi chọn tab Xác thực tệp PDF hoặc Quét mã QR.",
-      "Tải lên file PDF văn bằng do nhà trường cấp (dung lượng tối đa 10 MB) hoặc bật camera để quét mã QR.",
-      "Xem chi tiết trạng thái chữ ký số và đối chiếu blockchain hiển thị ngay trên màn hình.",
+      "Mở trang Xác thực văn bằng, dán liên kết chia sẻ (?share=...) do ứng viên cung cấp hoặc quét mã QR chia sẻ bảo mật.",
+      "Nếu đơn vị có tệp PDF văn bằng gốc, chuyển sang tab Kiểm tra tệp PDF thật / giả để đối chiếu chữ ký số và sổ cái.",
+      "Xem chi tiết trạng thái chữ ký số PKI và đối chiếu Hyperledger Fabric hiển thị ngay trên màn hình.",
     ],
     keywords: [
       "xac thuc",
@@ -73,8 +73,7 @@ export const assistantGuides: AssistantGuide[] = [
       "pdf",
       "ma qr",
       "quet qr",
-      "proof",
-      "prof",
+      "share",
       "hop le",
       "that hay gia",
       "camera",
@@ -85,7 +84,7 @@ export const assistantGuides: AssistantGuide[] = [
   {
     id: "account",
     title: "Đăng nhập cổng Sinh viên",
-    href: "/login?type=student",
+    href: "/login/student",
     question: "Sinh viên đăng nhập, kích hoạt tài khoản và tải PDF văn bằng ở đâu?",
     body: "Dạ sinh viên đăng nhập bằng tài khoản nhà trường cấp, hoặc tự kích hoạt lần đầu bằng MSSV và email sinh viên qua mã OTP ạ. Sau khi vào mục Văn bằng của tôi, mình có thể tải file PDF ký số ngay khi văn bằng đã được phát hành và cho phép tải, đồng thời tạo liên kết chia sẻ có thời hạn cho nhà tuyển dụng. Em không truy cập được tài khoản riêng nên mình tuyệt đối đừng gửi mật khẩu hay mã OTP vào khung chat nhé!",
     steps: [
@@ -443,7 +442,7 @@ export function selectConversationalReply(
               {
                 id: "account",
                 title: "Đăng nhập cổng Sinh viên",
-                href: "/login?type=student",
+                href: "/login/student",
               },
             ]),
       ],

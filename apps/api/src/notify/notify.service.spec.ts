@@ -139,7 +139,7 @@ describe('NotifyService email transport', () => {
       mssv: '123',
       certificateNo: 'CERT-1',
       issueDate: '2026-11-29',
-      verifyUrl: 'https://school.example/verify?proof=1&x=2',
+      verifyUrl: 'https://school.example/login/student?email=student%40school.edu&x=2',
     });
 
     expect(sendMail).toHaveBeenCalledWith(
@@ -149,7 +149,7 @@ describe('NotifyService email transport', () => {
     );
     expect(sendMail).toHaveBeenCalledWith(
       expect.objectContaining({
-        html: expect.stringContaining('proof=1&amp;x=2'),
+        html: expect.stringContaining('email=student%40school.edu&amp;x=2'),
       }),
     );
   });
