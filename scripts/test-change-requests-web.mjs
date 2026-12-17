@@ -363,7 +363,16 @@ try {
       .getByRole("button", { name: "Gửi yêu cầu", exact: true })
       .click();
     await dialog.waitFor({ state: "hidden" });
-    await page.locator('tr[data-row-key="' + id(10) + '"]').waitFor();
+    await page.locator('[data-row-key="' + id(10) + '"]').waitFor();
+    check(
+      "student view omits redundant status select and shows 4-step workflow",
+      (await page
+        .getByLabel("Lọc trạng thái yêu cầu", { exact: true })
+        .count()) === 0 &&
+        (await page
+          .getByLabel("Tiến trình xử lý hồ sơ đính chính", { exact: true })
+          .isVisible()),
+    );
     check(
       "student submits selected fields with auto-composed official reason",
       calls.some(
@@ -475,15 +484,23 @@ try {
     );
     await page.locator(".ant-drawer-close").click();
     failList = true;
-    await page.getByRole("button", { name: "Tải lại", exact: true }).click();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await page
       .getByText("Không tải được danh sách kiểm thử", { exact: true })
       .waitFor();
     check(
       "load errors do not silently erase records",
-      await page.locator('tr[data-row-key="' + id(10) + '"]').isVisible(),
+      await page.locator('[data-row-key="' + id(10) + '"]').isVisible(),
     );
     failList = false;
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.waitForTimeout(200);
+    check(
+      "student tablet has no page overflow",
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    );
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(300);
     check(

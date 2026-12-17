@@ -13,8 +13,10 @@ import {
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Select,
   Space,
+  Spin,
   Table,
   Tag,
   Timeline,
@@ -248,6 +250,159 @@ function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
+type WorkflowStepVisualState = "done" | "active" | "warn" | "error" | "pending";
+
+interface StudentWorkflowStep {
+  key: string;
+  label: string;
+  desc: string;
+  state: WorkflowStepVisualState;
+}
+
+function shortDate(value: string): string {
+  return new Date(value).toLocaleDateString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+function buildStudentWorkflowSteps(
+  record: DiplomaChangeRequest,
+): StudentWorkflowStep[] {
+  const sentDate = shortDate(record.createdAt);
+
+  if (record.status === "CANCELLED") {
+    return [
+      {
+        key: "submit",
+        label: "Gửi đề nghị & minh chứng",
+        desc: `Đã gửi ngày ${sentDate}`,
+        state: "done",
+      },
+      {
+        key: "cancelled",
+        label: "Đã rút đề nghị",
+        desc: "Sinh viên đã chủ động rút hồ sơ đính chính",
+        state: "pending",
+      },
+      {
+        key: "issue",
+        label: "Ký số & Cấp văn bằng mới",
+        desc: "Đã dừng quy trình xử lý",
+        state: "pending",
+      },
+      {
+        key: "complete",
+        label: "Hoàn tất cấp lại",
+        desc: "Giữ nguyên văn bằng hiện tại",
+        state: "pending",
+      },
+    ];
+  }
+
+  let reviewStep: StudentWorkflowStep;
+  if (record.status === "PENDING") {
+    reviewStep =
+      record.revision > 1
+        ? {
+            key: "review",
+            label: "Chờ thẩm định bổ sung",
+            desc: "Đã gửi bổ sung · Chờ Phòng Đào tạo kiểm tra",
+            state: "active",
+          }
+        : {
+            key: "review",
+            label: "Chờ Phòng Đào tạo tiếp nhận",
+            desc: "Hồ sơ đã vào hàng đợi xử lý của nhà trường",
+            state: "active",
+          };
+  } else if (record.status === "NEEDS_INFORMATION") {
+    reviewStep = {
+      key: "review",
+      label: "Cần bổ sung minh chứng",
+      desc: "Phòng Đào tạo đề nghị cung cấp thêm căn cứ",
+      state: "warn",
+    };
+  } else if (record.status === "REJECTED") {
+    reviewStep = {
+      key: "review",
+      label: "Không đủ cơ sở chấp thuận",
+      desc: "Xem lý do phản hồi từ Phòng Đào tạo bên dưới",
+      state: "error",
+    };
+  } else if (record.status === "IN_REVIEW" && !record.replacement) {
+    reviewStep = {
+      key: "review",
+      label: "Đang thẩm định & đối chiếu",
+      desc: "Phòng Đào tạo đang đối chiếu sổ gốc và minh chứng",
+      state: "active",
+    };
+  } else {
+    reviewStep = {
+      key: "review",
+      label: "Đã thẩm định hợp lệ",
+      desc: "Phòng Đào tạo đã xác nhận nội dung đính chính",
+      state: "done",
+    };
+  }
+
+  let issueStep: StudentWorkflowStep;
+  if (record.status === "RESOLVED") {
+    issueStep = {
+      key: "issue",
+      label: "Đã ký số & ghi sổ cái",
+      desc: record.replacement?.certificateNo
+        ? `Văn bằng mới: ${record.replacement.certificateNo}`
+        : "Đã phát hành văn bằng thay thế",
+      state: "done",
+    };
+  } else if (record.status === "IN_REVIEW" && record.replacement) {
+    issueStep = {
+      key: "issue",
+      label: "Đang lập & ký số văn bằng mới",
+      desc: record.replacement.certificateNo
+        ? `Hồ sơ thay thế: ${record.replacement.certificateNo}`
+        : "Đang trình ký phát hành lên sổ cái",
+      state: "active",
+    };
+  } else {
+    issueStep = {
+      key: "issue",
+      label: "Ký số & Cấp văn bằng mới",
+      desc: "Thực hiện sau khi Phòng Đào tạo thẩm định",
+      state: "pending",
+    };
+  }
+
+  const completeStep: StudentWorkflowStep =
+    record.status === "RESOLVED"
+      ? {
+          key: "complete",
+          label: "Đã hoàn tất cấp lại",
+          desc: "Bản PDF văn bằng mới đã sẵn sàng sử dụng",
+          state: "done",
+        }
+      : {
+          key: "complete",
+          label: "Hoàn tất cấp lại",
+          desc: "Nhận văn bằng điện tử đã đính chính",
+          state: "pending",
+        };
+
+  return [
+    {
+      key: "submit",
+      label: "Gửi đề nghị & minh chứng",
+      desc: `Đã gửi ngày ${sentDate}`,
+      state: "done",
+    },
+    reviewStep,
+    issueStep,
+    completeStep,
+  ];
+}
+
 export default function ChangeRequestsWorkspace({
   student,
   initialStatus,
@@ -345,6 +500,19 @@ export default function ChangeRequestsWorkspace({
     void reload();
     return invalidate;
   }, [reload, invalidate]);
+
+  useEffect(() => {
+    if (!student || typeof window === "undefined") return;
+    const handleAutoRefresh = () => {
+      void reload();
+    };
+    window.addEventListener("focus", handleAutoRefresh);
+    window.addEventListener("diplomachain:inbox-sync", handleAutoRefresh);
+    return () => {
+      window.removeEventListener("focus", handleAutoRefresh);
+      window.removeEventListener("diplomachain:inbox-sync", handleAutoRefresh);
+    };
+  }, [student, reload]);
 
   function initDiplomaSelection(target: EligibleDiploma | undefined) {
     setSelectedDiplomaId(target?.id);
@@ -690,138 +858,471 @@ export default function ChangeRequestsWorkspace({
 
   return (
     <div className="workspace-page">
-      <div className="mb-4">
-        <PageTitle>
-          {student ? "Yêu cầu chỉnh sửa của tôi" : "Yêu cầu chỉnh sửa văn bằng"}
-        </PageTitle>
-      </div>
-      <Card>
-        <Space wrap style={{ marginBottom: 20 }}>
-          <Select
-            aria-label="Lọc trạng thái yêu cầu"
-            placeholder="Tất cả trạng thái"
-            allowClear
-            value={status}
-            style={{ width: 220 }}
-            options={Object.entries(requestStatusLabels).map(
-              ([value, label]) => ({ value, label }),
-            )}
-            onChange={(value) => {
-              setStatus(value);
-              setPage(1);
-            }}
-          />
-          <Button
-            icon={<ReloadOutlined aria-hidden="true" />}
-            onClick={() => void reload()}
-            loading={loading}
-          >
-            Tải lại
-          </Button>
-          {student && (
-            <Button
-              type="primary"
-              icon={<PlusOutlined aria-hidden="true" />}
-              onClick={() => void openCreate()}
-              disabled={loading}
-            >
-              Gửi yêu cầu
-            </Button>
+      {student ? (
+        <>
+          <div className={styles.studentTopBar}>
+            <div>
+              <PageTitle>Yêu cầu chỉnh sửa của tôi</PageTitle>
+              <p className={styles.studentSubtitle}>
+                Theo dõi trực tiếp tiến trình Phòng Đào tạo tiếp nhận, thẩm định
+                minh chứng và cấp lại văn bằng điện tử thay thế.
+              </p>
+            </div>
+            <Space wrap>
+              {status && (
+                <Tag
+                  color={colors[status] || "blue"}
+                  closable
+                  onClose={(e) => {
+                    e.preventDefault();
+                    setStatus(undefined);
+                    setPage(1);
+                  }}
+                  style={{ margin: 0, padding: "4px 10px", fontSize: 12.5 }}
+                >
+                  Đang xem: {requestStatusLabels[status] || status}
+                </Tag>
+              )}
+              <Button
+                type="primary"
+                icon={<PlusOutlined aria-hidden="true" />}
+                onClick={() => void openCreate()}
+                disabled={loading}
+              >
+                Gửi yêu cầu
+              </Button>
+            </Space>
+          </div>
+
+          {error && (
+            <Alert
+              type="error"
+              showIcon
+              title={error}
+              style={{ marginBottom: 16 }}
+            />
           )}
-        </Space>
-        {error && (
-          <Alert
-            type="error"
-            showIcon
-            title={error}
-            style={{ marginBottom: 16 }}
-          />
-        )}
-        <Table<DiplomaChangeRequest>
-          rowKey="id"
-          loading={loading}
-          dataSource={records}
-          scroll={{ x: 780 }}
-          pagination={{
-            current: page,
-            total,
-            pageSize: 10,
-            showSizeChanger: false,
-            onChange: setPage,
-          }}
-          columns={[
-            ...(!student
-              ? [
+
+          {loading && records.length === 0 ? (
+            <Card>
+              <div style={{ padding: "36px 0", textAlign: "center" }}>
+                <Spin tip="Đang tải hồ sơ đề nghị đính chính..." />
+              </div>
+            </Card>
+          ) : records.length === 0 ? (
+            <div className={styles.emptyGuideCard}>
+              <h3 className={styles.emptyGuideTitle}>
+                {status
+                  ? `Không có hồ sơ nào ở trạng thái "${requestStatusLabels[status] || status}"`
+                  : "Bạn chưa gửi đề nghị đính chính văn bằng nào"}
+              </h3>
+              <p className={styles.emptyGuideDesc}>
+                {status
+                  ? "Bạn có thể xóa điều kiện lọc để xem toàn bộ lịch sử đề nghị đính chính đã gửi."
+                  : "Khi phát hiện thông tin trên văn bằng chưa chính xác so với giấy tờ gốc (CCCD, Giấy khai sinh, Quyết định tốt nghiệp...), bạn gửi phiếu đề nghị kèm ảnh/PDF minh chứng để Phòng Đào tạo đối chiếu và cấp lại văn bằng mới."}
+              </p>
+              <div
+                className={styles.workflowTrack}
+                style={{ width: "100%", maxWidth: 880, textAlign: "left" }}
+              >
+                {[
                   {
-                    title: "Sinh viên",
-                    key: "student",
-                    render: (_: unknown, record: DiplomaChangeRequest) => (
-                      <>
-                        <strong>{record.studentName}</strong>
-                        <br />
-                        {record.studentCode}
-                      </>
-                    ),
+                    n: 1,
+                    title: "Chọn trường sai & Đính kèm minh chứng",
+                    desc: "Chọn trực tiếp mục cần sửa trên văn bằng",
                   },
-                ]
-              : []),
-            {
-              title: "Văn bằng",
-              dataIndex: "certificateNo",
-              render: (value, record) => (
-                <>
-                  <strong>{value}</strong>
-                  <br />
-                  <Typography.Text type="secondary">
-                    {record.registryNo}
-                  </Typography.Text>
-                </>
-              ),
-            },
-            {
-              title: "Mục đề nghị đính chính",
-              key: "changes",
-              render: (_, record) => {
+                  {
+                    n: 2,
+                    title: "Phòng Đào tạo thẩm định",
+                    desc: "Đối chiếu sổ gốc và giấy tờ pháp lý",
+                  },
+                  {
+                    n: 3,
+                    title: "Ký số & Ghi sổ cái văn bằng mới",
+                    desc: "Thu hồi bản sai và phát hành bản đính chính",
+                  },
+                  {
+                    n: 4,
+                    title: "Nhận văn bằng điện tử mới",
+                    desc: "Tải PDF ký số và chia sẻ xác thực ngay",
+                  },
+                ].map((step) => (
+                  <div key={step.n} className={styles.workflowStep}>
+                    <span className={styles.workflowDot}>{step.n}</span>
+                    <div className={styles.workflowStepText}>
+                      <div className={styles.workflowStepLabel}>
+                        {step.title}
+                      </div>
+                      <div className={styles.workflowStepDesc}>{step.desc}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <Space wrap>
+                {status && (
+                  <Button
+                    onClick={() => {
+                      setStatus(undefined);
+                      setPage(1);
+                    }}
+                  >
+                    Xem tất cả hồ sơ
+                  </Button>
+                )}
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined aria-hidden="true" />}
+                  onClick={() => void openCreate()}
+                  disabled={loading}
+                >
+                  Tạo phiếu đề nghị đính chính
+                </Button>
+              </Space>
+            </div>
+          ) : (
+            <div className={styles.studentDossierList}>
+              {records.map((record) => {
+                const steps = buildStudentWorkflowSteps(record);
                 const attCount =
                   record.attachments?.length ||
                   record.changes.reduce(
                     (sum, c) => sum + (c.attachments?.length || 0),
                     0,
                   );
+                const latestSchoolEvent = [...(record.events || [])]
+                  .reverse()
+                  .find((ev) => ev.actorLabel === "Nhà trường" && ev.note);
+                const stepClassMap: Record<WorkflowStepVisualState, string> = {
+                  done: styles.workflowStepDone,
+                  active: styles.workflowStepActive,
+                  warn: styles.workflowStepWarn,
+                  error: styles.workflowStepError,
+                  pending: "",
+                };
+
                 return (
-                  <Space size={[4, 4]} wrap>
-                    {record.changes.map((change) => (
-                      <Tag key={change.field} color="blue">
-                        {changeFieldLabels[change.field] || change.field}
+                  <div
+                    key={record.id}
+                    data-row-key={record.id}
+                    className={`${styles.dossierCard} ${
+                      record.status === "NEEDS_INFORMATION"
+                        ? styles.dossierCardWarn
+                        : ""
+                    }`}
+                  >
+                    <div className={styles.dossierHeader}>
+                      <div>
+                        <div className={styles.dossierTitleRow}>
+                          <span className={styles.dossierCertBadge}>
+                            Văn bằng số hiệu {record.certificateNo}
+                          </span>
+                          <span className={styles.dossierRegText}>
+                            · Số vào sổ: {record.registryNo}
+                          </span>
+                          {attCount > 0 && (
+                            <Tag
+                              icon={<PaperClipOutlined />}
+                              color="geekblue"
+                              style={{ margin: 0 }}
+                            >
+                              {attCount} minh chứng
+                            </Tag>
+                          )}
+                        </div>
+                        <div className={styles.dossierTimeMeta}>
+                          Ngày gửi: {date(record.createdAt)} · Cập nhật gần
+                          nhất: {date(record.updatedAt)}
+                        </div>
+                      </div>
+                      <Tag
+                        color={colors[record.status]}
+                        style={{
+                          margin: 0,
+                          padding: "4px 11px",
+                          fontSize: 13,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {requestStatusLabels[record.status] || record.status}
                       </Tag>
-                    ))}
-                    {attCount > 0 && (
-                      <Tag icon={<PaperClipOutlined />} color="geekblue">
-                        {attCount} minh chứng
-                      </Tag>
+                    </div>
+
+                    <div
+                      className={styles.workflowTrack}
+                      aria-label="Tiến trình xử lý hồ sơ đính chính"
+                    >
+                      {steps.map((step, idx) => (
+                        <div
+                          key={step.key}
+                          className={`${styles.workflowStep} ${stepClassMap[step.state]}`}
+                        >
+                          <span className={styles.workflowDot}>
+                            {step.state === "done" ? (
+                              <CheckOutlined style={{ fontSize: 11 }} />
+                            ) : step.state === "warn" ||
+                              step.state === "error" ? (
+                              "!"
+                            ) : (
+                              idx + 1
+                            )}
+                          </span>
+                          <div className={styles.workflowStepText}>
+                            <div className={styles.workflowStepLabel}>
+                              {step.label}
+                            </div>
+                            <div className={styles.workflowStepDesc}>
+                              {step.desc}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className={styles.dossierChangesBox}>
+                      {record.changes.map((change) => (
+                        <div
+                          key={change.field}
+                          className={styles.dossierChangeItem}
+                        >
+                          <div className={styles.dossierChangeMain}>
+                            <span className={styles.dossierFieldTag}>
+                              {changeFieldLabels[change.field] || change.field}:
+                            </span>
+                            <span className={styles.dossierOldVal}>
+                              {formatDiplomaFieldDisplay(
+                                change.field,
+                                change.before,
+                              )}
+                            </span>
+                            <span className={styles.dossierArrow}>→</span>
+                            <span className={styles.dossierNewVal}>
+                              {formatDiplomaFieldDisplay(
+                                change.field,
+                                change.after,
+                              )}
+                            </span>
+                          </div>
+                          {change.basis && (
+                            <span className={styles.dossierBasisSub}>
+                              Căn cứ: {change.basis}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {latestSchoolEvent && (
+                      <div
+                        className={`${styles.schoolFeedbackBox} ${
+                          record.status === "NEEDS_INFORMATION"
+                            ? styles.schoolFeedbackWarn
+                            : record.status === "REJECTED"
+                              ? styles.schoolFeedbackError
+                              : record.status === "RESOLVED"
+                                ? styles.schoolFeedbackSuccess
+                                : ""
+                        }`}
+                      >
+                        <strong>Phản hồi từ Phòng Đào tạo:</strong>{" "}
+                        {latestSchoolEvent.note}
+                      </div>
                     )}
-                  </Space>
+
+                    <div className={styles.dossierFooter}>
+                      <Typography.Text
+                        type="secondary"
+                        style={{ fontSize: 12.5 }}
+                      >
+                        {record.status === "NEEDS_INFORMATION"
+                          ? "Vui lòng gửi bổ sung thông tin hoặc tải thêm ảnh/PDF minh chứng để Phòng Đào tạo tiếp tục xử lý."
+                          : record.status === "RESOLVED"
+                            ? "Văn bằng đính chính đã được phát hành chính thức trên cổng sinh viên."
+                            : record.status === "PENDING"
+                              ? "Hồ sơ đang chờ Phòng Đào tạo tiếp nhận đối chiếu."
+                              : record.status === "IN_REVIEW"
+                                ? "Phòng Đào tạo đang xử lý hồ sơ đính chính của bạn."
+                                : "Xem chi tiết biên bản và lịch sử xử lý hồ sơ."}
+                      </Typography.Text>
+                      <Space wrap>
+                        {record.status === "NEEDS_INFORMATION" && (
+                          <Button
+                            type="primary"
+                            onClick={() => {
+                              setSelected(record);
+                              actionForm.resetFields();
+                              setSupplementFiles([]);
+                              setAction("PENDING");
+                            }}
+                          >
+                            Bổ sung hồ sơ ngay
+                          </Button>
+                        )}
+                        {record.status === "RESOLVED" && (
+                          <Link href="/student/dashboard">
+                            <Button type="primary">Xem văn bằng mới</Button>
+                          </Link>
+                        )}
+                        {(record.status === "PENDING" ||
+                          record.status === "NEEDS_INFORMATION") && (
+                          <Button
+                            danger
+                            onClick={() => {
+                              setSelected(record);
+                              actionForm.resetFields();
+                              setSupplementFiles([]);
+                              setAction("CANCELLED");
+                            }}
+                          >
+                            Rút đề nghị
+                          </Button>
+                        )}
+                        <Button onClick={() => setSelected(record)}>
+                          Chi tiết
+                        </Button>
+                      </Space>
+                    </div>
+                  </div>
                 );
-              },
-            },
-            {
-              title: "Trạng thái",
-              dataIndex: "status",
-              render: (value) => (
-                <Tag color={colors[value]}>{requestStatusLabels[value]}</Tag>
-              ),
-            },
-            { title: "Cập nhật", dataIndex: "updatedAt", render: date },
-            {
-              title: "Thao tác",
-              key: "action",
-              render: (_, record) => (
-                <Button onClick={() => setSelected(record)}>Chi tiết</Button>
-              ),
-            },
-          ]}
-        />
-      </Card>
+              })}
+
+              {total > 10 && (
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <Pagination
+                    current={page}
+                    total={total}
+                    pageSize={10}
+                    showSizeChanger={false}
+                    onChange={setPage}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="mb-4">
+            <PageTitle>Yêu cầu chỉnh sửa văn bằng</PageTitle>
+          </div>
+          <Card>
+            <Space wrap style={{ marginBottom: 20 }}>
+              <Select
+                aria-label="Lọc trạng thái yêu cầu"
+                placeholder="Tất cả trạng thái"
+                allowClear
+                value={status}
+                style={{ width: 220 }}
+                options={Object.entries(requestStatusLabels).map(
+                  ([value, label]) => ({ value, label }),
+                )}
+                onChange={(value) => {
+                  setStatus(value);
+                  setPage(1);
+                }}
+              />
+              <Button
+                icon={<ReloadOutlined aria-hidden="true" />}
+                onClick={() => void reload()}
+                loading={loading}
+              >
+                Tải lại
+              </Button>
+            </Space>
+            {error && (
+              <Alert
+                type="error"
+                showIcon
+                title={error}
+                style={{ marginBottom: 16 }}
+              />
+            )}
+            <Table<DiplomaChangeRequest>
+              rowKey="id"
+              loading={loading}
+              dataSource={records}
+              scroll={{ x: 780 }}
+              pagination={{
+                current: page,
+                total,
+                pageSize: 10,
+                showSizeChanger: false,
+                onChange: setPage,
+              }}
+              columns={[
+                {
+                  title: "Sinh viên",
+                  key: "student",
+                  render: (_: unknown, record: DiplomaChangeRequest) => (
+                    <>
+                      <strong>{record.studentName}</strong>
+                      <br />
+                      {record.studentCode}
+                    </>
+                  ),
+                },
+                {
+                  title: "Văn bằng",
+                  dataIndex: "certificateNo",
+                  render: (value, record) => (
+                    <>
+                      <strong>{value}</strong>
+                      <br />
+                      <Typography.Text type="secondary">
+                        {record.registryNo}
+                      </Typography.Text>
+                    </>
+                  ),
+                },
+                {
+                  title: "Mục đề nghị đính chính",
+                  key: "changes",
+                  render: (_, record) => {
+                    const attCount =
+                      record.attachments?.length ||
+                      record.changes.reduce(
+                        (sum, c) => sum + (c.attachments?.length || 0),
+                        0,
+                      );
+                    return (
+                      <Space size={[4, 4]} wrap>
+                        {record.changes.map((change) => (
+                          <Tag key={change.field} color="blue">
+                            {changeFieldLabels[change.field] || change.field}
+                          </Tag>
+                        ))}
+                        {attCount > 0 && (
+                          <Tag icon={<PaperClipOutlined />} color="geekblue">
+                            {attCount} minh chứng
+                          </Tag>
+                        )}
+                      </Space>
+                    );
+                  },
+                },
+                {
+                  title: "Trạng thái",
+                  dataIndex: "status",
+                  render: (value) => (
+                    <Tag color={colors[value]}>
+                      {requestStatusLabels[value]}
+                    </Tag>
+                  ),
+                },
+                { title: "Cập nhật", dataIndex: "updatedAt", render: date },
+                {
+                  title: "Thao tác",
+                  key: "action",
+                  render: (_, record) => (
+                    <Button onClick={() => setSelected(record)}>
+                      Chi tiết
+                    </Button>
+                  ),
+                },
+              ]}
+            />
+          </Card>
+        </>
+      )}
 
       <Drawer
         title="Chi tiết yêu cầu chỉnh sửa"
