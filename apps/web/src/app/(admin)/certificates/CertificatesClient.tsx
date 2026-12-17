@@ -47,6 +47,8 @@ import {
   HistoryOutlined,
   FileExcelOutlined,
   FilePdfOutlined,
+  StopOutlined,
+  SwapOutlined,
 } from "@ant-design/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -59,6 +61,37 @@ import RegisterQuickSearch from "@/components/RegisterQuickSearch";
 import { replacementEventLabels } from "@/lib/diploma-replacements";
 
 const { Text } = Typography;
+
+const REVOKE_REASON_PRESETS = [
+  {
+    key: "eligibility",
+    label: "Không đủ điều kiện tốt nghiệp",
+    text: "Thu hồi do kết quả hậu kiểm xác định người học không đủ điều kiện công nhận tốt nghiệp theo quy chế đào tạo.",
+  },
+  {
+    key: "violation",
+    label: "Vi phạm quy chế thi / học vụ",
+    text: "Thu hồi do vi phạm nghiêm trọng quy chế thi, kiểm tra hoặc gian lận học thuật trong quá trình đào tạo.",
+  },
+  {
+    key: "invalid_dossier",
+    label: "Hồ sơ / chứng chỉ không hợp lệ",
+    text: "Thu hồi do hồ sơ xét tuyển hoặc văn bằng, chứng chỉ điều kiện chuẩn đầu ra được xác minh không hợp lệ.",
+  },
+  {
+    key: "inspection",
+    label: "Theo kết luận thanh tra / kiểm tra",
+    text: "Thu hồi và hủy bỏ hiệu lực văn bằng theo kết luận thanh tra, kiểm tra của cơ quan có thẩm quyền.",
+  },
+];
+
+function todayVietnameseDate() {
+  const now = new Date();
+  const d = String(now.getDate()).padStart(2, "0");
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const y = now.getFullYear();
+  return `${d}/${m}/${y}`;
+}
 const eventLabels: Record<string, string> = {
   ...replacementEventLabels,
   IMPORTED_DRAFT: "Hoàn tất rà soát và lưu hồ sơ",
@@ -93,6 +126,8 @@ export default function CertificatesClient({
   const [auditRecord, setAuditRecord] = useState<any>(null);
   const [revokeRecord, setRevokeRecord] = useState<any>(null);
   const [revokeReason, setRevokeReason] = useState("");
+  const [revokeBasis, setRevokeBasis] = useState("");
+  const [revokeConfirmCode, setRevokeConfirmCode] = useState("");
   const [revoking, setRevoking] = useState(false);
   const [auditHistory, setAuditHistory] = useState<any[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
@@ -225,11 +260,42 @@ export default function CertificatesClient({
       .finally(() => setAuditLoading(false));
   }, [auditRecord]);
 
+  const resetRevokeModal = () => {
+    setRevokeRecord(null);
+    setRevokeReason("");
+    setRevokeBasis("");
+    setRevokeConfirmCode("");
+  };
+
   const handleRevoke = async () => {
-    if (!revokeReason.trim()) {
-      message.warning("Vui lòng nhập lý do thu hồi!");
+    if (!revokeRecord) return;
+    const cleanReason = revokeReason.trim();
+    const cleanBasis = revokeBasis.trim();
+    const expectedCode = (
+      revokeRecord.soHieu ||
+      revokeRecord.mssv ||
+      ""
+    ).trim();
+    if (!cleanReason) {
+      message.warning("Vui lòng nhập hoặc chọn lý do thu hồi văn bằng!");
       return;
     }
+    if (!cleanBasis) {
+      message.warning(
+        "Vui lòng nhập số, ngày quyết định căn cứ thu hồi văn bằng!",
+      );
+      return;
+    }
+    if (expectedCode && revokeConfirmCode.trim() !== expectedCode) {
+      message.warning(
+        `Vui lòng nhập chính xác "${expectedCode}" để xác nhận thu hồi!`,
+      );
+      return;
+    }
+    const composedReason = `${cleanReason}${cleanReason.endsWith(".") ? "" : "."} Căn cứ: ${cleanBasis}`.slice(
+      0,
+      2000,
+    );
     setRevoking(true);
     try {
       const res = await fetch("/api/revoke", {
@@ -237,14 +303,16 @@ export default function CertificatesClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           certUUID: revokeRecord.uuid,
-          reason: revokeReason,
+          reason: composedReason,
         }),
       });
       const data = await res.json();
       if (data.success) {
-        message.success("Đã thu hồi văn bằng thành công!");
-        setRevokeRecord(null);
-        setRevokeReason("");
+        message.success(
+          "Đã thu hồi văn bằng và gửi giao dịch hủy hiệu lực lên sổ cái Blockchain!",
+        );
+        detailCache.current.delete(revokeRecord.uuid);
+        resetRevokeModal();
         await fetchCerts(
           pagination.current,
           pagination.pageSize,
@@ -254,7 +322,7 @@ export default function CertificatesClient({
         message.error("Lỗi: " + data.error);
       }
     } catch {
-      message.error("Lỗi kết nối!");
+      message.error("Lỗi kết nối máy chủ!");
     } finally {
       setRevoking(false);
     }
@@ -489,23 +557,11 @@ export default function CertificatesClient({
                 },
               ]
             : []),
-          ...(actions.revoke
-            ? [
-                {
-                  key: "revoke",
-                  danger: true,
-                  label: "Thu hồi văn bằng",
-                  onClick: () => {
-                    setRevokeRecord(record);
-                    setRevokeReason("");
-                  },
-                },
-              ]
-            : []),
           ...(actions.replace
             ? [
                 {
                   key: "replacement",
+                  icon: <SwapOutlined />,
                   label: "Sửa sai và phát hành thay thế",
                   onClick: () =>
                     router.push(
@@ -520,11 +576,29 @@ export default function CertificatesClient({
             ? [
                 {
                   key: "replacement-file",
+                  icon: <SwapOutlined />,
                   label: "Xem hồ sơ thay thế",
                   onClick: () => {
                     window.location.href =
                       "/pending?view=replacements&stage=" +
                       record.replacement.workflowStatus;
+                  },
+                },
+              ]
+            : []),
+          ...(actions.revoke
+            ? [
+                { type: "divider" as const },
+                {
+                  key: "revoke",
+                  danger: true,
+                  icon: <StopOutlined />,
+                  label: "Thu hồi & hủy bỏ văn bằng",
+                  onClick: () => {
+                    setRevokeRecord(record);
+                    setRevokeReason("");
+                    setRevokeBasis("");
+                    setRevokeConfirmCode("");
                   },
                 },
               ]
@@ -1199,41 +1273,215 @@ export default function CertificatesClient({
       <Modal
         open={!!revokeRecord}
         onCancel={() => {
-          setRevokeRecord(null);
-          setRevokeReason("");
+          if (!revoking) resetRevokeModal();
         }}
+        maskClosable={!revoking}
         title={
-          revokeRecord ? `⚠️ Thu hồi văn bằng — ${revokeRecord.fullName}` : ""
+          <Space size={8}>
+            <StopOutlined style={{ color: "#dc2626" }} />
+            <span>
+              Thu hồi & hủy hiệu lực văn bằng
+              {revokeRecord?.soHieu ? ` — ${revokeRecord.soHieu}` : ""}
+            </span>
+          </Space>
         }
-        okText="Xác nhận thu hồi"
-        okButtonProps={{ danger: true, loading: revoking }}
-        cancelText="Hủy"
-        onOk={handleRevoke}
+        width="min(660px, calc(100vw - 24px))"
+        okText="Xác nhận thu hồi vĩnh viễn"
+        okButtonProps={{
+          danger: true,
+          loading: revoking,
+          disabled:
+            !revokeRecord ||
+            !revokeReason.trim() ||
+            !revokeBasis.trim() ||
+            Boolean(
+              (revokeRecord?.soHieu || revokeRecord?.mssv || "").trim() &&
+                revokeConfirmCode.trim() !==
+                  (revokeRecord?.soHieu || revokeRecord?.mssv || "").trim(),
+            ),
+        }}
+        cancelButtonProps={{ disabled: revoking }}
+        cancelText="Đóng"
+        onOk={() => void handleRevoke()}
         centered
       >
-        <div className="p-2">
-          <p className="text-red-500 font-medium mb-4">
-            ⚠️ Hành động này không thể hoàn tác. Hồ sơ bị thu hồi trong
-            PostgreSQL; sự kiện Fabric được đồng bộ qua outbox.
-          </p>
-          <p className="mb-2">
-            <strong>Sinh viên:</strong> {revokeRecord?.fullName}
-          </p>
-          <p className="mb-2">
-            <strong>MSSV:</strong> {revokeRecord?.mssv}
-          </p>
-          <p className="mb-4">
-            <strong>UUID:</strong>{" "}
-            <code className="text-xs">{revokeRecord?.uuid}</code>
-          </p>
-          <p className="mb-2 font-medium">Lý do thu hồi:</p>
-          <Input.TextArea
-            rows={3}
-            placeholder="VD: Sinh viên vi phạm quy chế thi, bằng cấp không hợp lệ..."
-            value={revokeReason}
-            onChange={(e) => setRevokeReason(e.target.value)}
-          />
-        </div>
+        {revokeRecord && (
+          <div className="pt-1">
+            <Alert
+              type="error"
+              showIcon
+              className="mb-3"
+              title="Hủy hiệu lực vĩnh viễn trên Sổ văn bằng và sổ cái Blockchain"
+              description="Thao tác này không thể hoàn tác. Văn bằng sẽ bị chấm dứt hiệu lực pháp lý, khóa tải bản PDF ký số và mọi tra cứu mã QR hoặc tệp PDF công khai đều hiển thị cảnh báo Đã bị thu hồi."
+            />
+
+            {getDiplomaActions(user, revokeRecord).replace && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 mb-4 rounded-xl"
+                style={{
+                  background: "#f0f7ff",
+                  border: "1px solid #bfdbfe",
+                }}
+              >
+                <span className="text-xs text-slate-700">
+                  <strong>Lưu ý nghiệp vụ:</strong> Nếu chỉ cần sửa thông tin in
+                  sai (họ tên, ngày sinh, hạng, điểm...), hãy lập hồ sơ thay thế
+                  thay vì thu hồi hủy bỏ.
+                </span>
+                <Button
+                  size="small"
+                  type="primary"
+                  ghost
+                  icon={<SwapOutlined />}
+                  disabled={revoking}
+                  onClick={() => {
+                    const targetUuid = revokeRecord.uuid;
+                    resetRevokeModal();
+                    router.push(
+                      "/certificates/" +
+                        encodeURIComponent(targetUuid) +
+                        "/replace",
+                    );
+                  }}
+                >
+                  Sửa sai & thay thế
+                </Button>
+              </div>
+            )}
+
+            <Descriptions
+              bordered
+              size="small"
+              column={{ xs: 1, sm: 2 }}
+              className="mb-4"
+            >
+              <Descriptions.Item label="Người được cấp">
+                <Text strong>{revokeRecord.fullName || "—"}</Text>
+              </Descriptions.Item>
+              <Descriptions.Item label="MSSV">
+                <Text strong>{revokeRecord.mssv || "—"}</Text>
+              </Descriptions.Item>
+              <Descriptions.Item label="Số hiệu văn bằng">
+                <Text code strong>
+                  {revokeRecord.soHieu || "—"}
+                </Text>
+              </Descriptions.Item>
+              <Descriptions.Item label="Số vào sổ gốc">
+                <Text code>{revokeRecord.soVaoSo || "—"}</Text>
+              </Descriptions.Item>
+              <Descriptions.Item label="Ngành đào tạo">
+                {revokeRecord.major || "—"}
+              </Descriptions.Item>
+              <Descriptions.Item label="Năm TN / Ngày cấp">
+                {[
+                  revokeRecord.namTotNghiep
+                    ? `Năm ${revokeRecord.namTotNghiep}`
+                    : null,
+                  registerDate(revokeRecord.issueDate || null),
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "—"}
+              </Descriptions.Item>
+            </Descriptions>
+
+            <div className="mb-3">
+              <Text
+                type="secondary"
+                style={{ fontSize: 12.5, display: "block", marginBottom: 6 }}
+              >
+                Chọn nhanh nhóm lý do thu hồi theo quy chế:
+              </Text>
+              <Space wrap size={[6, 6]}>
+                {REVOKE_REASON_PRESETS.map((preset) => {
+                  const active = revokeReason.trim() === preset.text;
+                  return (
+                    <Button
+                      key={preset.key}
+                      size="small"
+                      type={active ? "primary" : "default"}
+                      danger={active}
+                      ghost={active}
+                      style={{ borderRadius: 999 }}
+                      disabled={revoking}
+                      onClick={() => setRevokeReason(preset.text)}
+                    >
+                      {preset.label}
+                    </Button>
+                  );
+                })}
+              </Space>
+            </div>
+
+            <div className="mb-3">
+              <div className="text-sm font-medium mb-1">
+                Lý do thu hồi văn bằng <span className="text-red-500">*</span>
+              </div>
+              <Input.TextArea
+                rows={3}
+                maxLength={1200}
+                showCount
+                disabled={revoking}
+                placeholder="Chọn nhóm lý do phía trên hoặc ghi rõ sai phạm / lý do thu hồi..."
+                value={revokeReason}
+                onChange={(e) => setRevokeReason(e.target.value)}
+              />
+            </div>
+
+            <div className="mb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <span className="text-sm font-medium">
+                  Căn cứ pháp lý (Số, ngày Quyết định thu hồi){" "}
+                  <span className="text-red-500">*</span>
+                </span>
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: "auto", fontSize: 12.5 }}
+                  disabled={revoking}
+                  onClick={() =>
+                    setRevokeBasis(
+                      `Quyết định số .../QĐ-ĐHTL ngày ${todayVietnameseDate()} của Hiệu trưởng Trường Đại học Thủy Lợi về việc thu hồi và hủy bỏ văn bằng${revokeRecord.soHieu ? ` số ${revokeRecord.soHieu}` : ""}`,
+                    )
+                  }
+                >
+                  Chèn mẫu QĐ thu hồi
+                </Button>
+              </div>
+              <Input
+                maxLength={600}
+                disabled={revoking}
+                placeholder={`Ví dụ: Quyết định số .../QĐ-ĐHTL ngày ${todayVietnameseDate()} về việc thu hồi văn bằng`}
+                value={revokeBasis}
+                onChange={(e) => setRevokeBasis(e.target.value)}
+              />
+            </div>
+
+            {(revokeRecord.soHieu || revokeRecord.mssv) && (
+              <div
+                className="p-3 rounded-xl"
+                style={{
+                  background: "#fff5f5",
+                  border: "1px solid #fecaca",
+                }}
+              >
+                <div className="text-xs font-medium text-red-800 mb-1.5">
+                  Xác nhận chống thao tác nhầm — vui lòng nhập đúng{" "}
+                  {revokeRecord.soHieu ? "Số hiệu văn bằng" : "MSSV"}{" "}
+                  <Text code strong>
+                    {revokeRecord.soHieu || revokeRecord.mssv}
+                  </Text>{" "}
+                  để mở khóa thu hồi:
+                </div>
+                <Input
+                  disabled={revoking}
+                  placeholder={`Nhập ${revokeRecord.soHieu || revokeRecord.mssv}`}
+                  value={revokeConfirmCode}
+                  onChange={(e) => setRevokeConfirmCode(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+        )}
       </Modal>
       <Modal
         open={!!auditRecord}
