@@ -14,6 +14,7 @@ export interface InboxGroup {
   key: string;
   count: number;
   version: string;
+  latestAt?: Date | string | null;
 }
 export const inboxDefinitions: Record<
   string,
@@ -149,6 +150,7 @@ export function inboxItems(
         count: group.count,
         fingerprint,
         ...definition,
+        latestAt: group.latestAt ? new Date(group.latestAt).toISOString() : null,
         read: !!receipt,
         readAt: receipt?.readAt || null,
       };
@@ -216,6 +218,35 @@ export class InboxService {
           create: { membershipId: actor.membershipId, key, fingerprint },
           update: { fingerprint, readAt: new Date() },
         });
+        return this.snapshot(transaction, actor);
+      },
+      { isolationLevel: 'ReadCommitted' },
+    );
+  }
+
+  async readAll(actor: AuthActor) {
+    this.authorize(actor);
+    return this.database.$transaction(
+      async (transaction) => {
+        const current = await this.snapshot(transaction, actor);
+        const now = new Date();
+        for (const item of current.items.filter((entry) => !entry.read)) {
+          await transaction.inboxReceipt.upsert({
+            where: {
+              membershipId_key: {
+                membershipId: actor.membershipId,
+                key: item.key,
+              },
+            },
+            create: {
+              membershipId: actor.membershipId,
+              key: item.key,
+              fingerprint: item.fingerprint,
+              readAt: now,
+            },
+            update: { fingerprint: item.fingerprint, readAt: now },
+          });
+        }
         return this.snapshot(transaction, actor);
       },
       { isolationLevel: 'ReadCommitted' },

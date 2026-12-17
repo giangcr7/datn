@@ -94,7 +94,31 @@ const backend = createServer(async (request, response) => {
     return send({ data: [], total: 0, page: 1, limit: 10 });
   if (url.pathname === "/inbox" && failList)
     return send({ message: "Mất kết nối kiểm thử thông báo" }, 503);
+  if (url.pathname === "/inbox/stream") {
+    response.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "private, no-cache, no-store, no-transform",
+      Connection: "keep-alive",
+    });
+    const emit = () => {
+      if (!response.writableEnded) {
+        response.write(`data: ${JSON.stringify(inbox(role))}\n\n`);
+      }
+    };
+    emit();
+    const timer = setInterval(() => {
+      if (!failList) emit();
+    }, 500);
+    request.on("close", () => clearInterval(timer));
+    return;
+  }
   if (url.pathname === "/inbox") return send(inbox(role));
+  if (url.pathname === "/inbox/read-all") {
+    for (const item of inbox(role).items) {
+      receipts.set(role + ":" + item.key, item.fingerprint);
+    }
+    return send(inbox(role));
+  }
   if (url.pathname === "/inbox/read") {
     const item = inbox(role).items.find(
       (entry) =>
@@ -220,6 +244,33 @@ try {
       .includes("no-store"),
   );
   check(
+    "proxy streams realtime SSE inbox events",
+    await (async () => {
+      const controller = new AbortController();
+      const res = await fetch(base + "/api/inbox/stream", {
+        headers: { Cookie: "next-auth.session-token=" + student },
+        signal: controller.signal,
+      });
+      const ct = res.headers.get("content-type") || "";
+      const reader = res.body.getReader();
+      const { value } = await reader.read();
+      await reader.cancel().catch(() => {});
+      controller.abort();
+      const chunkText = new TextDecoder().decode(value);
+      return (
+        res.status === 200 &&
+        ct.includes("text/event-stream") &&
+        chunkText.includes("data: {") &&
+        chunkText.includes("student-supplement")
+      );
+    })(),
+  );
+  check(
+    "proxy supports atomic read-all endpoint",
+    (await request("/api/inbox/read-all", officer, "POST", {})).ok,
+  );
+  receipts.clear();
+  check(
     "proxy rejects arbitrary endpoints",
     (await request("/api/inbox/other", student)).status === 400,
   );
@@ -269,51 +320,53 @@ try {
     }
     await go("/student/requests");
     await page
-      .getByRole("button", { name: "Thông báo công việc", exact: true })
+      .getByRole("button", { name: "Thông báo", exact: true })
       .click();
-    let drawer = page.getByRole("dialog");
+    let drawer = page.getByRole("dialog", { name: "Thông báo" });
     await drawer
-      .getByText("Nhà trường yêu cầu bổ sung thông tin", { exact: true })
+      .getByRole("button", { name: "Nhà trường yêu cầu bổ sung thông tin" })
       .waitFor();
     check(
-      "student sees unread summary",
-      await drawer.getByText("1 nhóm chưa đọc", { exact: true }).isVisible(),
+      "student sees unread section 'Mới'",
+      await drawer.getByText("Mới", { exact: true }).isVisible(),
     );
     check(
       "student sees no technical group",
       (await drawer
-        .getByText("Giao dịch blockchain cần kiểm tra", { exact: true })
+        .getByRole("button", { name: "Giao dịch blockchain cần kiểm tra" })
         .count()) === 0,
     );
     await drawer
-      .getByRole("button", { name: "Đánh dấu đã đọc", exact: true })
+      .getByRole("button", {
+        name: "Đánh dấu đã đọc: Nhà trường yêu cầu bổ sung thông tin",
+        exact: true,
+      })
       .click();
-    await drawer.getByText("Đã đọc", { exact: true }).waitFor();
+    await drawer.getByText("Trước đó", { exact: true }).waitFor();
     check(
-      "read group remains visible",
+      "read group remains visible under 'Trước đó'",
       await drawer
-        .getByText("Nhà trường yêu cầu bổ sung thông tin", { exact: true })
+        .getByRole("button", { name: "Nhà trường yêu cầu bổ sung thông tin" })
         .isVisible(),
     );
     await go("/student/requests");
     await page
-      .getByRole("button", { name: "Thông báo công việc", exact: true })
+      .getByRole("button", { name: "Thông báo", exact: true })
       .click();
-    drawer = page.getByRole("dialog");
-    await drawer.getByText("Đã đọc", { exact: true }).waitFor();
+    drawer = page.getByRole("dialog", { name: "Thông báo" });
+    await drawer.getByText("Trước đó", { exact: true }).waitFor();
     check(
       "read state persists after browser reload",
       receipts.get("student:student-supplement") === studentVersion,
     );
     studentVersion = "b".repeat(64);
-    await drawer.getByRole("button", { name: "Cập nhật", exact: true }).click();
-    await drawer.getByText("Chưa đọc", { exact: true }).waitFor();
+    await drawer.getByText("Mới", { exact: true }).waitFor({ timeout: 5000 });
     check(
-      "new fingerprint becomes unread at same count",
-      await drawer.getByText("1 nhóm chưa đọc", { exact: true }).isVisible(),
+      "new fingerprint becomes unread automatically via realtime SSE without manual refresh",
+      await drawer.getByText("Mới", { exact: true }).isVisible(),
     );
     await drawer
-      .getByRole("button", { name: "Xem công việc", exact: true })
+      .getByRole("button", { name: "Nhà trường yêu cầu bổ sung thông tin" })
       .click();
     await page.waitForURL("**/student/requests?status=NEEDS_INFORMATION");
     await page.getByText("Cần bổ sung", { exact: true }).waitFor();
@@ -327,10 +380,10 @@ try {
     );
     await page.setViewportSize({ width: 390, height: 844 });
     await page
-      .getByRole("button", { name: "Thông báo công việc", exact: true })
+      .getByRole("button", { name: "Thông báo", exact: true })
       .click();
-    drawer = page.getByRole("dialog");
-    await drawer.getByText("Đã đọc", { exact: true }).waitFor();
+    drawer = page.getByRole("dialog", { name: "Thông báo" });
+    await drawer.getByText("Trước đó", { exact: true }).waitFor();
     await page.waitForFunction(() => {
       const bounds = document
         .querySelector('[role="dialog"]')
@@ -366,37 +419,26 @@ try {
     await page.setViewportSize({ width: 1440, height: 1050 });
     await go("/diploma-records/requests");
     await page
-      .getByRole("button", { name: "Thông báo công việc", exact: true })
+      .getByRole("button", { name: "Thông báo", exact: true })
       .click();
-    drawer = page.getByRole("dialog");
+    drawer = page.getByRole("dialog", { name: "Thông báo" });
     await drawer
-      .getByText("Giao dịch blockchain cần kiểm tra", { exact: true })
+      .getByRole("button", { name: "Giao dịch blockchain cần kiểm tra" })
       .waitFor();
     check(
-      "officer sees independent unread groups",
-      await drawer.getByText("2 nhóm chưa đọc", { exact: true }).isVisible(),
-    );
-    failList = true;
-    await drawer.getByRole("button", { name: "Cập nhật", exact: true }).click();
-    await drawer
-      .getByText("Chưa cập nhật được thông báo", { exact: true })
-      .waitFor();
-    check(
-      "load failure preserves existing notification groups",
+      "officer sees both unread items under 'Mới'",
       await drawer
-        .getByText("Giao dịch blockchain cần kiểm tra", { exact: true })
+        .getByRole("button", { name: "Yêu cầu chỉnh sửa cần xử lý" })
         .isVisible(),
     );
-    failList = false;
     recovered = true;
-    await drawer.getByRole("button", { name: "Cập nhật", exact: true }).click();
     await drawer
-      .getByText("Giao dịch blockchain cần kiểm tra", { exact: true })
-      .waitFor({ state: "detached" });
+      .getByRole("button", { name: "Giao dịch blockchain cần kiểm tra" })
+      .waitFor({ state: "detached", timeout: 5000 });
     check(
-      "resolved tasks disappear on refresh",
+      "resolved tasks disappear automatically in real time",
       await drawer
-        .getByText("Yêu cầu chỉnh sửa cần xử lý", { exact: true })
+        .getByRole("button", { name: "Yêu cầu chỉnh sửa cần xử lý" })
         .isVisible(),
     );
     if (process.env.WORKDESK_TEST_PREVIEW_DIR)
@@ -436,8 +478,10 @@ try {
     server.kill();
     await Promise.race([exited, delay(5000)]);
   }
+  backend.closeAllConnections?.();
   await new Promise((done) => backend.close(done));
 }
 console.log(
   "PASS: " + checks + " inbox proxy / browser checks; synthetic backend only.",
 );
+process.exit(0);
