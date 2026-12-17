@@ -38,6 +38,12 @@ export class ChangeRequestController {
   @Get('eligible') eligible(@Req() req: Request & { user: AuthActor }) {
     return this.service.eligible(req.user);
   }
+  @Get(':id') getOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: Request & { user: AuthActor },
+  ) {
+    return this.service.getOne(id, req.user);
+  }
   @Get(':id/attachments/:attachmentId')
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')

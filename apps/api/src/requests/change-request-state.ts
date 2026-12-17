@@ -26,9 +26,9 @@ export function assertRequestTransition(
   const transitions: Record<string, readonly string[]> = student
     ? { PENDING: ['CANCELLED'], NEEDS_INFORMATION: ['PENDING', 'CANCELLED'] }
     : {
-        PENDING: ['IN_REVIEW', 'REJECTED'],
+        PENDING: ['IN_REVIEW', 'NEEDS_INFORMATION', 'RESOLVED', 'REJECTED'],
         IN_REVIEW: ['NEEDS_INFORMATION', 'RESOLVED', 'REJECTED'],
-        NEEDS_INFORMATION: ['REJECTED'],
+        NEEDS_INFORMATION: ['IN_REVIEW', 'REJECTED'],
       };
   if (!transitions[current]?.includes(next))
     throw new ConflictException(

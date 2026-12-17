@@ -813,29 +813,33 @@ export default function ChangeRequestsWorkspace({
     }
   }
 
-  const actions = !selected
+  const studentActions = !selected || !student
     ? []
-    : student
-      ? selected.status === "NEEDS_INFORMATION"
-        ? ["PENDING", "CANCELLED"]
-        : selected.status === "PENDING"
-          ? ["CANCELLED"]
-          : []
+    : selected.status === "NEEDS_INFORMATION"
+      ? ["PENDING", "CANCELLED"]
       : selected.status === "PENDING"
-        ? ["IN_REVIEW", "REJECTED"]
-        : selected.status === "IN_REVIEW"
-          ? ["NEEDS_INFORMATION", "RESOLVED", "REJECTED"]
-          : selected.status === "NEEDS_INFORMATION"
-            ? ["REJECTED"]
-            : [];
+        ? ["CANCELLED"]
+        : [];
 
   const actionLabels: Record<string, string> = {
-    IN_REVIEW: "Tiếp nhận xử lý",
+    IN_REVIEW: "Chuyển trạng thái đang xử lý",
     NEEDS_INFORMATION: "Yêu cầu bổ sung",
-    RESOLVED: "Hoàn tất bằng văn bằng thay thế",
-    REJECTED: "Không chấp nhận",
+    RESOLVED: "Xác nhận hoàn tất yêu cầu",
+    REJECTED: "Từ chối yêu cầu",
     CANCELLED: "Rút yêu cầu",
     PENDING: "Gửi thông tin bổ sung",
+  };
+
+  const officerPresetNotes: Record<string, string[]> = {
+    NEEDS_INFORMATION: [
+      "Ảnh chụp giấy tờ minh chứng bị mờ hoặc thiếu thông tin, vui lòng chụp rõ nét bản gốc.",
+      "Vui lòng đính kèm bản chụp Căn cước công dân hoặc Giấy khai sinh bản gốc để đối chiếu.",
+      "Thông tin đề nghị sửa chưa khớp với giấy tờ minh chứng đính kèm, đề nghị kiểm tra lại.",
+    ],
+    REJECTED: [
+      "Thông tin trên văn bằng đã cấp khớp hoàn toàn với sổ gốc và hồ sơ học vụ lưu tại trường.",
+      "Giấy tờ cung cấp không đủ cơ sở pháp lý để đính chính thông tin trên văn bằng tốt nghiệp.",
+    ],
   };
 
   const currentYear = new Date().getFullYear();
@@ -1347,7 +1351,22 @@ export default function ChangeRequestsWorkspace({
                 {
                   key: "cert",
                   label: "Số hiệu",
-                  children: `${selected.certificateNo} (${selected.registryNo})`,
+                  children: (
+                    <Space size={10} wrap>
+                      <span>{`${selected.certificateNo} (${selected.registryNo})`}</span>
+                      {!student && (
+                        <Link
+                          href={
+                            "/certificates?search=" +
+                            encodeURIComponent(selected.certificateNo)
+                          }
+                          style={{ fontSize: 12.5, fontWeight: 500 }}
+                        >
+                          Tra sổ gốc ↗
+                        </Link>
+                      )}
+                    </Space>
+                  ),
                 },
                 {
                   key: "status",
@@ -1384,7 +1403,18 @@ export default function ChangeRequestsWorkspace({
                 {
                   title: "Trường thông tin",
                   dataIndex: "field",
-                  render: (value) => changeFieldLabels[value] || value,
+                  render: (value, row) => (
+                    <div>
+                      <div style={{ fontWeight: 600 }}>
+                        {changeFieldLabels[value] || value}
+                      </div>
+                      {row.basis && (
+                        <div style={{ fontSize: 11.8, color: "#64748b" }}>
+                          Căn cứ: {row.basis}
+                        </div>
+                      )}
+                    </div>
+                  ),
                 },
                 {
                   title: "Trên văn bằng đã cấp",
@@ -1495,67 +1525,180 @@ export default function ChangeRequestsWorkspace({
                 </div>
               );
             })()}
-            {!student && (
-              <Space wrap>
-                {!selected.resolvedDiplomaId && (
-                  <Link
-                    href={
-                      "/certificates/" +
-                      encodeURIComponent(selected.diplomaId) +
-                      "/replace?requestId=" +
-                      encodeURIComponent(selected.id)
-                    }
-                  >
-                    <Button type="primary">
-                      Chấp thuận & Tạo hồ sơ thay thế
+            {!student ? (
+              selected.status === "RESOLVED" || selected.resolvedDiplomaId ? (
+                <Alert
+                  type="success"
+                  showIcon
+                  title="Đã hoàn tất cấp văn bằng thay thế"
+                  description={
+                    selected.replacement?.certificateNo
+                      ? `Văn bằng đính chính mới số hiệu ${selected.replacement.certificateNo} đã được ký số và phát hành chính thức trên sổ cái.`
+                      : "Văn bằng thay thế đã được xác nhận hoàn tất."
+                  }
+                />
+              ) : selected.status === "REJECTED" ||
+                selected.status === "CANCELLED" ? (
+                <Alert
+                  type={selected.status === "REJECTED" ? "error" : "info"}
+                  showIcon
+                  title={
+                    selected.status === "REJECTED"
+                      ? "Yêu cầu đã bị từ chối"
+                      : "Sinh viên đã chủ động rút yêu cầu"
+                  }
+                />
+              ) : selected.replacement ? (
+                <div className={styles.officerDecisionBox}>
+                  <div className={styles.officerDecisionHeader}>
+                    <h4 className={styles.officerDecisionTitle}>
+                      Tiến độ cấp văn bằng thay thế
+                    </h4>
+                    <Tag
+                      color={
+                        selected.replacement.status === "ACTIVE" &&
+                        selected.replacement.workflowStatus === "APPROVED"
+                          ? "green"
+                          : "processing"
+                      }
+                      style={{ margin: 0 }}
+                    >
+                      {selected.replacement.status === "ACTIVE" &&
+                      selected.replacement.workflowStatus === "APPROVED"
+                        ? `Đã ký phát hành (${selected.replacement.certificateNo})`
+                        : selected.replacement.workflowStatus === "DRAFT"
+                          ? `Bản nháp (${selected.replacement.certificateNo})`
+                          : `Chờ ký số phát hành (${selected.replacement.certificateNo})`}
+                    </Tag>
+                  </div>
+                  <p className={styles.officerDecisionDesc}>
+                    {selected.replacement.status === "ACTIVE" &&
+                    selected.replacement.workflowStatus === "APPROVED"
+                      ? `Văn bằng thay thế số hiệu ${selected.replacement.certificateNo} đã được ký số và xác nhận trên sổ cái. Bạn có thể bấm xác nhận để hoàn tất hồ sơ đề nghị.`
+                      : `Đã khởi tạo hồ sơ văn bằng thay thế số hiệu ${selected.replacement.certificateNo}. Vui lòng chuyển tới danh sách chờ ký để ký số phát hành (yêu cầu của sinh viên sẽ tự động hoàn tất ngay sau khi ký lên sổ cái).`}
+                  </p>
+                  <Space wrap>
+                    {selected.replacement.status === "ACTIVE" &&
+                    selected.replacement.workflowStatus === "APPROVED" ? (
+                      <Button
+                        type="primary"
+                        onClick={() => {
+                          actionForm.resetFields();
+                          actionForm.setFieldValue(
+                            "note",
+                            `Đã phát hành văn bằng thay thế số hiệu ${selected.replacement?.certificateNo || ""}.`,
+                          );
+                          setAction("RESOLVED");
+                        }}
+                      >
+                        Xác nhận hoàn tất yêu cầu
+                      </Button>
+                    ) : (
+                      <Link
+                        href={
+                          "/pending?view=replacements&stage=" +
+                          encodeURIComponent(
+                            selected.replacement.workflowStatus || "REQUESTED",
+                          )
+                        }
+                      >
+                        <Button type="primary">
+                          Đi tới ký phát hành văn bằng mới
+                        </Button>
+                      </Link>
+                    )}
+                    {selected.status !== "NEEDS_INFORMATION" && (
+                      <Button
+                        onClick={() => {
+                          actionForm.resetFields();
+                          setAction("NEEDS_INFORMATION");
+                        }}
+                      >
+                        Yêu cầu bổ sung
+                      </Button>
+                    )}
+                  </Space>
+                </div>
+              ) : (
+                <div className={styles.officerDecisionBox}>
+                  <div className={styles.officerDecisionHeader}>
+                    <h4 className={styles.officerDecisionTitle}>
+                      Quyết định thẩm định của Phòng Đào tạo
+                    </h4>
+                  </div>
+                  <p className={styles.officerDecisionDesc}>
+                    {selected.status === "NEEDS_INFORMATION"
+                      ? "Đang chờ sinh viên gửi bổ sung minh chứng. Nếu sinh viên đã đối chiếu bản gốc trực tiếp tại Phòng Đào tạo, cán bộ vẫn có thể chấp thuận lập văn bằng thay thế ngay."
+                      : "Đối chiếu thông tin sinh viên đề nghị với sổ gốc và minh chứng đính kèm để chọn hướng xử lý (biểu mẫu văn bằng thay thế sẽ được tự động điền sẵn):"}
+                  </p>
+                  <Space wrap>
+                    <Link
+                      href={
+                        "/certificates/" +
+                        encodeURIComponent(selected.diplomaId) +
+                        "/replace?requestId=" +
+                        encodeURIComponent(selected.id)
+                      }
+                    >
+                      <Button type="primary">
+                        Chấp thuận & Lập văn bằng thay thế
+                      </Button>
+                    </Link>
+                    {selected.status !== "NEEDS_INFORMATION" && (
+                      <Button
+                        onClick={() => {
+                          actionForm.resetFields();
+                          setAction("NEEDS_INFORMATION");
+                        }}
+                      >
+                        Yêu cầu bổ sung
+                      </Button>
+                    )}
+                    <Button
+                      danger
+                      onClick={() => {
+                        actionForm.resetFields();
+                        setAction("REJECTED");
+                      }}
+                    >
+                      Từ chối yêu cầu
                     </Button>
-                  </Link>
+                  </Space>
+                </div>
+              )
+            ) : (
+              <>
+                {selected.resolvedDiplomaId && (
+                  <Alert
+                    type="success"
+                    showIcon
+                    title="Đã phát hành văn bằng thay thế"
+                    description={
+                      selected.replacement?.certificateNo ||
+                      "Văn bằng thay thế đã được xác nhận."
+                    }
+                  />
                 )}
-                <Link
-                  href={
-                    "/certificates?search=" +
-                    encodeURIComponent(selected.certificateNo)
-                  }
-                >
-                  <Button>Mở sổ văn bằng</Button>
-                </Link>
-                <Link href="/pending?view=replacements">
-                  <Button>Hồ sơ thay thế</Button>
-                </Link>
-              </Space>
+                {studentActions.length > 0 && (
+                  <Space wrap>
+                    {studentActions.map((next) => (
+                      <Button
+                        key={next}
+                        type={next === "PENDING" ? "primary" : "default"}
+                        danger={next === "CANCELLED"}
+                        onClick={() => {
+                          actionForm.resetFields();
+                          setSupplementFiles([]);
+                          setAction(next);
+                        }}
+                      >
+                        {actionLabels[next]}
+                      </Button>
+                    ))}
+                  </Space>
+                )}
+              </>
             )}
-            {selected.resolvedDiplomaId && (
-              <Alert
-                type="success"
-                showIcon
-                title="Đã phát hành văn bằng thay thế"
-                description={
-                  selected.replacement?.certificateNo ||
-                  "Văn bằng thay thế đã được xác nhận."
-                }
-              />
-            )}
-            <Space wrap>
-              {actions.map((next) => (
-                <Button
-                  key={next}
-                  type={
-                    next === "IN_REVIEW" || next === "PENDING"
-                      ? "primary"
-                      : "default"
-                  }
-                  danger={["REJECTED", "CANCELLED"].includes(next)}
-                  disabled={next === "RESOLVED" && !selected.replacement}
-                  onClick={() => {
-                    actionForm.resetFields();
-                    setSupplementFiles([]);
-                    setAction(next);
-                  }}
-                >
-                  {actionLabels[next]}
-                </Button>
-              ))}
-            </Space>
             <Typography.Title level={5}>Lịch sử xử lý</Typography.Title>
             <Timeline
               items={selected.events.map((event) => ({
@@ -2293,6 +2436,32 @@ export default function ChangeRequestsWorkspace({
           />
         )}
         <Form form={actionForm} layout="vertical">
+          {!student && action && officerPresetNotes[action]?.length ? (
+            <div>
+              <div
+                style={{
+                  fontSize: 12.2,
+                  fontWeight: 600,
+                  color: "#475569",
+                  marginBottom: 6,
+                }}
+              >
+                Chọn nhanh mẫu phản hồi chuẩn:
+              </div>
+              <div className={styles.presetChipList}>
+                {officerPresetNotes[action].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={styles.presetChipBtn}
+                    onClick={() => actionForm.setFieldValue("note", preset)}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <Form.Item
             name="note"
             label={

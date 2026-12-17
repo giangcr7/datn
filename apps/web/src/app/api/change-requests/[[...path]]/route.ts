@@ -75,7 +75,8 @@ async function proxy(
   const valid =
     request.method === "GET"
       ? parts.length === 0 ||
-        (parts.length === 1 && parts[0] === "eligible" && kind === "student")
+        (parts.length === 1 && parts[0] === "eligible" && kind === "student") ||
+        (parts.length === 1 && /^[0-9a-f-]{36}$/i.test(parts[0]))
       : (parts.length === 0 && kind === "student") ||
         (parts.length === 2 &&
           /^[0-9a-f-]{36}$/i.test(parts[0]) &&

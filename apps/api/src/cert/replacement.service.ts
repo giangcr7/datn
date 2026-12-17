@@ -449,6 +449,36 @@ export class ReplacementService {
             createdAt: new Date(),
           },
         });
+        if (transaction.diplomaChangeRequest) {
+          const openRequest = await transaction.diplomaChangeRequest.findFirst({
+            where: {
+              diplomaId: source.id,
+              status: { in: ['PENDING', 'NEEDS_INFORMATION', 'IN_REVIEW'] },
+            },
+            orderBy: { updatedAt: 'desc' },
+          });
+          if (openRequest) {
+            const synced = await transaction.diplomaChangeRequest.update({
+              where: { id: openRequest.id },
+              data: {
+                status: 'IN_REVIEW',
+                revision: { increment: 1 },
+              },
+            });
+            const syncNote = body.submitImmediately
+              ? `Phòng Đào tạo đã chấp thuận đề nghị đính chính và chuyển hồ sơ văn bằng thay thế (${certificateNo}) sang danh sách chờ ký số phát hành.`
+              : `Phòng Đào tạo đã chấp thuận đề nghị đính chính và khởi tạo hồ sơ văn bằng thay thế (${certificateNo}).`;
+            await transaction.diplomaChangeRequestEvent.create({
+              data: {
+                requestId: synced.id,
+                actorId: actor.id,
+                revision: synced.revision,
+                status: 'IN_REVIEW',
+                note: syncNote,
+              },
+            });
+          }
+        }
         return { success: true, uuid: record.id, status: targetWorkflowStatus };
       });
     } catch (error) {

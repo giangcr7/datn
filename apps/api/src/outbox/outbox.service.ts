@@ -140,6 +140,7 @@ export class OutboxService {
             diploma: {
               select: {
                 id: true,
+                supersedesId: true,
                 institutionId: true,
                 certificateNo: true,
                 issuedOn: true,
@@ -236,6 +237,38 @@ export class OutboxService {
             },
           },
         });
+        if (
+          event.eventType === 'ISSUE' &&
+          event.version.diploma.supersedesId &&
+          transaction.diplomaChangeRequest
+        ) {
+          const openRequest = await transaction.diplomaChangeRequest.findFirst({
+            where: {
+              diplomaId: event.version.diploma.supersedesId,
+              status: { in: ['PENDING', 'IN_REVIEW'] },
+            },
+            orderBy: { updatedAt: 'desc' },
+          });
+          if (openRequest) {
+            const resolvedReq = await transaction.diplomaChangeRequest.update({
+              where: { id: openRequest.id },
+              data: {
+                status: 'RESOLVED',
+                resolvedDiplomaId: event.version.diploma.id,
+                revision: { increment: 1 },
+              },
+            });
+            await transaction.diplomaChangeRequestEvent.create({
+              data: {
+                requestId: resolvedReq.id,
+                actorId: event.version.createdById || openRequest.requesterId,
+                revision: resolvedReq.revision,
+                status: 'RESOLVED',
+                note: `Đã ký số và phát hành chính thức văn bằng thay thế số hiệu ${event.version.diploma.certificateNo} trên sổ cái.`,
+              },
+            });
+          }
+        }
         if (event.eventType === 'ISSUE' && this.notifications) {
           const student = event.version.diploma.graduation.student;
           const recipient = student.account?.email || student.contactEmail;

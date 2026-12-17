@@ -251,6 +251,18 @@ export class ChangeRequestService {
     };
   }
 
+  async getOne(id: string, actor: AuthActor) {
+    const record = await this.database.diplomaChangeRequest.findFirst({
+      where: { ...this.scope(actor), id },
+      include: requestInclude,
+    });
+    if (!record)
+      throw new NotFoundException(
+        'Không tìm thấy phiếu đề nghị trong phạm vi quyền',
+      );
+    return this.view(record);
+  }
+
   async list(query: ChangeRequestQueryDto, actor: AuthActor) {
     const where = {
       ...this.scope(actor),

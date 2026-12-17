@@ -39,10 +39,13 @@ describe('student correction request state', () => {
   ]);
   const officerMoves = new Set([
     'PENDING:IN_REVIEW',
+    'PENDING:NEEDS_INFORMATION',
+    'PENDING:RESOLVED',
     'PENDING:REJECTED',
     'IN_REVIEW:NEEDS_INFORMATION',
     'IN_REVIEW:RESOLVED',
     'IN_REVIEW:REJECTED',
+    'NEEDS_INFORMATION:IN_REVIEW',
     'NEEDS_INFORMATION:REJECTED',
   ]);
   for (const student of [true, false])

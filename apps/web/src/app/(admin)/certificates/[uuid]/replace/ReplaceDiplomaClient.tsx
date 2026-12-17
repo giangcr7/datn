@@ -42,6 +42,7 @@ import {
   useDiplomaTypeOptions,
 } from "@/components/DiplomaPrintDataEditor";
 import { openCertPDF } from "@/lib/generateCertPDF";
+import type { DiplomaChangeRequest } from "@/lib/change-requests";
 import { registerDate } from "@/lib/diploma-register";
 import { workflowJson } from "@/lib/diploma-workflow";
 
@@ -174,10 +175,12 @@ function normNum(value: unknown): number | null {
 export default function ReplaceDiplomaClient({
   source,
   initialPrograms = [],
+  linkedRequest = null,
   loadError,
 }: {
   source: ReplaceSourceDiploma | null;
   initialPrograms?: ReplaceProgramOption[];
+  linkedRequest?: DiplomaChangeRequest | null;
   loadError: string;
 }) {
   const [form] = Form.useForm<ReplaceFormValues>();
@@ -212,37 +215,105 @@ export default function ReplaceDiplomaClient({
 
   const initialFormValues = useMemo<ReplaceFormValues | null>(() => {
     if (!source) return null;
-    const matchedProgram = programs.find((p) => p.id === source.programId);
+    let nextFullName = source.fullName || "";
+    let nextDob = source.dob || "";
+    let nextProgramId =
+      source.programId ||
+      programs.find((p) => p.id === source.programId)?.id ||
+      "";
+    let nextDegreeType = source.degreeType || "ENGINEER";
+    let nextGrade = source.grade || "Khá";
+    let nextGpa = normNum(source.gpa);
     const parsedYear = Number(source.namTotNghiep);
-    const parsedGpa = normNum(source.gpa);
-    return {
-      fullName: source.fullName || "",
-      dob: source.dob || "",
-      programId: source.programId || matchedProgram?.id || "",
-      degreeType: source.degreeType || "ENGINEER",
-      grade: source.grade || "Khá",
-      gpa: parsedGpa,
-      namTotNghiep: Number.isFinite(parsedYear) && parsedYear > 0
+    let nextYear =
+      Number.isFinite(parsedYear) && parsedYear > 0
         ? parsedYear
-        : new Date().getFullYear(),
-      className: source.className || "",
-      fullNameLatin:
-        source.printedDiploma?.fullNameLatin ||
-        stripDiacritics(source.fullName || ""),
-      majorNameEn:
-        source.printedDiploma?.majorNameEn || matchedProgram?.nameEn || "",
+        : new Date().getFullYear();
+    let nextClassName = source.className || "";
+
+    const degreeReverseMap: Record<string, string> = {
+      "cử nhân": "BACHELOR",
+      "kỹ sư": "ENGINEER",
+      "thạc sĩ": "MASTER",
+      "tiến sĩ": "DOCTOR",
+      bachelor: "BACHELOR",
+      engineer: "ENGINEER",
+      master: "MASTER",
+      doctor: "DOCTOR",
+    };
+
+    const collectedBases: string[] = [];
+    if (linkedRequest?.changes?.length) {
+      for (const change of linkedRequest.changes) {
+        const val = (change.after || "").trim();
+        if (change.basis?.trim()) {
+          collectedBases.push(change.basis.trim());
+        }
+        if (!val) continue;
+        if (change.field === "fullName") nextFullName = val;
+        else if (change.field === "dob") nextDob = val;
+        else if (change.field === "grade") nextGrade = val;
+        else if (change.field === "gpa") {
+          const g = normNum(val.replace(",", "."));
+          if (g !== null) nextGpa = g;
+        } else if (change.field === "className") nextClassName = val;
+        else if (change.field === "namTotNghiep") {
+          const y = Number(val);
+          if (Number.isFinite(y) && y >= 1950) nextYear = y;
+        } else if (change.field === "degreeType") {
+          const mapped =
+            degreeReverseMap[val.toLowerCase()] ||
+            diplomaTypeOptions.find(
+              (opt) => opt.label.toLowerCase() === val.toLowerCase(),
+            )?.value;
+          if (mapped) nextDegreeType = mapped;
+        } else if (change.field === "major") {
+          const foundProg = programs.find(
+            (p) => p.name.trim().toLowerCase() === val.toLowerCase(),
+          );
+          if (foundProg) nextProgramId = foundProg.id;
+        }
+      }
+    }
+
+    const activeProgram = programs.find((p) => p.id === nextProgramId);
+    const fullNameChanged = normStr(nextFullName) !== normStr(source.fullName);
+    const programChanged = normStr(nextProgramId) !== normStr(source.programId);
+    const uniqueBases = Array.from(new Set(collectedBases));
+    const prefilledBasis = linkedRequest
+      ? `Căn cứ Phiếu đề nghị đính chính văn bằng của sinh viên ${linkedRequest.studentName} (${linkedRequest.studentCode})${
+          uniqueBases.length ? ` kèm minh chứng đối chiếu (${uniqueBases.join("; ")})` : ""
+        }; Quyết định số .../QĐ-ĐHTL ngày ${todayVietnamese()} của Trường Đại học Thủy Lợi`
+      : "";
+
+    return {
+      fullName: nextFullName,
+      dob: nextDob,
+      programId: nextProgramId,
+      degreeType: nextDegreeType,
+      grade: nextGrade,
+      gpa: nextGpa,
+      namTotNghiep: nextYear,
+      className: nextClassName,
+      fullNameLatin: fullNameChanged
+        ? stripDiacritics(nextFullName)
+        : source.printedDiploma?.fullNameLatin ||
+          stripDiacritics(nextFullName),
+      majorNameEn: programChanged
+        ? activeProgram?.nameEn || ""
+        : source.printedDiploma?.majorNameEn || activeProgram?.nameEn || "",
       issuePlace: source.printedDiploma?.issuePlace || "TP. Hồ Chí Minh",
       diplomaSignerName:
         source.printedDiploma?.diplomaSignerName || source.signerName || "",
       diplomaSignerTitle:
         source.printedDiploma?.diplomaSignerTitle || "HIỆU TRƯỞNG",
       note: "",
-      basis: "",
+      basis: prefilledBasis,
       soHieu: suggestNextCode(source.soHieu),
       soVaoSo: suggestNextCode(source.soVaoSo),
       issueDate: todayLocalIso(),
     };
-  }, [source, programs]);
+  }, [source, programs, linkedRequest, diplomaTypeOptions]);
 
   // If programs arrived asynchronously and majorNameEn was blank, fill default majorNameEn
   useEffect(() => {
@@ -725,11 +796,15 @@ export default function ReplaceDiplomaClient({
       <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
         <div>
           <Link
-            href="/certificates"
+            href={linkedRequest ? "/diploma-records/requests" : "/certificates"}
             className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-blue-700 mb-2"
           >
             <ArrowLeftOutlined />
-            <span>Quay lại Sổ văn bằng</span>
+            <span>
+              {linkedRequest
+                ? "Quay lại Yêu cầu chỉnh sửa văn bằng"
+                : "Quay lại Sổ văn bằng"}
+            </span>
           </Link>
           <PageTitle>Lập hồ sơ sửa sai và phát hành thay thế</PageTitle>
         </div>
@@ -755,6 +830,16 @@ export default function ReplaceDiplomaClient({
           </Link>
         </Space>
       </div>
+
+      {linkedRequest && eligible && (
+        <Alert
+          type="info"
+          showIcon
+          className="mb-5"
+          title={`Đang lập văn bằng thay thế theo Phiếu đề nghị đính chính của sinh viên ${linkedRequest.studentName} (${linkedRequest.studentCode})`}
+          description="Hệ thống đã tự động điền sẵn các trường thông tin sinh viên đề nghị sửa và căn cứ đối chiếu vào biểu mẫu bên dưới. Ngay khi lưu hoặc chốt hồ sơ thay thế, trạng thái yêu cầu của sinh viên sẽ tự động chuyển sang Đang xử lý."
+        />
+      )}
 
       {!eligible && (
         <Alert

@@ -955,6 +955,66 @@
   }
 }
 
+/* Khung quyết định thẩm định tinh gọn cho cán bộ Phòng Đào tạo trong Drawer */
+.officerDecisionBox {
+  border: 1px solid #d4e1f4;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f8fbff 0%, #f3f7fd 100%);
+  padding: 15px 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.officerDecisionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.officerDecisionTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0b3d91;
+}
+
+.officerDecisionDesc {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.48;
+}
+
+.presetChipList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.presetChipBtn {
+  appearance: none;
+  border: 1px solid #d5e0ee;
+  background: #f8fafc;
+  color: #1e293b;
+  font-size: 12.2px;
+  line-height: 1.35;
+  text-align: left;
+  padding: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.presetChipBtn:hover {
+  border-color: #0057d9;
+  background: #eef4ff;
+  color: #0b3d91;
+}
+
 /* Khu vực Bước 3: Đơn đề nghị tự động tổng hợp */
 .petitionCard {
   border: 1px solid #d6e2f1;

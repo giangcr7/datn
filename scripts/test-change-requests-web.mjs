@@ -90,6 +90,12 @@ const backend = createServer(async (request, response) => {
         },
       ],
     });
+  if (request.method === "GET" && parts.length === 2) {
+    const found = records.find((item) => item.id === parts[1]);
+    return found
+      ? send(found)
+      : send({ message: "Không tìm thấy phiếu đề nghị" }, 404);
+  }
   if (request.method === "GET") {
     if (failList)
       return send({ message: "Không tải được danh sách kiểm thử" }, 503);
@@ -267,7 +273,8 @@ try {
   check(
     "proxy path whitelist",
     (await request("/api/change-requests/private-route", student)).status ===
-      400,
+      400 &&
+      (await request(`/api/change-requests/${id(10)}`, officer)).status === 404,
   );
   check(
     "proxy streams authenticated evidence attachment for student and officer",
@@ -405,47 +412,36 @@ try {
     check(
       "student cannot see staff action",
       (await drawer
-        .getByRole("button", { name: "Tiếp nhận xử lý", exact: true })
-        .count()) === 0,
+        .getByRole("button", {
+          name: "Chấp thuận & Lập văn bằng thay thế",
+          exact: true,
+        })
+        .count()) === 0 &&
+        (await drawer
+          .getByRole("button", { name: "Yêu cầu bổ sung", exact: true })
+          .count()) === 0,
     );
     await login(officer);
     await go("/diploma-records/requests");
     await page.getByRole("button", { name: "Chi tiết", exact: true }).click();
-    await page
-      .getByRole("button", { name: "Tiếp nhận xử lý", exact: true })
-      .click();
-    dialog = page.getByRole("dialog").filter({
-      has: page.getByLabel("Ý kiến xử lý và căn cứ", { exact: true }),
-    });
-    await dialog
-      .getByLabel("Ý kiến xử lý và căn cứ", { exact: true })
-      .fill("Đã tiếp nhận và đang đối chiếu hồ sơ.");
-    await dialog.getByRole("button", { name: "Xác nhận", exact: true }).click();
-    await dialog.waitFor({ state: "hidden" });
-    await page
-      .getByRole("button", { name: "Yêu cầu bổ sung", exact: true })
-      .waitFor();
     check(
-      "staff transition includes revision token",
-      calls.some(
-        (call) =>
-          call.body?.status === "IN_REVIEW" && call.body.expectedRevision === 1,
-      ),
-    );
-    check(
-      "cannot complete without replacement",
-      await page
-        .getByRole("button", {
-          name: "Hoàn tất bằng văn bằng thay thế",
-          exact: true,
-        })
-        .isDisabled(),
-    );
-    check(
-      "existing replacement flow remains reachable",
+      "officer drawer omits redundant buttons and links directly to prefilled replacement",
       (await page
-        .getByRole("link", { name: "Hồ sơ thay thế", exact: true })
-        .getAttribute("href")) === "/pending?view=replacements",
+        .getByRole("button", { name: "Tiếp nhận xử lý", exact: true })
+        .count()) === 0 &&
+        (await page
+          .getByRole("button", { name: "Mở sổ văn bằng", exact: true })
+          .count()) === 0 &&
+        (await page
+          .getByRole("button", { name: "Hồ sơ thay thế", exact: true })
+          .count()) === 0 &&
+        (await page
+          .getByRole("link", {
+            name: "Chấp thuận & Lập văn bằng thay thế",
+            exact: true,
+          })
+          .getAttribute("href")) ===
+          `/certificates/${id(1)}/replace?requestId=${id(10)}`,
     );
     await page
       .getByRole("button", { name: "Yêu cầu bổ sung", exact: true })
@@ -458,6 +454,14 @@ try {
       .fill("Cần bổ sung số văn bản đối chiếu.");
     await dialog.getByRole("button", { name: "Xác nhận", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
+    check(
+      "staff direct supplement request includes revision token",
+      calls.some(
+        (call) =>
+          call.body?.status === "NEEDS_INFORMATION" &&
+          call.body.expectedRevision === 1,
+      ),
+    );
     await login(student);
     await go("/student/requests");
     await page.getByRole("button", { name: "Chi tiết", exact: true }).click();
@@ -479,7 +483,7 @@ try {
       "student supplementary response includes fresh revision",
       calls.some(
         (call) =>
-          call.body?.status === "PENDING" && call.body.expectedRevision === 3,
+          call.body?.status === "PENDING" && call.body.expectedRevision === 2,
       ),
     );
     await page.locator(".ant-drawer-close").click();

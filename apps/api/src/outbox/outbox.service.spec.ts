@@ -207,4 +207,57 @@ describe('outbox commit handling', () => {
       expect(test.transaction.diplomaEvent.create).not.toHaveBeenCalled();
     },
   );
+
+  it('auto-resolves an open student change request when a replacement ISSUE anchor commits', async () => {
+    const test = fixture({
+      txId: 'tx-repl',
+      blockNumber: '12',
+      payload: JSON.stringify({
+        success: true,
+        txId: 'tx-repl',
+        hash: 'a'.repeat(64),
+      }),
+    });
+    (test.event.version as any).createdById = 'officer-id';
+    (test.event.version.diploma as any).id = 'replacement-diploma-id';
+    (test.event.version.diploma as any).supersedesId = 'source-diploma-id';
+    (test.event.version.diploma as any).certificateNo = 'KT25-OK-0001-TT1';
+    (test.transaction as any).diplomaChangeRequest = {
+      findFirst: jest.fn().mockResolvedValue({
+        id: 'req-id',
+        requesterId: 'student-id',
+        revision: 2,
+      }),
+      update: jest.fn().mockResolvedValue({
+        id: 'req-id',
+        revision: 3,
+      }),
+    };
+    (test.transaction as any).diplomaChangeRequestEvent = {
+      create: jest.fn().mockResolvedValue({}),
+    };
+
+    await test.service.processOne();
+
+    expect(
+      (test.transaction as any).diplomaChangeRequest.update,
+    ).toHaveBeenCalledWith({
+      where: { id: 'req-id' },
+      data: {
+        status: 'RESOLVED',
+        resolvedDiplomaId: 'replacement-diploma-id',
+        revision: { increment: 1 },
+      },
+    });
+    expect(
+      (test.transaction as any).diplomaChangeRequestEvent.create,
+    ).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        requestId: 'req-id',
+        actorId: 'officer-id',
+        revision: 3,
+        status: 'RESOLVED',
+      }),
+    });
+  });
 });
