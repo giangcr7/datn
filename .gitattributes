@@ -1,0 +1,2 @@
+# Enforce LF line endings on shell scripts so cloning on Linux VPS never hits CRLF errors
+*.sh text eol=lf

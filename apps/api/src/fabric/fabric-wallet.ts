@@ -1,13 +1,19 @@
 import { createPrivateKey, X509Certificate, type KeyObject } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import {
+  currentPlatformProtection,
   decodeProtectedBase64,
+  LINUX_MASTER_KEY_PROTECTION,
   protectForCurrentUser,
   unprotectForCurrentUser,
+  WINDOWS_DPAPI_PROTECTION,
 } from '../security/protected-data';
 
 const walletFormat = 'diplomachain.fabric-wallet.v1';
-const protection = 'windows-dpapi-current-user';
+const allowedProtections = new Set([
+  WINDOWS_DPAPI_PROTECTION,
+  LINUX_MASTER_KEY_PROTECTION,
+]);
 export interface FabricWalletIdentity {
   mspId: string;
   certificate: Buffer;
@@ -82,7 +88,7 @@ export function sealFabricWallet(bytes: Buffer, expectedMspId: string) {
   const identity = validateFabricWallet(value, { expectedMspId });
   return {
     format: walletFormat,
-    protection,
+    protection: currentPlatformProtection(),
     mspId: expectedMspId,
     certificateSha256: identity.fingerprint,
     certificate: identity.certificate.toString('utf8'),
@@ -106,7 +112,9 @@ export function loadFabricWallet(
     >;
     if (envelope.format === walletFormat) {
       if (
-        envelope.protection !== protection ||
+        typeof envelope.protection !== 'string' ||
+        !allowedProtections.has(envelope.protection) ||
+        envelope.protection !== currentPlatformProtection() ||
         envelope.mspId !== options.expectedMspId ||
         typeof envelope.certificateSha256 !== 'string' ||
         !/^[a-f0-9]{64}$/.test(envelope.certificateSha256)

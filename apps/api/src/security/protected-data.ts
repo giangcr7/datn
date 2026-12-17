@@ -1,13 +1,23 @@
 import { spawnSync } from 'node:child_process';
+import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   createCipheriv,
   createDecipheriv,
+  hkdfSync,
   randomBytes,
   scryptSync,
 } from 'node:crypto';
 
 const maximumBytes = 32 * 1024 * 1024;
+export const WINDOWS_DPAPI_PROTECTION = 'windows-dpapi-current-user';
+export const LINUX_MASTER_KEY_PROTECTION = 'linux-master-key-aes256gcm';
+
+export function currentPlatformProtection(platform = process.platform) {
+  return platform === 'win32'
+    ? WINDOWS_DPAPI_PROTECTION
+    : LINUX_MASTER_KEY_PROTECTION;
+}
 const dpapiCommand = Buffer.from(
   String.raw`
 $ErrorActionPreference = 'Stop'
@@ -102,10 +112,112 @@ function dpapi(
   }
 }
 
+function readMasterKey(
+  keyFilePath = process.env.DIPLOMACHAIN_MASTER_KEY_FILE,
+  enforcePosixMode = process.platform !== 'win32',
+): Buffer {
+  if (!keyFilePath || !keyFilePath.trim())
+    throw new Error(
+      'DIPLOMACHAIN_MASTER_KEY_FILE is required on non-Windows hosts',
+    );
+  const info = lstatSync(keyFilePath);
+  if (!info.isFile() || info.isSymbolicLink() || info.size > 4096)
+    throw new Error('Master key file must be a regular file');
+  if (enforcePosixMode && (info.mode & 0o077) !== 0)
+    throw new Error(
+      'Master key file permissions are too open; chmod 600 is required',
+    );
+  const raw = readFileSync(keyFilePath);
+  try {
+    const trimmed = raw.toString('utf8').trim();
+    if (/^[0-9a-f]{64,128}$/i.test(trimmed) && trimmed.length % 2 === 0)
+      return Buffer.from(trimmed, 'hex');
+    if (raw.length >= 32) return Buffer.from(raw);
+    throw new Error('Master key must contain at least 32 bytes of entropy');
+  } finally {
+    raw.fill(0);
+  }
+}
+
+export function protectWithMasterKey(
+  data: Buffer,
+  purpose: string,
+  keyFilePath?: string,
+  enforcePosixMode = process.platform !== 'win32',
+): Buffer {
+  if (
+    !data.length ||
+    data.length > maximumBytes ||
+    !/^[a-z0-9._:-]{1,200}$/i.test(purpose)
+  )
+    throw new Error('Invalid protected data request');
+  const masterKey = readMasterKey(keyFilePath, enforcePosixMode);
+  const salt = randomBytes(16);
+  const nonce = randomBytes(12);
+  let derived: Buffer | undefined;
+  try {
+    derived = Buffer.from(
+      hkdfSync('sha256', masterKey, salt, Buffer.from(purpose, 'utf8'), 32),
+    );
+    const cipher = createCipheriv('aes-256-gcm', derived, nonce);
+    cipher.setAAD(Buffer.from('diplomachain.master-key.v1:' + purpose, 'utf8'));
+    const ciphertext = Buffer.concat([cipher.update(data), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    // Format: [version=0x01 (1B)] [salt (16B)] [nonce (12B)] [tag (16B)] [ciphertext]
+    return Buffer.concat([Buffer.of(1), salt, nonce, tag, ciphertext]);
+  } finally {
+    masterKey.fill(0);
+    derived?.fill(0);
+  }
+}
+
+export function unprotectWithMasterKey(
+  sealed: Buffer,
+  purpose: string,
+  keyFilePath?: string,
+  enforcePosixMode = process.platform !== 'win32',
+): Buffer {
+  if (
+    sealed.length <= 45 ||
+    sealed.length > maximumBytes + 64 ||
+    sealed[0] !== 1 ||
+    !/^[a-z0-9._:-]{1,200}$/i.test(purpose)
+  )
+    throw new Error('Invalid protected data envelope');
+  const salt = sealed.subarray(1, 17);
+  const nonce = sealed.subarray(17, 29);
+  const tag = sealed.subarray(29, 45);
+  const ciphertext = sealed.subarray(45);
+  const masterKey = readMasterKey(keyFilePath, enforcePosixMode);
+  let derived: Buffer | undefined;
+  try {
+    derived = Buffer.from(
+      hkdfSync('sha256', masterKey, salt, Buffer.from(purpose, 'utf8'), 32),
+    );
+    const decipher = createDecipheriv('aes-256-gcm', derived, nonce);
+    decipher.setAAD(
+      Buffer.from('diplomachain.master-key.v1:' + purpose, 'utf8'),
+    );
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  } catch {
+    throw new Error(
+      'Protected data unavailable; verify master key and purpose binding',
+    );
+  } finally {
+    masterKey.fill(0);
+    derived?.fill(0);
+  }
+}
+
 export const protectForCurrentUser = (data: Buffer, purpose: string) =>
-  dpapi('protect', data, purpose);
+  process.platform === 'win32'
+    ? dpapi('protect', data, purpose)
+    : protectWithMasterKey(data, purpose);
 export const unprotectForCurrentUser = (data: Buffer, purpose: string) =>
-  dpapi('unprotect', data, purpose);
+  process.platform === 'win32'
+    ? dpapi('unprotect', data, purpose)
+    : unprotectWithMasterKey(data, purpose);
 
 export interface PasswordBackup {
   format: 'diplomachain.portable-backup.v1';

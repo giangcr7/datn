@@ -1,56 +1,66 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import {
-  decodeProtectedBase64,
-  openPasswordBackup,
-  sealPasswordBackup,
+  currentPlatformProtection,
+  LINUX_MASTER_KEY_PROTECTION,
+  protectWithMasterKey,
+  unprotectWithMasterKey,
+  WINDOWS_DPAPI_PROTECTION,
 } from './protected-data';
 
-describe('portable key backups', () => {
-  const password = Buffer.from(
-    'isolated-test-passphrase-' + randomBytes(16).toString('hex'),
-  );
-  const data = Buffer.from('synthetic signing material; never a real key');
-  afterAll(() => password.fill(0));
+describe('cross-platform protected-data custody', () => {
+  let tempDir: string;
+  let keyFile: string;
 
-  it('authenticates and restores the original data', () => {
-    const envelope = sealPasswordBackup(data, password);
-    const recovered = openPasswordBackup(envelope, password);
-    expect(recovered.equals(data)).toBe(true);
-    recovered.fill(0);
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'diplomachain-master-key-'));
+    keyFile = join(tempDir, 'master.key');
+    writeFileSync(keyFile, randomBytes(32).toString('hex') + '\n', {
+      mode: 0o600,
+    });
   });
-  it('uses fresh salt and nonce for every backup', () => {
-    const first = sealPasswordBackup(data, password);
-    const second = sealPasswordBackup(data, password);
-    expect(first.salt).not.toBe(second.salt);
-    expect(first.nonce).not.toBe(second.nonce);
-    expect(first.ciphertext).not.toBe(second.ciphertext);
+
+  afterEach(() => {
+    rmSync(tempDir, { recursive: true, force: true });
   });
-  it('rejects an incorrect passphrase', () => {
-    const envelope = sealPasswordBackup(data, password);
-    expect(() => openPasswordBackup(envelope, Buffer.alloc(32, 7))).toThrow(
-      'authentication failed',
+
+  it('selects DPAPI on win32 and AES-256-GCM master key on Linux', () => {
+    expect(currentPlatformProtection('win32')).toBe(WINDOWS_DPAPI_PROTECTION);
+    expect(currentPlatformProtection('linux')).toBe(
+      LINUX_MASTER_KEY_PROTECTION,
     );
   });
-  it.each(['salt', 'nonce', 'tag', 'ciphertext'] as const)(
-    'rejects modified %s',
-    (field) => {
-      const envelope = sealPasswordBackup(data, password);
-      const changed = Buffer.from(envelope[field], 'base64');
-      changed[0] ^= 1;
-      envelope[field] = changed.toString('base64');
-      expect(() => openPasswordBackup(envelope, password)).toThrow();
-    },
-  );
-  it('rejects short passphrases', () =>
-    expect(() => sealPasswordBackup(data, Buffer.from('short'))).toThrow());
-  it('rejects invalid base64 and unsupported formats', () => {
-    expect(() => decodeProtectedBase64('not base64')).toThrow();
-    const envelope = sealPasswordBackup(data, password);
+
+  it('encrypts and decrypts Linux wallet payloads with strict purpose binding', () => {
+    const secret = Buffer.from('{"mspId":"Org1MSP","type":"X.509"}', 'utf8');
+    const purpose =
+      'diplomachain.fabric-wallet.v1:Org1MSP:' + 'a'.repeat(64);
+    const sealed = protectWithMasterKey(secret, purpose, keyFile, false);
+    expect(sealed.toString('utf8')).not.toContain('Org1MSP');
+
+    const restored = unprotectWithMasterKey(sealed, purpose, keyFile, false);
+    expect(restored.equals(secret)).toBe(true);
+
     expect(() =>
-      openPasswordBackup(
-        { ...envelope, format: 'untrusted' } as never,
-        password,
-      ),
+      unprotectWithMasterKey(sealed, purpose + 'x', keyFile, false),
+    ).toThrow();
+  });
+
+  it('rejects tampered ciphertext or short master keys', () => {
+    const secret = Buffer.from('sensitive-key-material', 'utf8');
+    const sealed = protectWithMasterKey(secret, 'wallet-test', keyFile, false);
+    const tampered = Buffer.from(sealed);
+    tampered[tampered.length - 1] ^= 0xff;
+    expect(() =>
+      unprotectWithMasterKey(tampered, 'wallet-test', keyFile, false),
+    ).toThrow();
+
+    const weakKey = join(tempDir, 'weak.key');
+    writeFileSync(weakKey, 'too-short', { mode: 0o600 });
+    expect(() =>
+      protectWithMasterKey(secret, 'wallet-test', weakKey, false),
     ).toThrow();
   });
 });

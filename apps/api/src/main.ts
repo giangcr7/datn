@@ -30,11 +30,12 @@ async function bootstrap() {
   app.set('trust proxy', trustedProxyRanges(process.env.TRUSTED_PROXY_CIDRS));
   app.use(helmet());
   app.setGlobalPrefix('api');
+  const webOrigins = (process.env.WEB_URL || 'http://localhost:3000')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
   app.enableCors({
-    origin: [
-      process.env.WEB_URL || 'http://localhost:3000',
-      'http://localhost:3001',
-    ],
+    origin: Array.from(new Set([...webOrigins, 'http://localhost:3001'])),
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     credentials: true,
   });
@@ -59,6 +60,11 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('docs', app, document);
 
-  await app.listen(process.env.PORT || 3001);
+  const host = process.env.HOST?.trim();
+  if (host) {
+    await app.listen(process.env.PORT || 3001, host);
+  } else {
+    await app.listen(process.env.PORT || 3001);
+  }
 }
 bootstrap();

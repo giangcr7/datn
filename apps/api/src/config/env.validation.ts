@@ -18,6 +18,8 @@ export const envValidationSchema = Joi.object({
     .valid('development', 'production', 'test')
     .default('development'),
   PORT: Joi.number().integer().min(1).max(65535).default(3001),
+  HOST: Joi.string().allow('').optional(),
+  DIPLOMACHAIN_MASTER_KEY_FILE: Joi.string().allow('').optional(),
   DATABASE_URL: Joi.string().uri().required(),
   JWT_SECRET: Joi.string().min(32).required(),
   EMAIL_USER: Joi.string().allow('').optional(),
