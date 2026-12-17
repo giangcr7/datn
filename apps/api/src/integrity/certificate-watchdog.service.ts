@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { X509Certificate } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { NotifyService } from '../notify/notify.service';
 
 export type CertificateSeverity =
@@ -101,6 +102,38 @@ export function inspectPemCertificate(
   }
 }
 
+export function extractPemFromContent(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // 1. Parse JSON envelopes FIRST (DPAPI-sealed wallet v1 or Fabric .id JSON)
+  // because JSON strings also contain the substring "-----BEGIN CERTIFICATE-----"
+  // with escaped newlines, which OpenSSL rejects with "PEM routines::no start line".
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        credentials?: { certificate?: string };
+        certificate?: string;
+      };
+      const cert = parsed?.credentials?.certificate ?? parsed?.certificate;
+      if (typeof cert === 'string') {
+        const match = cert.match(
+          /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/,
+        );
+        if (match) return match[0];
+      }
+    } catch {
+      // Fall through to raw PEM check if not valid JSON
+    }
+  }
+
+  // 2. Raw PEM file or multi-certificate PEM bundle
+  const pemMatch = trimmed.match(
+    /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/,
+  );
+  return pemMatch ? pemMatch[0] : null;
+}
+
 @Injectable()
 export class CertificateWatchdogService {
   private readonly logger = new Logger(CertificateWatchdogService.name);
@@ -109,50 +142,121 @@ export class CertificateWatchdogService {
 
   private extractPemFromFile(filePath: string): string | null {
     const raw = readFileSync(filePath, 'utf8');
-    if (raw.includes('-----BEGIN CERTIFICATE-----')) {
-      return raw;
-    }
+    return extractPemFromContent(raw);
+  }
+
+  private resolveConfiguredOcspUrl(): string | null {
+    const direct = process.env.PDF_OCSP_URL?.trim();
+    if (direct) return direct;
+    const endpointsPath = process.env.PDF_PKI_ENDPOINTS_PATH?.trim();
+    if (!endpointsPath || !existsSync(endpointsPath)) return null;
     try {
-      const parsed = JSON.parse(raw) as {
-        credentials?: { certificate?: string };
-        certificate?: string;
-      };
-      const cert = parsed?.credentials?.certificate ?? parsed?.certificate;
-      if (typeof cert === 'string' && cert.includes('-----BEGIN CERTIFICATE-----')) {
-        return cert;
+      const parsed = JSON.parse(readFileSync(endpointsPath, 'utf8')) as Record<
+        string,
+        { ocspUrl?: string }
+      >;
+      for (const entry of Object.values(parsed)) {
+        if (typeof entry?.ocspUrl === 'string' && entry.ocspUrl.trim()) {
+          return entry.ocspUrl.trim();
+        }
       }
     } catch {
-      // Not JSON
+      // Ignore malformed endpoints file
     }
     return null;
   }
 
   inspectConfiguredCertificates(now = new Date()): CertificateWatchdogReport {
-    const candidates: Array<{ id: string; label: string; envKey: string }> = [
+    const fabricBase = process.env.FABRIC_NETWORK_BASE?.trim()
+      ? resolve(process.env.FABRIC_NETWORK_BASE.trim())
+      : null;
+
+    const candidates: Array<{
+      id: string;
+      label: string;
+      source: string;
+      configuredPath: string | null;
+    }> = [
       {
         id: 'fabric-wallet-org1',
         label: 'Chứng thư ví Hyperledger Fabric (Org1MSP)',
-        envKey: 'ORG1_WALLET_PATH',
+        source: process.env.ORG1_WALLET_PATH?.trim()
+          ? 'ORG1_WALLET_PATH'
+          : 'FABRIC_NETWORK_BASE/wallet/issuer-org1.json',
+        configuredPath:
+          process.env.ORG1_WALLET_PATH?.trim() ||
+          (fabricBase &&
+          existsSync(join(fabricBase, 'wallet', 'issuer-org1.json'))
+            ? join(fabricBase, 'wallet', 'issuer-org1.json')
+            : null),
+      },
+      {
+        id: 'fabric-wallet-org2',
+        label: 'Chứng thư ví Hyperledger Fabric (Org2MSP)',
+        source: 'ORG2_WALLET_PATH',
+        configuredPath: process.env.ORG2_WALLET_PATH?.trim() || null,
       },
       {
         id: 'fabric-tls-cert',
         label: 'Chứng thư TLS Peer Hyperledger Fabric',
-        envKey: 'FABRIC_TLS_CERT_PATH',
+        source: process.env.ORG1_TLS_CERT_PATH?.trim()
+          ? 'ORG1_TLS_CERT_PATH'
+          : process.env.FABRIC_TLS_CERT_PATH?.trim()
+            ? 'FABRIC_TLS_CERT_PATH'
+            : 'FABRIC_NETWORK_BASE (tlsca.org1.example.com)',
+        configuredPath:
+          process.env.ORG1_TLS_CERT_PATH?.trim() ||
+          process.env.FABRIC_TLS_CERT_PATH?.trim() ||
+          (fabricBase &&
+          existsSync(
+            join(
+              fabricBase,
+              'blockchain-network',
+              'organizations',
+              'peerOrganizations',
+              'org1.example.com',
+              'tlsca',
+              'tlsca.org1.example.com-cert.pem',
+            ),
+          )
+            ? join(
+                fabricBase,
+                'blockchain-network',
+                'organizations',
+                'peerOrganizations',
+                'org1.example.com',
+                'tlsca',
+                'tlsca.org1.example.com-cert.pem',
+              )
+            : null),
       },
       {
-        id: 'pdf-signing-hq',
-        label: 'Chứng thư ký số PDF PAdES (Cơ sở chính)',
-        envKey: 'PDF_SIGNING_HEADQUARTERS_CERT_PATH',
-      },
-      {
-        id: 'pdf-signing-default',
-        label: 'Chứng thư ký số PDF PAdES (Mặc định)',
-        envKey: 'PDF_SIGNING_CERT_PATH',
+        id: 'pdf-signing-institution',
+        label: 'Chứng thư ký số PDF PAdES (Nhà trường)',
+        source: process.env.PDF_ORG2_CERT_PATH?.trim()
+          ? 'PDF_ORG2_CERT_PATH'
+          : process.env.PDF_SIGNING_HEADQUARTERS_CERT_PATH?.trim()
+            ? 'PDF_SIGNING_HEADQUARTERS_CERT_PATH'
+            : 'PDF_SIGNING_CERT_PATH',
+        configuredPath:
+          process.env.PDF_ORG2_CERT_PATH?.trim() ||
+          process.env.PDF_SIGNING_HEADQUARTERS_CERT_PATH?.trim() ||
+          process.env.PDF_SIGNING_CERT_PATH?.trim() ||
+          null,
       },
       {
         id: 'pdf-signing-ca',
-        label: 'Chứng thư CA tin cậy ký số PDF',
-        envKey: 'PDF_SIGNING_CA_CERT_PATH',
+        label: 'Chứng thư CA tin cậy ký số PDF (PKI)',
+        source: process.env.PDF_PKI_TRUST_BUNDLE_PATH?.trim()
+          ? 'PDF_PKI_TRUST_BUNDLE_PATH'
+          : process.env.PDF_CA_BUNDLE_PATH?.trim()
+            ? 'PDF_CA_BUNDLE_PATH'
+            : 'PDF_SIGNING_CA_CERT_PATH',
+        configuredPath:
+          process.env.PDF_PKI_TRUST_BUNDLE_PATH?.trim() ||
+          process.env.PDF_CA_BUNDLE_PATH?.trim() ||
+          process.env.PDF_SIGNING_CA_CERT_PATH?.trim() ||
+          null,
       },
     ];
 
@@ -160,29 +264,31 @@ export class CertificateWatchdogService {
     const seenPaths = new Set<string>();
 
     for (const item of candidates) {
-      const configuredPath = process.env[item.envKey]?.trim();
-      if (!configuredPath || seenPaths.has(configuredPath)) continue;
-      seenPaths.add(configuredPath);
-      if (!existsSync(configuredPath)) {
+      const configuredPath = item.configuredPath;
+      if (!configuredPath) continue;
+      const normalizedPath = resolve(configuredPath);
+      if (seenPaths.has(normalizedPath)) continue;
+      seenPaths.add(normalizedPath);
+      if (!existsSync(normalizedPath)) {
         certificates.push({
           id: item.id,
           label: item.label,
-          source: item.envKey,
+          source: item.source,
           subject: null,
           validFrom: null,
           validTo: null,
           daysRemaining: null,
           severity: 'ERROR',
-          message: `Không tìm thấy tệp chứng thư được cấu hình (${item.envKey})`,
+          message: `Không tìm thấy tệp chứng thư được cấu hình (${item.source})`,
         });
         continue;
       }
-      const pem = this.extractPemFromFile(configuredPath);
+      const pem = this.extractPemFromFile(normalizedPath);
       if (!pem) {
         certificates.push({
           id: item.id,
           label: item.label,
-          source: item.envKey,
+          source: item.source,
           subject: null,
           validFrom: null,
           validTo: null,
@@ -193,7 +299,7 @@ export class CertificateWatchdogService {
         continue;
       }
       certificates.push(
-        inspectPemCertificate(item.id, item.label, item.envKey, pem, now),
+        inspectPemCertificate(item.id, item.label, item.source, pem, now),
       );
     }
 
@@ -232,7 +338,7 @@ export class CertificateWatchdogService {
       certificates,
       endpoints: {
         tsaUrl: process.env.PDF_TSA_URL?.trim() || null,
-        ocspUrl: process.env.PDF_OCSP_URL?.trim() || null,
+        ocspUrl: this.resolveConfiguredOcspUrl(),
       },
     };
   }
