@@ -298,6 +298,7 @@ export class CertController {
   async downloadPdf(
     @Param('uuid') uuid: string,
     @Query('stage') stage: string | undefined,
+    @Query('inline') inline: string | undefined,
     @Req() req: Request,
     @Res() res: Response,
   ) {
@@ -306,12 +307,15 @@ export class CertController {
       (req as any).user,
       stage === 'campus',
     );
+    const disposition =
+      inline === '1' || inline === 'true' ? 'inline' : 'attachment';
     res.set({
       'Content-Type': 'application/pdf',
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
       'Content-Disposition':
-        'attachment; filename="VanBang_' +
+        disposition +
+        '; filename="VanBang_' +
         uuid.replace(/[^a-zA-Z0-9-]/g, '') +
         (stage === 'campus' ? '_campus' : '_signed') +
         '.pdf"',

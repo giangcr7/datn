@@ -1,0 +1,276 @@
+.pageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding-bottom: 16px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #dde4ee;
+}
+
+.studentSubtitle {
+  margin: 4px 0 0 0;
+  font-size: 13.5px;
+  color: #475467;
+}
+
+.degreeSelector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.degreeTab {
+  appearance: none;
+  border: 1px solid #cfd8e3;
+  background: #ffffff;
+  color: #1d2939;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.degreeTab:hover {
+  border-color: #0b3d91;
+  color: #0b3d91;
+}
+
+.degreeTabActive {
+  background: #0b3d91;
+  border-color: #0b3d91;
+  color: #ffffff;
+}
+
+.degreeTabActive:hover {
+  color: #ffffff;
+}
+
+.mainGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.documentPanel,
+.extractPanel,
+.sharesPanel {
+  background: #ffffff;
+  border: 1px solid #d7e0ec;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.panelHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 13px 18px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e3e8f0;
+}
+
+.panelTitleGroup {
+  min-width: 0;
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #101828;
+  line-height: 1.35;
+}
+
+.panelCaption {
+  margin: 2px 0 0 0;
+  font-size: 12.5px;
+  color: #667085;
+}
+
+.pdfStage {
+  background: #525659;
+  position: relative;
+  width: 100%;
+}
+
+.pdfFrame {
+  display: block;
+  width: 100%;
+  height: clamp(540px, 75vh, 800px);
+  border: 0;
+  background: #525659;
+}
+
+.pdfFallbackBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 9px 16px;
+  background: #f8fafc;
+  border-top: 1px solid #e3e8f0;
+  font-size: 12.5px;
+  color: #475467;
+}
+
+.noPdfNotice {
+  padding: 48px 24px;
+  text-align: center;
+  background: #f8fafc;
+  color: #475467;
+  font-size: 14px;
+}
+
+.extractTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.extractTable th,
+.extractTable td {
+  padding: 10px 18px;
+  border-bottom: 1px solid #edf1f7;
+  font-size: 13.5px;
+  line-height: 1.5;
+  vertical-align: top;
+  text-align: left;
+}
+
+.extractTable tr:last-child th,
+.extractTable tr:last-child td {
+  border-bottom: 0;
+}
+
+.extractTable th {
+  width: 42%;
+  color: #475467;
+  font-weight: 500;
+  background: #fcfdff;
+}
+
+.extractTable td {
+  color: #101828;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.serialBadge {
+  display: inline-block;
+  font-family: Consolas, Monaco, "Courier New", monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0b3d91;
+  background: #f0f5ff;
+  border: 1px solid #c9dcff;
+  padding: 1px 8px;
+  border-radius: 5px;
+}
+
+.statusValid {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #067647;
+  background: #ecfdf3;
+  border: 1px solid #abefc6;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+.statusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #17b26a;
+  display: inline-block;
+}
+
+.extractFooter {
+  padding: 13px 18px;
+  background: #f8fafc;
+  border-top: 1px solid #e3e8f0;
+  font-size: 12.5px;
+  color: #475467;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.txLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #667085;
+}
+
+.txCode {
+  font-family: Consolas, Monaco, "Courier New", monospace;
+  color: #344054;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+.sharesPanel {
+  margin-top: 22px;
+}
+
+.sharesBody {
+  padding: 0;
+}
+
+.emptyShares {
+  padding: 22px 18px;
+  font-size: 13.5px;
+  color: #667085;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+@media (max-width: 1180px) {
+  .mainGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pdfFrame {
+    height: 560px;
+  }
+}
+
+@media (max-width: 640px) {
+  .panelHeader {
+    padding: 12px 14px;
+  }
+
+  .extractTable th,
+  .extractTable td {
+    padding: 9px 14px;
+    font-size: 13px;
+  }
+
+  .extractTable th {
+    width: 44%;
+  }
+
+  .pdfFrame {
+    height: 430px;
+  }
+}
