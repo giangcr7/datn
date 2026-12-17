@@ -40,6 +40,19 @@ export const requestStatusLabels: Record<string, string> = {
   REJECTED: "Không chấp nhận",
   CANCELLED: "Đã rút yêu cầu",
 };
+export interface ChangeRequestAttachment {
+  id: string;
+  field?: string;
+  basisLabel?: string;
+  fileName: string;
+  mimeType: string;
+  format: "pdf" | "jpg" | "png" | "webp";
+  byteSize: number;
+  sha256: string;
+  uploadedAt: string;
+  revision: number;
+}
+
 export interface DiplomaChangeRequest {
   id: string;
   diplomaId: string;
@@ -49,7 +62,14 @@ export interface DiplomaChangeRequest {
   studentCode: string;
   status: string;
   revision: number;
-  changes: { field: string; before: string | null; after: string }[];
+  changes: {
+    field: string;
+    before: string | null;
+    after: string;
+    basis?: string;
+    attachments?: ChangeRequestAttachment[];
+  }[];
+  attachments?: ChangeRequestAttachment[];
   reason: string;
   createdAt: string;
   updatedAt: string;

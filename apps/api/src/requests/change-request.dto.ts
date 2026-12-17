@@ -39,6 +39,33 @@ export const CHANGE_FIELDS = [
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 export type ChangeField = (typeof CHANGE_FIELDS)[number];
 
+export class ChangeRequestAttachmentUploadDto {
+  @IsOptional()
+  @IsIn(CHANGE_FIELDS)
+  field?: ChangeField;
+
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().normalize('NFC') : value,
+  )
+  @IsString()
+  @MaxLength(160)
+  basisLabel?: string;
+
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().normalize('NFC') : value,
+  )
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(180)
+  fileName!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(6_000_000)
+  fileData!: string;
+}
+
 export class RequestedChangeDto {
   @IsIn(CHANGE_FIELDS) field!: ChangeField;
   @Transform(({ value }: { value: unknown }) =>
@@ -48,6 +75,13 @@ export class RequestedChangeDto {
   @IsNotEmpty()
   @MaxLength(255)
   value!: string;
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().normalize('NFC') : value,
+  )
+  @IsString()
+  @MaxLength(160)
+  basis?: string;
 }
 export class CreateChangeRequestDto {
   @IsUUID() diplomaId!: string;
@@ -65,6 +99,12 @@ export class CreateChangeRequestDto {
   @MinLength(10)
   @MaxLength(2000)
   reason!: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6)
+  @ValidateNested({ each: true })
+  @Type(() => ChangeRequestAttachmentUploadDto)
+  attachments?: ChangeRequestAttachmentUploadDto[];
 }
 export class ChangeRequestQueryDto {
   @Type(() => Number) @IsInt() @Min(1) page = 1;
@@ -90,4 +130,10 @@ export class ChangeRequestActionDto {
   @MaxLength(2000)
   note!: string;
   @IsOptional() @IsUUID() resolvedDiplomaId?: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6)
+  @ValidateNested({ each: true })
+  @Type(() => ChangeRequestAttachmentUploadDto)
+  attachments?: ChangeRequestAttachmentUploadDto[];
 }

@@ -23,10 +23,15 @@ import {
 } from "antd";
 import {
   CheckOutlined,
+  DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
+  EyeOutlined,
   FilePdfOutlined,
+  PaperClipOutlined,
   PlusOutlined,
   ReloadOutlined,
+  UploadOutlined,
 } from "@ant-design/icons";
 import PageTitle from "./PageTitle";
 import {
@@ -35,6 +40,7 @@ import {
   formatDiplomaFieldDisplay,
   requestStatusLabels,
   workdeskFetch,
+  type ChangeRequestAttachment,
   type DiplomaChangeRequest,
 } from "@/lib/change-requests";
 import styles from "./ChangeRequestsWorkspace.module.css";
@@ -64,6 +70,42 @@ interface EligibleResponse {
   data: EligibleDiploma[];
   programs?: ProgramOption[];
   diplomaTypes?: DiplomaTypeOption[];
+}
+
+interface DraftEvidenceFile {
+  uid: string;
+  field?: EditableField;
+  basisLabel: string;
+  fileName: string;
+  mimeType: string;
+  byteSize: number;
+  base64Data: string;
+  previewUrl: string;
+}
+
+const MAX_EVIDENCE_SIZE = 4 * 1024 * 1024;
+const MAX_TOTAL_ATTACHMENTS = 6;
+const ACCEPTED_EVIDENCE_MIMES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+]);
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolveUrl, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolveUrl(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Không đọc được tệp đã chọn"));
+    reader.readAsDataURL(file);
+  });
 }
 
 const ORDERED_FIELDS = [
@@ -240,6 +282,17 @@ export default function ChangeRequestsWorkspace({
   const [fieldRefs, setFieldRefs] = useState<
     Partial<Record<EditableField, string>>
   >({});
+  const [draftFiles, setDraftFiles] = useState<DraftEvidenceFile[]>([]);
+  const [supplementFiles, setSupplementFiles] = useState<DraftEvidenceFile[]>(
+    [],
+  );
+  const [dragField, setDragField] = useState<string | null>(null);
+  const [previewTarget, setPreviewTarget] = useState<{
+    title: string;
+    url: string;
+    isPdf: boolean;
+    downloadUrl?: string;
+  } | null>(null);
   const [extraNote, setExtraNote] = useState("");
 
   const diploma = useMemo(
@@ -299,7 +352,78 @@ export default function ChangeRequestsWorkspace({
     setDraftValues({});
     setFieldBasis({});
     setFieldRefs({});
+    setDraftFiles([]);
     setExtraNote("");
+  }
+
+  async function addEvidenceFiles(
+    fileList: FileList | null,
+    target: "create" | "supplement",
+    field?: EditableField,
+    basisLabel = "Minh chứng đối chiếu",
+  ) {
+    if (!fileList || fileList.length === 0) return;
+    const currentList = target === "create" ? draftFiles : supplementFiles;
+    const incoming: DraftEvidenceFile[] = [];
+
+    for (const file of Array.from(fileList)) {
+      if (currentList.length + incoming.length >= MAX_TOTAL_ATTACHMENTS) {
+        message.warning(
+          `Mỗi lần gửi đính kèm tối đa ${MAX_TOTAL_ATTACHMENTS} tệp minh chứng.`,
+        );
+        break;
+      }
+      const lowerName = file.name.toLowerCase();
+      const mimeOk =
+        ACCEPTED_EVIDENCE_MIMES.has(file.type.toLowerCase()) ||
+        /\.(jpe?g|png|webp|pdf)$/i.test(lowerName);
+      if (!mimeOk) {
+        message.error(
+          `Tệp "${file.name}" không đúng định dạng. Chỉ chấp nhận ảnh JPG, PNG, WEBP hoặc PDF.`,
+        );
+        continue;
+      }
+      if (file.size > MAX_EVIDENCE_SIZE) {
+        message.error(
+          `Tệp "${file.name}" vượt quá 4 MB (${formatFileSize(file.size)}). Vui lòng chọn ảnh/PDF dưới 4 MB.`,
+        );
+        continue;
+      }
+      try {
+        const dataUrl = await readFileAsDataUrl(file);
+        const commaIdx = dataUrl.indexOf(",");
+        const base64Data = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+        const isPdf =
+          file.type === "application/pdf" || lowerName.endsWith(".pdf");
+        incoming.push({
+          uid: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          field,
+          basisLabel,
+          fileName: file.name,
+          mimeType: isPdf ? "application/pdf" : file.type || "image/jpeg",
+          byteSize: file.size,
+          base64Data,
+          previewUrl: dataUrl,
+        });
+      } catch {
+        message.error(`Không đọc được tệp "${file.name}".`);
+      }
+    }
+
+    if (!incoming.length) return;
+    if (target === "create") {
+      setDraftFiles((prev) => [...prev, ...incoming]);
+    } else {
+      setSupplementFiles((prev) => [...prev, ...incoming]);
+    }
+  }
+
+  function removeDraftFile(uid: string, target: "create" | "supplement") {
+    if (target === "create") {
+      setDraftFiles((prev) => prev.filter((item) => item.uid !== uid));
+    } else {
+      setSupplementFiles((prev) => prev.filter((item) => item.uid !== uid));
+    }
   }
 
   async function openCreate() {
@@ -327,6 +451,7 @@ export default function ChangeRequestsWorkspace({
     if (!diploma || diploma.activeRequestId) return;
     setSelectedFields((prev) => {
       if (prev.includes(field)) {
+        setDraftFiles((files) => files.filter((f) => f.field !== field));
         return prev.filter((item) => item !== field);
       }
       const currentVal = normalizeCurrentValue(field, diploma.current[field]);
@@ -419,7 +544,11 @@ export default function ChangeRequestsWorkspace({
       const basis =
         fieldBasis[item.field] || FIELD_BASIS_PRESETS[item.field].options[0];
       const ref = fieldRefs[item.field]?.trim();
-      return `- ${label}: đang ghi "${oldDisplay}" → đề nghị đính chính thành "${newDisplay}" (Căn cứ đối chiếu: ${basis}${ref ? ` — ${ref}` : ""}).`;
+      const attachedForField = draftFiles.filter((f) => f.field === item.field);
+      const attachNote = attachedForField.length
+        ? `, đính kèm ${attachedForField.length} tệp: ${attachedForField.map((f) => f.fileName).join(", ")}`
+        : "";
+      return `- ${label}: đang ghi "${oldDisplay}" → đề nghị đính chính thành "${newDisplay}" (Căn cứ đối chiếu: ${basis}${ref ? ` — ${ref}` : ""}${attachNote}).`;
     });
 
     const header = `Đề nghị Phòng Đào tạo kiểm tra và đính chính thông tin văn bằng số hiệu ${diploma.certificateNo} (số vào sổ ${diploma.registryNo}):`;
@@ -427,7 +556,7 @@ export default function ChangeRequestsWorkspace({
       ? `\nGhi chú bổ sung của sinh viên: ${extraNote.trim()}`
       : "";
     return `${header}\n${lines.join("\n")}${noteLine}`.slice(0, 2000);
-  }, [diploma, extraNote, fieldBasis, fieldRefs, fieldValidations]);
+  }, [diploma, draftFiles, extraNote, fieldBasis, fieldRefs, fieldValidations]);
 
   const canSubmitCreate =
     !!diploma &&
@@ -446,7 +575,21 @@ export default function ChangeRequestsWorkspace({
         changes: fieldValidations.map((item) => ({
           field: item.field,
           value: item.nextValue,
+          basis:
+            fieldBasis[item.field] ||
+            FIELD_BASIS_PRESETS[item.field].options[0],
         })),
+        ...(draftFiles.length > 0
+          ? {
+              attachments: draftFiles.map((file) => ({
+                field: file.field,
+                basisLabel:
+                  (file.field && fieldBasis[file.field]) || file.basisLabel,
+                fileName: file.fileName,
+                fileData: file.base64Data,
+              })),
+            }
+          : {}),
       });
       setCreating(false);
       if (typeof window !== "undefined") {
@@ -475,10 +618,20 @@ export default function ChangeRequestsWorkspace({
           ...(action === "RESOLVED"
             ? { resolvedDiplomaId: selected.replacement?.id }
             : {}),
+          ...(student && action === "PENDING" && supplementFiles.length > 0
+            ? {
+                attachments: supplementFiles.map((file) => ({
+                  basisLabel: "Minh chứng bổ sung",
+                  fileName: file.fileName,
+                  fileData: file.base64Data,
+                })),
+              }
+            : {}),
         },
       );
       setSelected(updated);
       setAction(undefined);
+      setSupplementFiles([]);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("diplomachain:inbox-sync"));
       }
@@ -628,15 +781,28 @@ export default function ChangeRequestsWorkspace({
             {
               title: "Mục đề nghị đính chính",
               key: "changes",
-              render: (_, record) => (
-                <Space size={[4, 4]} wrap>
-                  {record.changes.map((change) => (
-                    <Tag key={change.field} color="blue">
-                      {changeFieldLabels[change.field] || change.field}
-                    </Tag>
-                  ))}
-                </Space>
-              ),
+              render: (_, record) => {
+                const attCount =
+                  record.attachments?.length ||
+                  record.changes.reduce(
+                    (sum, c) => sum + (c.attachments?.length || 0),
+                    0,
+                  );
+                return (
+                  <Space size={[4, 4]} wrap>
+                    {record.changes.map((change) => (
+                      <Tag key={change.field} color="blue">
+                        {changeFieldLabels[change.field] || change.field}
+                      </Tag>
+                    ))}
+                    {attCount > 0 && (
+                      <Tag icon={<PaperClipOutlined />} color="geekblue">
+                        {attCount} minh chứng
+                      </Tag>
+                    )}
+                  </Space>
+                );
+              },
             },
             {
               title: "Trạng thái",
@@ -736,6 +902,98 @@ export default function ChangeRequestsWorkspace({
                 },
               ]}
             />
+            {(() => {
+              const allAttachments: ChangeRequestAttachment[] =
+                selected.attachments && selected.attachments.length > 0
+                  ? selected.attachments
+                  : selected.changes.flatMap((c) => c.attachments || []);
+              if (allAttachments.length === 0) return null;
+              return (
+                <div>
+                  <Typography.Title level={5} style={{ marginBottom: 10 }}>
+                    Giấy tờ & minh chứng đối chiếu đính kèm ({allAttachments.length})
+                  </Typography.Title>
+                  <div className={styles.evidenceGallery}>
+                    {allAttachments.map((att) => {
+                      const viewUrl = `/api/change-requests/${encodeURIComponent(selected.id)}/attachments/${encodeURIComponent(att.id)}`;
+                      const downloadUrl = `${viewUrl}?download=1`;
+                      const isPdf =
+                        att.format === "pdf" ||
+                        att.mimeType === "application/pdf";
+                      return (
+                        <div key={att.id} className={styles.evidenceCard}>
+                          <button
+                            type="button"
+                            className={styles.evidencePreviewArea}
+                            onClick={() =>
+                              setPreviewTarget({
+                                title: `${att.basisLabel ? `${att.basisLabel} — ` : ""}${att.fileName}`,
+                                url: viewUrl,
+                                isPdf,
+                                downloadUrl,
+                              })
+                            }
+                          >
+                            {isPdf ? (
+                              <div className={styles.evidencePdfPlaceholder}>
+                                <FilePdfOutlined style={{ fontSize: 34 }} />
+                                <span>Tài liệu PDF · Bấm để xem</span>
+                              </div>
+                            ) : (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={viewUrl}
+                                alt={att.fileName}
+                                className={styles.evidencePreviewImg}
+                              />
+                            )}
+                          </button>
+                          <div className={styles.evidenceCardBody}>
+                            <div
+                              className={styles.fileNameText}
+                              title={att.fileName}
+                            >
+                              {att.fileName}
+                            </div>
+                            <div className={styles.fileSizeSub}>
+                              {att.basisLabel ||
+                                (att.field
+                                  ? changeFieldLabels[att.field]
+                                  : "Minh chứng")}{" "}
+                              · {formatFileSize(att.byteSize)}
+                            </div>
+                            <div className={styles.evidenceActionRow}>
+                              <Button
+                                size="small"
+                                type="link"
+                                icon={<EyeOutlined />}
+                                style={{ padding: 0 }}
+                                onClick={() =>
+                                  setPreviewTarget({
+                                    title: `${att.basisLabel ? `${att.basisLabel} — ` : ""}${att.fileName}`,
+                                    url: viewUrl,
+                                    isPdf,
+                                    downloadUrl,
+                                  })
+                                }
+                              >
+                                Xem lớn
+                              </Button>
+                              <a
+                                href={downloadUrl}
+                                style={{ fontSize: 12.5, fontWeight: 500 }}
+                              >
+                                <DownloadOutlined /> Tải về
+                              </a>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
             {!student && (
               <Space wrap>
                 {!selected.resolvedDiplomaId && (
@@ -789,6 +1047,7 @@ export default function ChangeRequestsWorkspace({
                   disabled={next === "RESOLVED" && !selected.replacement}
                   onClick={() => {
                     actionForm.resetFields();
+                    setSupplementFiles([]);
                     setAction(next);
                   }}
                 >
@@ -1305,7 +1564,7 @@ export default function ChangeRequestsWorkspace({
                             </div>
                           </div>
 
-                          {/* Chọn nhanh Giấy tờ / Căn cứ đối chiếu phù hợp với trường sai */}
+                          {/* Chọn nhanh Giấy tờ / Căn cứ đối chiếu + Tải tệp minh chứng lên */}
                           <div className={styles.basisBar}>
                             <span className={styles.basisLabel}>
                               Căn cứ đối chiếu:
@@ -1346,6 +1605,134 @@ export default function ChangeRequestsWorkspace({
                                   }))
                                 }
                               />
+                            )}
+                          </div>
+
+                          {/* Ô tải lên ảnh chụp hoặc PDF của chính giấy tờ căn cứ vừa chọn */}
+                          <div className={styles.uploadSection}>
+                            <label
+                              className={[
+                                styles.uploadDropzone,
+                                dragField === field
+                                  ? styles.uploadDropzoneActive
+                                  : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" ")}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                setDragField(field);
+                              }}
+                              onDragLeave={() => setDragField(null)}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                setDragField(null);
+                                void addEvidenceFiles(
+                                  e.dataTransfer.files,
+                                  "create",
+                                  field,
+                                  activeBasis,
+                                );
+                              }}
+                            >
+                              <input
+                                type="file"
+                                multiple
+                                accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
+                                aria-label={`Tải minh chứng ${changeFieldLabels[field]}`}
+                                style={{ display: "none" }}
+                                onChange={(e) => {
+                                  void addEvidenceFiles(
+                                    e.target.files,
+                                    "create",
+                                    field,
+                                    activeBasis,
+                                  );
+                                  e.target.value = "";
+                                }}
+                              />
+                              <div className={styles.uploadDropLeft}>
+                                <span className={styles.uploadIconBadge}>
+                                  <UploadOutlined />
+                                </span>
+                                <div>
+                                  <div className={styles.uploadPromptTitle}>
+                                    Tải lên ảnh chụp hoặc bản PDF: {activeBasis}
+                                  </div>
+                                  <div className={styles.uploadPromptSub}>
+                                    Kéo thả tệp vào đây hoặc bấm để chọn (JPG,
+                                    PNG, WEBP, PDF · tối đa 4 MB)
+                                  </div>
+                                </div>
+                              </div>
+                              <span className={styles.uploadPickPill}>
+                                <PaperClipOutlined /> Chọn tệp đính kèm
+                              </span>
+                            </label>
+
+                            {draftFiles.some((f) => f.field === field) && (
+                              <div className={styles.draftFileList}>
+                                {draftFiles
+                                  .filter((f) => f.field === field)
+                                  .map((file) => {
+                                    const isPdf =
+                                      file.mimeType === "application/pdf";
+                                    return (
+                                      <div
+                                        key={file.uid}
+                                        className={styles.draftFileCard}
+                                      >
+                                        <button
+                                          type="button"
+                                          className={styles.fileThumbBtn}
+                                          title="Bấm để xem trước"
+                                          onClick={() =>
+                                            setPreviewTarget({
+                                              title: `${activeBasis} — ${file.fileName}`,
+                                              url: file.previewUrl,
+                                              isPdf,
+                                            })
+                                          }
+                                        >
+                                          {isPdf ? (
+                                            <FilePdfOutlined
+                                              className={styles.filePdfBadge}
+                                            />
+                                          ) : (
+                                            /* eslint-disable-next-line @next/next/no-img-element */
+                                            <img
+                                              src={file.previewUrl}
+                                              alt={file.fileName}
+                                              className={styles.fileThumbImg}
+                                            />
+                                          )}
+                                        </button>
+                                        <div className={styles.fileMetaCol}>
+                                          <div
+                                            className={styles.fileNameText}
+                                            title={file.fileName}
+                                          >
+                                            {file.fileName}
+                                          </div>
+                                          <div className={styles.fileSizeSub}>
+                                            {formatFileSize(file.byteSize)} ·
+                                            Bấm ảnh để phóng to
+                                          </div>
+                                        </div>
+                                        <button
+                                          type="button"
+                                          aria-label={`Gỡ tệp ${file.fileName}`}
+                                          className={styles.fileRemoveBtn}
+                                          onClick={() =>
+                                            removeDraftFile(file.uid, "create")
+                                          }
+                                        >
+                                          <DeleteOutlined />
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                              </div>
                             )}
                           </div>
                         </div>
@@ -1422,7 +1809,184 @@ export default function ChangeRequestsWorkspace({
           >
             <Input.TextArea rows={4} maxLength={2000} showCount />
           </Form.Item>
+
+          {student && action === "PENDING" && (
+            <div className={styles.uploadSection}>
+              <label
+                className={[
+                  styles.uploadDropzone,
+                  dragField === "__supp__" ? styles.uploadDropzoneActive : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragField("__supp__");
+                }}
+                onDragLeave={() => setDragField(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragField(null);
+                  void addEvidenceFiles(
+                    e.dataTransfer.files,
+                    "supplement",
+                    undefined,
+                    "Minh chứng bổ sung",
+                  );
+                }}
+              >
+                <input
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
+                  aria-label="Tải lên tệp minh chứng bổ sung"
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    void addEvidenceFiles(
+                      e.target.files,
+                      "supplement",
+                      undefined,
+                      "Minh chứng bổ sung",
+                    );
+                    e.target.value = "";
+                  }}
+                />
+                <div className={styles.uploadDropLeft}>
+                  <span className={styles.uploadIconBadge}>
+                    <UploadOutlined />
+                  </span>
+                  <div>
+                    <div className={styles.uploadPromptTitle}>
+                      Đính kèm ảnh chụp hoặc bản PDF giấy tờ bổ sung
+                    </div>
+                    <div className={styles.uploadPromptSub}>
+                      JPG, PNG, WEBP hoặc PDF · tối đa 4 MB/tệp
+                    </div>
+                  </div>
+                </div>
+                <span className={styles.uploadPickPill}>
+                  <PaperClipOutlined /> Chọn tệp
+                </span>
+              </label>
+
+              {supplementFiles.length > 0 && (
+                <div className={styles.draftFileList}>
+                  {supplementFiles.map((file) => {
+                    const isPdf = file.mimeType === "application/pdf";
+                    return (
+                      <div key={file.uid} className={styles.draftFileCard}>
+                        <button
+                          type="button"
+                          className={styles.fileThumbBtn}
+                          onClick={() =>
+                            setPreviewTarget({
+                              title: file.fileName,
+                              url: file.previewUrl,
+                              isPdf,
+                            })
+                          }
+                        >
+                          {isPdf ? (
+                            <FilePdfOutlined className={styles.filePdfBadge} />
+                          ) : (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={file.previewUrl}
+                              alt={file.fileName}
+                              className={styles.fileThumbImg}
+                            />
+                          )}
+                        </button>
+                        <div className={styles.fileMetaCol}>
+                          <div className={styles.fileNameText}>
+                            {file.fileName}
+                          </div>
+                          <div className={styles.fileSizeSub}>
+                            {formatFileSize(file.byteSize)}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Gỡ tệp ${file.fileName}`}
+                          className={styles.fileRemoveBtn}
+                          onClick={() =>
+                            removeDraftFile(file.uid, "supplement")
+                          }
+                        >
+                          <DeleteOutlined />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </Form>
+      </Modal>
+
+      {/* Lightbox xem trực tiếp ảnh chụp hoặc PDF minh chứng */}
+      <Modal
+        title={previewTarget?.title || "Xem minh chứng đối chiếu"}
+        open={!!previewTarget}
+        onCancel={() => setPreviewTarget(null)}
+        footer={[
+          ...(previewTarget?.downloadUrl
+            ? [
+                <a
+                  key="download"
+                  href={previewTarget.downloadUrl}
+                  style={{ marginRight: 8 }}
+                >
+                  <Button icon={<DownloadOutlined />}>Tải tệp gốc</Button>
+                </a>,
+              ]
+            : []),
+          <Button
+            key="close"
+            type="primary"
+            onClick={() => setPreviewTarget(null)}
+          >
+            Đóng
+          </Button>,
+        ]}
+        width="min(880px, calc(100vw - 16px))"
+      >
+        {previewTarget &&
+          (previewTarget.isPdf ? (
+            <iframe
+              title={previewTarget.title}
+              src={previewTarget.url}
+              style={{
+                width: "100%",
+                height: "min(72vh, 640px)",
+                border: "1px solid #e2e8f0",
+                borderRadius: 8,
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                background: "#f8fafc",
+                padding: 12,
+                borderRadius: 8,
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewTarget.url}
+                alt={previewTarget.title}
+                style={{
+                  maxWidth: "100%",
+                  maxHeight: "72vh",
+                  objectFit: "contain",
+                  borderRadius: 6,
+                }}
+              />
+            </div>
+          ))}
       </Modal>
     </div>
   );

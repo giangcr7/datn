@@ -436,6 +436,226 @@
   font-weight: 600;
 }
 
+/* Khu vực Tải lên & Xem trước tệp minh chứng căn cứ (Ảnh / PDF) */
+.uploadSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.uploadDropzone {
+  border: 1.5px dashed #b9cce6;
+  background: #f5f9ff;
+  border-radius: 9px;
+  padding: 10px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  flex-wrap: wrap;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.uploadDropzone:hover,
+.uploadDropzoneActive {
+  border-color: #0057d9;
+  background: #ebf3ff;
+}
+
+.uploadDropLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.uploadIconBadge {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #dbeafe;
+  color: #0b3d91;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.uploadPromptTitle {
+  font-size: 12.8px;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.uploadPromptSub {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.uploadPickPill {
+  font-size: 12.2px;
+  font-weight: 600;
+  color: #0b3d91;
+  background: #ffffff;
+  border: 1px solid #bfd3f2;
+  padding: 4px 11px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.draftFileList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+
+.draftFileCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid #d7e2f0;
+  background: #ffffff;
+}
+
+.fileThumbBtn {
+  appearance: none;
+  border: 1px solid #e2e8f0;
+  padding: 0;
+  background: #f8fafc;
+  width: 46px;
+  height: 46px;
+  border-radius: 7px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fileThumbImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.filePdfBadge {
+  color: #dc2626;
+  font-size: 20px;
+}
+
+.fileMetaCol {
+  flex: 1;
+  min-width: 0;
+}
+
+.fileNameText {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fileSizeSub {
+  font-size: 11.3px;
+  color: #64748b;
+}
+
+.fileRemoveBtn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fileRemoveBtn:hover {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+/* Bộ sưu tập minh chứng đính kèm trong Drawer Chi tiết (Sinh viên & Nhà trường) */
+.evidenceGallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.evidenceCard {
+  border: 1px solid #d7e2f0;
+  border-radius: 10px;
+  background: #fbfdff;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.evidencePreviewArea {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  width: 100%;
+  height: 128px;
+  background: #eef2f7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  position: relative;
+}
+
+.evidencePreviewImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.16s ease;
+}
+
+.evidencePreviewArea:hover .evidencePreviewImg {
+  transform: scale(1.03);
+}
+
+.evidencePdfPlaceholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: #dc2626;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.evidenceCardBody {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.evidenceActionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
 /* Khu vực Bước 3: Đơn đề nghị tự động tổng hợp */
 .petitionCard {
   border: 1px solid #d6e2f1;

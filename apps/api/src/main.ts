@@ -19,7 +19,7 @@ async function bootstrap() {
     logger: WinstonModule.createLogger(winstonConfig),
   });
 
-  app.useBodyParser('json', { limit: '8mb' });
+  app.useBodyParser('json', { limit: '16mb' });
   app.use((req, res, next) => {
     const supplied = req.header('x-request-id');
     const requestId =

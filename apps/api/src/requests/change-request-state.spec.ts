@@ -66,9 +66,21 @@ describe('student correction request state', () => {
       diplomaId: '66a2e1e9-d44f-4518-b7e9-f42f844252ae',
       reason: 'Đối chiếu giấy khai sinh và thẻ sinh viên',
       changes: [
-        { field: 'fullName', value: 'Nguyễn Văn An' },
+        {
+          field: 'fullName',
+          value: 'Nguyễn Văn An',
+          basis: 'Giấy khai sinh bản gốc',
+        },
         { field: 'mssv', value: '2651060009' },
         { field: 'degreeType', value: 'Kỹ sư' },
+      ],
+      attachments: [
+        {
+          field: 'fullName',
+          basisLabel: 'Giấy khai sinh bản gốc',
+          fileName: 'giay-khai-sinh.png',
+          fileData: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        },
       ],
     };
     expect(

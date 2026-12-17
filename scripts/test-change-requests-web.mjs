@@ -40,6 +40,16 @@ const backend = createServer(async (request, response) => {
     response.end(JSON.stringify(data));
   };
   if (parts[0] !== "change-requests") return send({ error: "Not found" }, 404);
+  if (parts.length === 4 && parts[2] === "attachments") {
+    response.writeHead(200, {
+      "Content-Type": "image/png",
+      "Content-Disposition": 'inline; filename="minh-chung.png"',
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    response.end(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    return;
+  }
   if (parts[1] === "eligible")
     return send({
       data: [
@@ -258,6 +268,27 @@ try {
     "proxy path whitelist",
     (await request("/api/change-requests/private-route", student)).status ===
       400,
+  );
+  check(
+    "proxy streams authenticated evidence attachment for student and officer",
+    (
+      await request(
+        `/api/change-requests/${id(10)}/attachments/${id(99)}`,
+        student,
+      )
+    ).status === 200 &&
+      (
+        await request(
+          `/api/change-requests/${id(10)}/attachments/${id(99)}`,
+          officer,
+        )
+      ).status === 200 &&
+      (
+        await request(
+          `/api/change-requests/${id(10)}/attachments/${id(99)}`,
+          await cookie("admin"),
+        )
+      ).status === 403,
   );
   check(
     "request data never cached",
