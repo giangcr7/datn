@@ -19,7 +19,6 @@ import {
   CheckCircleOutlined,
   TeamOutlined,
   UserAddOutlined,
-  SearchOutlined,
   LogoutOutlined,
   LockOutlined,
   UserOutlined,
@@ -205,19 +204,6 @@ export default function AdminShell({
           </div>
           <Space size={8} className={styles.headerActions}>
             <NotificationBell role={user.role} />
-            <Link
-              href="/verify"
-              target="_blank"
-              className={styles.publicAction}
-            >
-              <Button
-                aria-label="Xác thực công khai"
-                title="Xác thực công khai"
-                icon={<SearchOutlined />}
-              >
-                Xác thực
-              </Button>
-            </Link>
             <Dropdown menu={{ items: userMenuItems }} trigger={["click"]}>
               <Button
                 aria-label={user.name || user.email || "Người dùng"}
