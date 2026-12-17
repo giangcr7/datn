@@ -47,12 +47,36 @@ const backend = createServer(async (request, response) => {
           id: id(1),
           certificateNo: "VB-TEST-01",
           registryNo: "VS-TEST-01",
-          current: { fullName: "Nguyễn Văn Cũ", dob: "2002-01-01" },
+          current: {
+            mssv: "2651060001",
+            fullName: "Nguyễn Văn Cũ",
+            dob: "2002-01-01",
+            degreeType: "BACHELOR",
+            major: "Công nghệ thông tin",
+            grade: "Khá",
+            gpa: "3.15",
+            className: "63CNTT1",
+            namTotNghiep: 2025,
+          },
           activeRequestId:
             records.find(
               (item) =>
                 !["RESOLVED", "REJECTED", "CANCELLED"].includes(item.status),
             )?.id || null,
+        },
+      ],
+      programs: [
+        {
+          id: id(90),
+          code: "IT",
+          name: "Công nghệ thông tin",
+          nameEn: "Information Technology",
+        },
+        {
+          id: id(91),
+          code: "ACC",
+          name: "Kế toán",
+          nameEn: "Accounting",
         },
       ],
     });
@@ -297,36 +321,36 @@ try {
       .getByRole("button", { name: "Gửi yêu cầu", exact: true })
       .click();
     let dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Văn bằng", { exact: true }).click();
-    await page.getByTitle("VB-TEST-01 · VS-TEST-01", { exact: true }).click();
-    await dialog.getByLabel("Thông tin cần chỉnh sửa", { exact: true }).click();
-    await page.getByTitle("Họ và tên", { exact: true }).click();
+    await dialog
+      .getByText("Phiếu đề nghị đính chính thông tin văn bằng", { exact: true })
+      .waitFor();
+    await dialog.getByRole("button", { name: /Họ và tên/ }).click();
     await dialog
       .getByLabel("Họ và tên đề nghị", { exact: true })
       .fill("Nguyễn Văn Đúng");
-    await dialog
-      .getByLabel("Lý do và căn cứ đối chiếu", { exact: true })
-      .fill("Đối chiếu thông tin với giấy khai sinh bản gốc.");
     await dialog
       .getByRole("button", { name: "Gửi yêu cầu", exact: true })
       .click();
     await dialog.waitFor({ state: "hidden" });
     await page.locator('tr[data-row-key="' + id(10) + '"]').waitFor();
     check(
-      "student submits selected fields only",
+      "student submits selected fields with auto-composed official reason",
       calls.some(
         (call) =>
           call.method === "POST" &&
           call.path === "/change-requests" &&
           call.body.changes.length === 1 &&
-          call.body.changes[0].value === "Nguyễn Văn Đúng",
+          call.body.changes[0].value === "Nguyễn Văn Đúng" &&
+          call.body.reason.includes("Căn cước công dân (CCCD)"),
       ),
     );
     await page
       .getByRole("button", { name: "Gửi yêu cầu", exact: true })
       .click();
     dialog = page.getByRole("dialog");
-    await dialog.getByText("Gửi yêu cầu chỉnh sửa", { exact: true }).waitFor();
+    await dialog
+      .getByText("Phiếu đề nghị đính chính thông tin văn bằng", { exact: true })
+      .waitFor();
     check(
       "cannot submit when every eligible diploma already has an open request",
       await dialog

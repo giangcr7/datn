@@ -120,29 +120,41 @@ export class ChangeRequestService {
   async eligible(actor: AuthActor) {
     if (requestScope(actor) !== 'student')
       throw new BadRequestException('Chức năng này dành cho sinh viên');
-    const records = await this.database.diploma.findMany({
-      where: {
-        institutionId: actor.institutionId,
-        graduation: { studentId: actor.studentId! },
-        status: 'ACTIVE',
-        workflowStatus: 'APPROVED',
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-      include: {
-        versions: {
-          orderBy: { version: 'desc' },
-          take: 1,
-          include: { anchors: true },
+    const [records, programs, diplomaTypes] = await Promise.all([
+      this.database.diploma.findMany({
+        where: {
+          institutionId: actor.institutionId,
+          graduation: { studentId: actor.studentId! },
+          status: 'ACTIVE',
+          workflowStatus: 'APPROVED',
         },
-        changeRequests: {
-          where: {
-            status: { in: ['PENDING', 'IN_REVIEW', 'NEEDS_INFORMATION'] },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        include: {
+          versions: {
+            orderBy: { version: 'desc' },
+            take: 1,
+            include: { anchors: true },
           },
-          select: { id: true },
+          changeRequests: {
+            where: {
+              status: { in: ['PENDING', 'IN_REVIEW', 'NEEDS_INFORMATION'] },
+            },
+            select: { id: true },
+          },
         },
-      },
-    });
+      }),
+      this.database.program.findMany({
+        where: { institutionId: actor.institutionId, active: true },
+        orderBy: { name: 'asc' },
+        select: { id: true, code: true, name: true, nameEn: true },
+      }),
+      this.database.diplomaTypeCatalog.findMany({
+        where: { institutionId: actor.institutionId, active: true },
+        orderBy: { name: 'asc' },
+        select: { code: true, name: true, nameEn: true },
+      }),
+    ]);
     return {
       data: records
         .filter(
@@ -162,6 +174,8 @@ export class ChangeRequestService {
           current: record.versions[0].payload,
           activeRequestId: record.changeRequests[0]?.id || null,
         })),
+      programs,
+      diplomaTypes,
     };
   }
 
@@ -240,8 +254,22 @@ export class ChangeRequestService {
             'Chỉ tiếp nhận yêu cầu cho văn bằng đã phát hành và còn hiệu lực',
           );
         const original = version.payload as Record<string, unknown>;
+        const degreeLabelMap: Record<string, string> = {
+          BACHELOR: 'Cử nhân',
+          ENGINEER: 'Kỹ sư',
+          MASTER: 'Thạc sĩ',
+          DOCTOR: 'Tiến sĩ',
+          OTHER: 'Khác',
+        };
+        const formatBeforeValue = (field: string, raw: unknown): string | null => {
+          if (raw === null || raw === undefined || raw === '') return null;
+          const text = String(raw).trim().normalize('NFC');
+          if (!text) return null;
+          if (field === 'degreeType') return degreeLabelMap[text] || text;
+          return text;
+        };
         const changes = body.changes.map((change) => {
-          const value = change.value.trim().normalize('NFC');
+          let value = change.value.trim().normalize('NFC');
           if (change.field === 'dob') {
             const date = parseDateOnly(value);
             if (
@@ -254,14 +282,34 @@ export class ChangeRequestService {
               throw new BadRequestException(
                 'Ngày sinh phải hợp lệ, dạng YYYY-MM-DD',
               );
+          } else if (change.field === 'mssv') {
+            if (!/^[A-Za-z0-9._-]{3,32}$/.test(value))
+              throw new BadRequestException(
+                'Mã số sinh viên phải từ 3–32 ký tự chữ hoặc số, không chứa khoảng trắng',
+              );
+          } else if (change.field === 'gpa') {
+            const parsedGpa = Number(value.replace(',', '.'));
+            if (!Number.isFinite(parsedGpa) || parsedGpa <= 0 || parsedGpa > 10)
+              throw new BadRequestException(
+                'Điểm trung bình tích lũy không hợp lệ',
+              );
+            value = parsedGpa.toFixed(2);
+          } else if (change.field === 'namTotNghiep') {
+            const maxYear = new Date().getUTCFullYear() + 1;
+            const parsedYear = Number(value);
+            if (
+              !/^\d{4}$/.test(value) ||
+              parsedYear < 1950 ||
+              parsedYear > maxYear
+            )
+              throw new BadRequestException('Năm tốt nghiệp không hợp lệ');
+          } else if (change.field === 'degreeType') {
+            value = degreeLabelMap[value] || value;
           }
-          const before =
-            typeof original[change.field] === 'string'
-              ? (original[change.field] as string)
-              : null;
+          const before = formatBeforeValue(change.field, original[change.field]);
           if (value === (before || '').trim().normalize('NFC'))
             throw new BadRequestException(
-              'Thông tin đề nghị phải khác thông tin hiện tại',
+              'Thông tin đề nghị phải khác thông tin hiện tại trên văn bằng',
             );
           return {
             field: change.field,

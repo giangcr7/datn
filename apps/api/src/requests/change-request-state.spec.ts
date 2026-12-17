@@ -64,8 +64,12 @@ describe('student correction request state', () => {
   it('rejects duplicate, unknown, empty or oversized changes and short reasons', async () => {
     const body = {
       diplomaId: '66a2e1e9-d44f-4518-b7e9-f42f844252ae',
-      reason: 'Đối chiếu giấy khai sinh',
-      changes: [{ field: 'fullName', value: 'Nguyễn Văn An' }],
+      reason: 'Đối chiếu giấy khai sinh và thẻ sinh viên',
+      changes: [
+        { field: 'fullName', value: 'Nguyễn Văn An' },
+        { field: 'mssv', value: '2651060009' },
+        { field: 'degreeType', value: 'Kỹ sư' },
+      ],
     };
     expect(
       await validate(plainToInstance(CreateChangeRequestDto, body)),

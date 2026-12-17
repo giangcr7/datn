@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Alert,
@@ -11,6 +11,7 @@ import {
   Empty,
   Form,
   Input,
+  InputNumber,
   Modal,
   Select,
   Space,
@@ -20,14 +21,23 @@ import {
   Typography,
   message,
 } from "antd";
-import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
+import {
+  CheckOutlined,
+  EditOutlined,
+  FilePdfOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
 import PageTitle from "./PageTitle";
 import {
   changeFieldLabels,
+  degreeTypeLabels,
+  formatDiplomaFieldDisplay,
   requestStatusLabels,
   workdeskFetch,
   type DiplomaChangeRequest,
 } from "@/lib/change-requests";
+import styles from "./ChangeRequestsWorkspace.module.css";
 
 interface EligibleDiploma {
   id: string;
@@ -36,14 +46,165 @@ interface EligibleDiploma {
   current: Record<string, unknown>;
   activeRequestId: string | null;
 }
+
+interface ProgramOption {
+  id: string;
+  code: string;
+  name: string;
+  nameEn: string | null;
+}
+
+interface DiplomaTypeOption {
+  code: string;
+  name: string;
+  nameEn: string | null;
+}
+
+interface EligibleResponse {
+  data: EligibleDiploma[];
+  programs?: ProgramOption[];
+  diplomaTypes?: DiplomaTypeOption[];
+}
+
+const ORDERED_FIELDS = [
+  "mssv",
+  "fullName",
+  "dob",
+  "degreeType",
+  "major",
+  "grade",
+  "gpa",
+  "className",
+  "namTotNghiep",
+] as const;
+
+type EditableField = (typeof ORDERED_FIELDS)[number];
+
+const GRADE_OPTIONS = [
+  "Xuất sắc",
+  "Giỏi",
+  "Khá",
+  "Trung bình khá",
+  "Trung bình",
+];
+
+const DEFAULT_DEGREE_TYPES = ["Cử nhân", "Kỹ sư", "Thạc sĩ", "Tiến sĩ"];
+
+const FIELD_BASIS_PRESETS: Record<
+  EditableField,
+  {
+    options: string[];
+    refPlaceholder?: string;
+  }
+> = {
+  mssv: {
+    options: [
+      "Thẻ sinh viên",
+      "Quyết định trúng tuyển / Hồ sơ nhập học",
+      "Tài khoản Cổng đào tạo",
+    ],
+    refPlaceholder: "Ghi chú thêm mã lớp / khóa tuyển sinh (không bắt buộc)",
+  },
+  fullName: {
+    options: [
+      "Căn cước công dân (CCCD)",
+      "Giấy khai sinh bản gốc",
+      "Quyết định cải chính hộ tịch",
+    ],
+    refPlaceholder: "Số CCCD hoặc số Giấy khai sinh (không bắt buộc)",
+  },
+  dob: {
+    options: [
+      "Căn cước công dân (CCCD)",
+      "Giấy khai sinh bản gốc",
+      "Trích lục hộ tịch",
+    ],
+    refPlaceholder: "Số CCCD đối chiếu (không bắt buộc)",
+  },
+  degreeType: {
+    options: [
+      "Quyết định công nhận tốt nghiệp",
+      "Chương trình đào tạo chuẩn của khóa",
+    ],
+    refPlaceholder: "Số Quyết định tốt nghiệp nếu có (không bắt buộc)",
+  },
+  major: {
+    options: [
+      "Quyết định công nhận tốt nghiệp",
+      "Quyết định trúng tuyển / Chuyển ngành",
+    ],
+    refPlaceholder: "Số Quyết định hoặc mã ngành (không bắt buộc)",
+  },
+  grade: {
+    options: [
+      "Bảng điểm toàn khóa có xác nhận",
+      "Quyết định công nhận tốt nghiệp",
+    ],
+    refPlaceholder: "Điểm GPA trên bảng điểm nếu kèm theo (không bắt buộc)",
+  },
+  gpa: {
+    options: [
+      "Bảng điểm toàn khóa có xác nhận",
+      "Biên bản Hội đồng xét tốt nghiệp",
+    ],
+  },
+  className: {
+    options: [
+      "Quyết định phân lớp sinh viên",
+      "Danh sách công nhận tốt nghiệp",
+    ],
+  },
+  namTotNghiep: {
+    options: [
+      "Quyết định công nhận tốt nghiệp",
+      "Biên bản Hội đồng xét tốt nghiệp",
+    ],
+    refPlaceholder: "Số Quyết định tốt nghiệp (không bắt buộc)",
+  },
+};
+
 const colors: Record<string, string> = {
   PENDING: "gold",
   IN_REVIEW: "blue",
   NEEDS_INFORMATION: "orange",
   RESOLVED: "green",
   REJECTED: "red",
+  CANCELLED: "default",
 };
+
 const date = (value: string) => new Date(value).toLocaleString("vi-VN");
+
+function toTitleCaseVietnamese(text: string): string {
+  return text
+    .trim()
+    .replace(/\s+/g, " ")
+    .split(" ")
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toLocaleUpperCase("vi-VN") + word.slice(1).toLocaleLowerCase("vi-VN"))
+    .join(" ");
+}
+
+function normalizeCurrentValue(field: EditableField, raw: unknown): string {
+  if (raw === null || raw === undefined || raw === "") return "";
+  const text = String(raw).trim().normalize("NFC");
+  if (!text) return "";
+  if (field === "degreeType") return degreeTypeLabels[text] || text;
+  if (field === "gpa") {
+    const num = Number(text);
+    return Number.isFinite(num) ? num.toFixed(2) : text;
+  }
+  return text;
+}
+
+function parseDobParts(iso: string): { y: string; m: string; d: string } {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (match) return { y: match[1], m: match[2], d: match[3] };
+  return { y: "2003", m: "01", d: "01" };
+}
+
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
 
 export default function ChangeRequestsWorkspace({
   student,
@@ -61,15 +222,38 @@ export default function ChangeRequestsWorkspace({
   const [selected, setSelected] = useState<DiplomaChangeRequest | null>(null);
   const [creating, setCreating] = useState(false);
   const [eligible, setEligible] = useState<EligibleDiploma[]>([]);
+  const [programs, setPrograms] = useState<ProgramOption[]>([]);
+  const [diplomaTypes, setDiplomaTypes] = useState<DiplomaTypeOption[]>([]);
   const [saving, setSaving] = useState(false);
   const [action, setAction] = useState<string>();
-  const [createForm] = Form.useForm();
   const [actionForm] = Form.useForm();
-  const diplomaId = Form.useWatch("diplomaId", createForm) as
-    | string
-    | undefined;
-  const fields = (Form.useWatch("fields", createForm) || []) as string[];
-  const diploma = eligible.find((item) => item.id === diplomaId);
+
+  // State chuyên biệt cho Modal tạo phiếu đề nghị của sinh viên
+  const [selectedDiplomaId, setSelectedDiplomaId] = useState<string>();
+  const [selectedFields, setSelectedFields] = useState<EditableField[]>([]);
+  const [draftValues, setDraftValues] = useState<
+    Partial<Record<EditableField, string>>
+  >({});
+  const [fieldBasis, setFieldBasis] = useState<
+    Partial<Record<EditableField, string>>
+  >({});
+  const [fieldRefs, setFieldRefs] = useState<
+    Partial<Record<EditableField, string>>
+  >({});
+  const [extraNote, setExtraNote] = useState("");
+
+  const diploma = useMemo(
+    () => eligible.find((item) => item.id === selectedDiplomaId),
+    [eligible, selectedDiplomaId],
+  );
+
+  const degreeChoices = useMemo(() => {
+    const names = (diplomaTypes || [])
+      .map((item) => item.name?.trim())
+      .filter(Boolean);
+    return Array.from(new Set([...DEFAULT_DEGREE_TYPES, ...names]));
+  }, [diplomaTypes]);
+
   const sequence = useRef(0);
   const reload = useCallback(async () => {
     const current = ++sequence.current;
@@ -99,22 +283,38 @@ export default function ChangeRequestsWorkspace({
       if (sequence.current === current) setLoading(false);
     }
   }, [page, status]);
+
   const invalidate = useCallback(() => {
     sequence.current += 1;
   }, []);
+
   useEffect(() => {
     void reload();
     return invalidate;
   }, [reload, invalidate]);
 
+  function initDiplomaSelection(target: EligibleDiploma | undefined) {
+    setSelectedDiplomaId(target?.id);
+    setSelectedFields([]);
+    setDraftValues({});
+    setFieldBasis({});
+    setFieldRefs({});
+    setExtraNote("");
+  }
+
   async function openCreate() {
     setLoading(true);
     try {
-      const result = await workdeskFetch<{ data: EligibleDiploma[] }>(
+      const result = await workdeskFetch<EligibleResponse>(
         "/api/change-requests/eligible",
       );
-      setEligible(result.data);
-      createForm.resetFields();
+      const list = result.data || [];
+      setEligible(list);
+      setPrograms(result.programs || []);
+      setDiplomaTypes(result.diplomaTypes || []);
+      const firstAvailable =
+        list.find((item) => !item.activeRequestId) || list[0];
+      initDiplomaSelection(firstAvailable);
       setCreating(true);
     } catch (failure) {
       message.error((failure as Error).message);
@@ -122,20 +322,137 @@ export default function ChangeRequestsWorkspace({
       setLoading(false);
     }
   }
+
+  function toggleWrongField(field: EditableField) {
+    if (!diploma || diploma.activeRequestId) return;
+    setSelectedFields((prev) => {
+      if (prev.includes(field)) {
+        return prev.filter((item) => item !== field);
+      }
+      const currentVal = normalizeCurrentValue(field, diploma.current[field]);
+      setDraftValues((vals) => ({
+        ...vals,
+        [field]:
+          vals[field] !== undefined
+            ? vals[field]
+            : field === "dob" && !currentVal
+              ? "2003-01-01"
+              : currentVal,
+      }));
+      setFieldBasis((bases) => ({
+        ...bases,
+        [field]: bases[field] || FIELD_BASIS_PRESETS[field].options[0],
+      }));
+      return [...prev, field];
+    });
+  }
+
+  function setFieldValue(field: EditableField, nextValue: string) {
+    setDraftValues((prev) => ({ ...prev, [field]: nextValue }));
+  }
+
+  function updateDobPart(part: "d" | "m" | "y", val: string) {
+    const currentIso =
+      draftValues.dob ||
+      normalizeCurrentValue("dob", diploma?.current.dob) ||
+      "2003-01-01";
+    const parts = parseDobParts(currentIso);
+    const next = { ...parts, [part]: val };
+    const maxDay = daysInMonth(Number(next.y), Number(next.m));
+    if (Number(next.d) > maxDay) {
+      next.d = String(maxDay).padStart(2, "0");
+    }
+    setFieldValue("dob", `${next.y}-${next.m}-${next.d}`);
+  }
+
+  // Kiểm tra tính hợp lệ của từng trường đã chọn
+  const fieldValidations = useMemo(() => {
+    if (!diploma) return [];
+    return selectedFields.map((field) => {
+      const currentNorm = normalizeCurrentValue(field, diploma.current[field]);
+      const rawNext = (draftValues[field] ?? "").trim().normalize("NFC");
+      let validFormat = rawNext.length > 0 && rawNext.length <= 255;
+      let formatHint = "";
+
+      if (field === "mssv" && rawNext) {
+        validFormat = /^[A-Za-z0-9._-]{3,32}$/.test(rawNext);
+        if (!validFormat)
+          formatHint = "Mã số sinh viên gồm 3–32 ký tự chữ/số, không dấu cách.";
+      } else if (field === "dob" && rawNext) {
+        validFormat = /^\d{4}-\d{2}-\d{2}$/.test(rawNext);
+      } else if (field === "gpa" && rawNext) {
+        const g = Number(rawNext);
+        validFormat = Number.isFinite(g) && g > 0 && g <= 10;
+        if (!validFormat) formatHint = "Điểm GPA phải nằm trong khoảng 0.01 – 10.00.";
+      } else if (field === "namTotNghiep" && rawNext) {
+        const y = Number(rawNext);
+        validFormat = /^\d{4}$/.test(rawNext) && y >= 1950 && y <= new Date().getFullYear() + 1;
+      }
+
+      const formattedNext =
+        field === "gpa" && validFormat ? Number(rawNext).toFixed(2) : rawNext;
+      const isChanged = formattedNext !== "" && formattedNext !== currentNorm;
+
+      return {
+        field,
+        currentNorm,
+        nextValue: formattedNext,
+        validFormat,
+        isChanged,
+        formatHint,
+      };
+    });
+  }, [diploma, draftValues, selectedFields]);
+
+  // Tự động tổng hợp nội dung đơn đề nghị chuẩn hành chính đại học
+  const composedReason = useMemo(() => {
+    if (!diploma || fieldValidations.length === 0) return "";
+    const lines = fieldValidations.map((item) => {
+      const label = changeFieldLabels[item.field];
+      const oldDisplay = formatDiplomaFieldDisplay(
+        item.field,
+        diploma.current[item.field],
+      );
+      const newDisplay = item.nextValue
+        ? formatDiplomaFieldDisplay(item.field, item.nextValue)
+        : "(chưa điền)";
+      const basis =
+        fieldBasis[item.field] || FIELD_BASIS_PRESETS[item.field].options[0];
+      const ref = fieldRefs[item.field]?.trim();
+      return `- ${label}: đang ghi "${oldDisplay}" → đề nghị đính chính thành "${newDisplay}" (Căn cứ đối chiếu: ${basis}${ref ? ` — ${ref}` : ""}).`;
+    });
+
+    const header = `Đề nghị Phòng Đào tạo kiểm tra và đính chính thông tin văn bằng số hiệu ${diploma.certificateNo} (số vào sổ ${diploma.registryNo}):`;
+    const noteLine = extraNote.trim()
+      ? `\nGhi chú bổ sung của sinh viên: ${extraNote.trim()}`
+      : "";
+    return `${header}\n${lines.join("\n")}${noteLine}`.slice(0, 2000);
+  }, [diploma, extraNote, fieldBasis, fieldRefs, fieldValidations]);
+
+  const canSubmitCreate =
+    !!diploma &&
+    !diploma.activeRequestId &&
+    fieldValidations.length > 0 &&
+    fieldValidations.every((item) => item.validFormat && item.isChanged) &&
+    composedReason.trim().length >= 10;
+
   async function createRequest() {
-    const values = await createForm.validateFields();
+    if (!diploma || !canSubmitCreate) return;
     setSaving(true);
     try {
       await workdeskFetch("/api/change-requests", {
-        diplomaId: values.diplomaId,
-        reason: values.reason,
-        changes: values.fields.map((field: string) => ({
-          field,
-          value: values[field],
+        diplomaId: diploma.id,
+        reason: composedReason,
+        changes: fieldValidations.map((item) => ({
+          field: item.field,
+          value: item.nextValue,
         })),
       });
       setCreating(false);
-      message.success("Đã gửi yêu cầu đến nhà trường");
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("diplomachain:inbox-sync"));
+      }
+      message.success("Đã gửi phiếu đề nghị đính chính đến Phòng Đào tạo");
       await reload();
     } catch (failure) {
       message.error((failure as Error).message);
@@ -143,6 +460,7 @@ export default function ChangeRequestsWorkspace({
       setSaving(false);
     }
   }
+
   async function applyAction() {
     if (!selected || !action) return;
     const values = await actionForm.validateFields();
@@ -161,6 +479,9 @@ export default function ChangeRequestsWorkspace({
       );
       setSelected(updated);
       setAction(undefined);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("diplomachain:inbox-sync"));
+      }
       message.success("Đã cập nhật yêu cầu");
       await reload();
     } catch (failure) {
@@ -170,6 +491,7 @@ export default function ChangeRequestsWorkspace({
       setSaving(false);
     }
   }
+
   const actions = !selected
     ? []
     : student
@@ -185,6 +507,7 @@ export default function ChangeRequestsWorkspace({
           : selected.status === "NEEDS_INFORMATION"
             ? ["REJECTED"]
             : [];
+
   const actionLabels: Record<string, string> = {
     IN_REVIEW: "Tiếp nhận xử lý",
     NEEDS_INFORMATION: "Yêu cầu bổ sung",
@@ -193,6 +516,24 @@ export default function ChangeRequestsWorkspace({
     CANCELLED: "Rút yêu cầu",
     PENDING: "Gửi thông tin bổ sung",
   };
+
+  const currentYear = new Date().getFullYear();
+  const yearOptions = useMemo(
+    () =>
+      Array.from({ length: 45 }, (_, idx) => {
+        const y = String(currentYear + 1 - idx);
+        return { value: y, label: `Năm ${y}` };
+      }),
+    [currentYear],
+  );
+  const birthYearOptions = useMemo(
+    () =>
+      Array.from({ length: 65 }, (_, idx) => {
+        const y = String(currentYear - 16 - idx);
+        return { value: y, label: `Năm ${y}` };
+      }),
+    [currentYear],
+  );
 
   return (
     <div className="workspace-page">
@@ -276,7 +617,7 @@ export default function ChangeRequestsWorkspace({
               dataIndex: "certificateNo",
               render: (value, record) => (
                 <>
-                  {value}
+                  <strong>{value}</strong>
                   <br />
                   <Typography.Text type="secondary">
                     {record.registryNo}
@@ -285,12 +626,17 @@ export default function ChangeRequestsWorkspace({
               ),
             },
             {
-              title: "Nội dung",
+              title: "Mục đề nghị đính chính",
               key: "changes",
-              render: (_, record) =>
-                record.changes
-                  .map((change) => changeFieldLabels[change.field])
-                  .join(", "),
+              render: (_, record) => (
+                <Space size={[4, 4]} wrap>
+                  {record.changes.map((change) => (
+                    <Tag key={change.field} color="blue">
+                      {changeFieldLabels[change.field] || change.field}
+                    </Tag>
+                  ))}
+                </Space>
+              ),
             },
             {
               title: "Trạng thái",
@@ -310,6 +656,7 @@ export default function ChangeRequestsWorkspace({
           ]}
         />
       </Card>
+
       <Drawer
         title="Chi tiết yêu cầu chỉnh sửa"
         open={!!selected}
@@ -327,12 +674,13 @@ export default function ChangeRequestsWorkspace({
                 {
                   key: "student",
                   label: "Sinh viên",
-                  children: selected.studentName + " · " + selected.studentCode,
+                  children:
+                    selected.studentName + " · " + selected.studentCode,
                 },
                 {
                   key: "cert",
                   label: "Số hiệu",
-                  children: selected.certificateNo,
+                  children: `${selected.certificateNo} (${selected.registryNo})`,
                 },
                 {
                   key: "status",
@@ -345,7 +693,7 @@ export default function ChangeRequestsWorkspace({
                 },
                 {
                   key: "reason",
-                  label: "Lý do và căn cứ",
+                  label: "Nội dung & căn cứ",
                   children: (
                     <span
                       style={{
@@ -367,16 +715,25 @@ export default function ChangeRequestsWorkspace({
               scroll={{ x: 470 }}
               columns={[
                 {
-                  title: "Thông tin",
+                  title: "Trường thông tin",
                   dataIndex: "field",
-                  render: (value) => changeFieldLabels[value],
+                  render: (value) => changeFieldLabels[value] || value,
                 },
                 {
                   title: "Trên văn bằng đã cấp",
                   dataIndex: "before",
-                  render: (value) => value || "Chưa ghi nhận",
+                  render: (value, row) =>
+                    formatDiplomaFieldDisplay(row.field, value),
                 },
-                { title: "Đề nghị chỉnh sửa", dataIndex: "after" },
+                {
+                  title: "Đề nghị đính chính thành",
+                  dataIndex: "after",
+                  render: (value, row) => (
+                    <strong style={{ color: "#0057d9" }}>
+                      {formatDiplomaFieldDisplay(row.field, value)}
+                    </strong>
+                  ),
+                },
               ]}
             />
             {!student && (
@@ -384,9 +741,9 @@ export default function ChangeRequestsWorkspace({
                 {!selected.resolvedDiplomaId && (
                   <Link
                     href={
-                      "/pending?view=replacements&search=" +
-                      encodeURIComponent(selected.certificateNo) +
-                      "&requestId=" +
+                      "/certificates/" +
+                      encodeURIComponent(selected.diplomaId) +
+                      "/replace?requestId=" +
                       encodeURIComponent(selected.id)
                     }
                   >
@@ -464,104 +821,567 @@ export default function ChangeRequestsWorkspace({
           </Space>
         )}
       </Drawer>
+
+      {/* Modal Phiếu đề nghị đính chính văn bằng chuẩn Cổng Đại học */}
       <Modal
-        title="Gửi yêu cầu chỉnh sửa"
+        title="Phiếu đề nghị đính chính thông tin văn bằng"
         open={creating}
         onCancel={() => {
           if (!saving) setCreating(false);
         }}
-        onOk={() => void createRequest().catch(() => undefined)}
+        onOk={() => void createRequest()}
         confirmLoading={saving}
         okText="Gửi yêu cầu"
         okButtonProps={{
-          disabled: eligible.every((item) => !!item.activeRequestId),
+          disabled: !canSubmitCreate,
         }}
         cancelText="Hủy"
-        width="min(620px, calc(100vw - 24px))"
+        width="min(860px, calc(100vw - 16px))"
       >
-        <Alert
-          type="info"
-          showIcon
-          title="Nhà trường sẽ đối chiếu căn cứ trước khi xử lý. Yêu cầu này không tự thay đổi văn bằng đã cấp."
-          style={{ marginBottom: 20 }}
-        />
         {eligible.length === 0 ? (
-          <Empty description="Chưa có văn bằng còn hiệu lực để gửi yêu cầu" />
+          <Empty description="Hiện chưa có văn bằng điện tử đã cấp để gửi đề nghị đính chính" />
         ) : (
-          <Form form={createForm} layout="vertical">
-            <Form.Item
-              name="diplomaId"
-              label="Văn bằng"
-              rules={[{ required: true, message: "Chọn văn bằng" }]}
-            >
-              <Select
-                options={eligible.map((item) => ({
-                  value: item.id,
-                  label:
-                    item.certificateNo +
-                    " · " +
-                    item.registryNo +
-                    (item.activeRequestId ? " (Đang có yêu cầu)" : ""),
-                  disabled: !!item.activeRequestId,
-                }))}
-              />
-            </Form.Item>
-            <Form.Item
-              name="fields"
-              label="Thông tin cần chỉnh sửa"
-              rules={[
-                { required: true, message: "Chọn ít nhất một thông tin" },
-              ]}
-            >
-              <Select
-                mode="multiple"
-                options={Object.entries(changeFieldLabels).map(
-                  ([value, label]) => ({ value, label }),
-                )}
-              />
-            </Form.Item>
-            {fields.map((field) => (
-              <Form.Item
-                key={field}
-                name={field}
-                label={changeFieldLabels[field] + " đề nghị"}
-                extra={
-                  "Đang ghi nhận: " +
-                  String(diploma?.current[field] || "Chưa ghi nhận")
-                }
-                rules={[
-                  {
-                    required: true,
-                    whitespace: true,
-                    max: 255,
-                    message: "Nhập thông tin đề nghị (tối đa 255 ký tự)",
-                  },
-                ]}
+          <div>
+            {/* Nếu sinh viên có từ 2 văn bằng trở lên mới hiển thị bộ chuyển chọn bằng */}
+            {eligible.length > 1 && (
+              <div
+                className={styles.diplomaSwitcher}
+                role="radiogroup"
+                aria-label="Chọn văn bằng cần đính chính"
               >
-                <Input
-                  placeholder={field === "dob" ? "YYYY-MM-DD" : ""}
-                  maxLength={255}
-                />
-              </Form.Item>
-            ))}
-            <Form.Item
-              name="reason"
-              label="Lý do và căn cứ đối chiếu"
-              rules={[
-                {
-                  required: true,
-                  min: 10,
-                  max: 2000,
-                  whitespace: true,
-                  message: "Nhập từ 10 đến 2.000 ký tự",
-                },
-              ]}
-            >
-              <Input.TextArea rows={4} maxLength={2000} showCount />
-            </Form.Item>
-          </Form>
+                {eligible.map((item) => {
+                  const active = item.id === selectedDiplomaId;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={!!item.activeRequestId}
+                      className={[
+                        styles.diplomaSwitchBtn,
+                        active ? styles.diplomaSwitchBtnActive : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      onClick={() => initDiplomaSelection(item)}
+                    >
+                      <span className={styles.diplomaSwitchTitle}>
+                        {formatDiplomaFieldDisplay(
+                          "degreeType",
+                          item.current.degreeType,
+                        )}{" "}
+                        — {String(item.current.major || item.certificateNo)}
+                      </span>
+                      <span className={styles.diplomaSwitchSub}>
+                        Số hiệu: {item.certificateNo} · {item.registryNo}
+                        {item.activeRequestId ? " (Đang xử lý yêu cầu)" : ""}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {diploma?.activeRequestId && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 14 }}
+                title="Văn bằng này đang có một phiếu đề nghị đính chính đang được Phòng Đào tạo xử lý"
+                description="Bạn có thể bấm vào nút Chi tiết ở danh sách bên ngoài để theo dõi tiến độ hoặc gửi bổ sung thông tin."
+              />
+            )}
+
+            {diploma && (
+              <>
+                {/* Bước 1: Thẻ trích lục văn bằng tương tác — bấm trực tiếp vào trường bị sai */}
+                <div className={styles.diplomaSheet}>
+                  <div className={styles.diplomaSheetHeader}>
+                    <div className={styles.diplomaBrand}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/logo-tlu.png"
+                        alt=""
+                        className={styles.diplomaCrest}
+                      />
+                      <div>
+                        <div className={styles.diplomaSchoolName}>
+                          Trường Đại học Thủy Lợi · Bản trích lục văn bằng đã cấp
+                        </div>
+                        <div className={styles.diplomaCertMeta}>
+                          Số hiệu: {diploma.certificateNo} · Số vào sổ:{" "}
+                          {diploma.registryNo}
+                        </div>
+                      </div>
+                    </div>
+
+                    <a
+                      href={`/api/cert/${encodeURIComponent(diploma.id)}/pdf?inline=1`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={styles.pdfLinkBtn}
+                    >
+                      <FilePdfOutlined />
+                      <span>Đối chiếu bản PDF</span>
+                    </a>
+                  </div>
+
+                  <div className={styles.stepInstruction}>
+                    <span className={styles.stepBadgeTitle}>
+                      <span className={styles.stepNum}>1</span>
+                      <span>
+                        Chạm trực tiếp vào mục thông tin bị sai trên văn bằng
+                        bên dưới
+                      </span>
+                    </span>
+                    <span className={styles.selectedCountHint}>
+                      {selectedFields.length > 0
+                        ? `Đã chọn ${selectedFields.length} mục cần đính chính`
+                        : "Chưa chọn mục nào"}
+                    </span>
+                  </div>
+
+                  <div className={styles.fieldGrid}>
+                    {ORDERED_FIELDS.map((field) => {
+                      const isPicked = selectedFields.includes(field);
+                      const displayVal = formatDiplomaFieldDisplay(
+                        field,
+                        diploma.current[field],
+                      );
+                      return (
+                        <button
+                          key={field}
+                          type="button"
+                          disabled={!!diploma.activeRequestId}
+                          aria-pressed={isPicked}
+                          className={[
+                            styles.fieldTile,
+                            isPicked ? styles.fieldTileSelected : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
+                          onClick={() => toggleWrongField(field)}
+                        >
+                          <div className={styles.fieldTileTop}>
+                            <span className={styles.fieldTileLabel}>
+                              {changeFieldLabels[field]}
+                            </span>
+                            {isPicked ? (
+                              <span className={styles.fieldCheckPill}>
+                                <CheckOutlined /> Cần sửa
+                              </span>
+                            ) : (
+                              <span className={styles.fieldPickHint}>
+                                <EditOutlined /> Chọn
+                              </span>
+                            )}
+                          </div>
+                          <div className={styles.fieldTileValue}>
+                            {displayVal}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Bước 2: Khung điều chỉnh chuyên biệt cho từng mục đã chọn */}
+                {selectedFields.length > 0 && (
+                  <div className={styles.editorsSection}>
+                    <div className={styles.stepBadgeTitle}>
+                      <span className={styles.stepNum}>2</span>
+                      <span>
+                        Cung cấp thông tin đúng và chọn giấy tờ đối chiếu tương
+                        ứng
+                      </span>
+                    </div>
+
+                    {fieldValidations.map((check) => {
+                      const field = check.field;
+                      const preset = FIELD_BASIS_PRESETS[field];
+                      const activeBasis =
+                        fieldBasis[field] || preset.options[0];
+                      const val = draftValues[field] ?? "";
+                      const dobParts =
+                        field === "dob" ? parseDobParts(val || "2003-01-01") : null;
+                      const maxDays = dobParts
+                        ? daysInMonth(Number(dobParts.y), Number(dobParts.m))
+                        : 31;
+
+                      return (
+                        <div key={field} className={styles.editorCard}>
+                          <div className={styles.editorCardHeader}>
+                            <span className={styles.editorFieldTitle}>
+                              <EditOutlined />
+                              <span>
+                                Đính chính {changeFieldLabels[field]}
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              className={styles.removeFieldBtn}
+                              onClick={() => toggleWrongField(field)}
+                            >
+                              Bỏ mục này ✕
+                            </button>
+                          </div>
+
+                          <div className={styles.compareRow}>
+                            <div className={styles.oldValueBox}>
+                              <span className={styles.subBoxCaption}>
+                                Đang ghi trên văn bằng (bị sai)
+                              </span>
+                              <div className={styles.oldValueText}>
+                                {formatDiplomaFieldDisplay(
+                                  field,
+                                  diploma.current[field],
+                                )}
+                              </div>
+                            </div>
+
+                            <div className={styles.newValueBox}>
+                              <div className={styles.inlineHelperRow}>
+                                <span className={styles.subBoxCaption}>
+                                  {changeFieldLabels[field]} đúng đề nghị sửa
+                                </span>
+                                {field === "fullName" && val.trim() && (
+                                  <button
+                                    type="button"
+                                    className={styles.miniActionBtn}
+                                    onClick={() =>
+                                      setFieldValue(
+                                        "fullName",
+                                        toTitleCaseVietnamese(val),
+                                      )
+                                    }
+                                  >
+                                    Chuẩn hóa chữ hoa
+                                  </button>
+                                )}
+                              </div>
+
+                              {/* Ô nhập/chọn tối ưu riêng theo đúng từng trường */}
+                              {field === "mssv" && (
+                                <Input
+                                  aria-label="Mã số sinh viên đề nghị"
+                                  value={val}
+                                  maxLength={32}
+                                  style={{
+                                    fontFamily:
+                                      "ui-monospace, SFMono-Regular, Consolas, monospace",
+                                    fontWeight: 600,
+                                  }}
+                                  placeholder="Nhập đúng Mã số sinh viên trên Thẻ sinh viên..."
+                                  onChange={(e) =>
+                                    setFieldValue(
+                                      "mssv",
+                                      e.target.value.replace(/\s+/g, ""),
+                                    )
+                                  }
+                                />
+                              )}
+
+                              {field === "fullName" && (
+                                <Input
+                                  aria-label="Họ và tên đề nghị"
+                                  value={val}
+                                  maxLength={255}
+                                  placeholder="Sửa lại đúng họ và tên theo CCCD / Giấy khai sinh..."
+                                  onChange={(e) =>
+                                    setFieldValue("fullName", e.target.value)
+                                  }
+                                />
+                              )}
+
+                              {field === "dob" && dobParts && (
+                                <div className={styles.dobSelectGrid}>
+                                  <Select
+                                    aria-label="Ngày sinh đề nghị - Ngày"
+                                    value={dobParts.d}
+                                    options={Array.from(
+                                      { length: maxDays },
+                                      (_, idx) => {
+                                        const d = String(idx + 1).padStart(
+                                          2,
+                                          "0",
+                                        );
+                                        return {
+                                          value: d,
+                                          label: `Ngày ${d}`,
+                                        };
+                                      },
+                                    )}
+                                    onChange={(d) => updateDobPart("d", d)}
+                                  />
+                                  <Select
+                                    aria-label="Ngày sinh đề nghị - Tháng"
+                                    value={dobParts.m}
+                                    options={Array.from(
+                                      { length: 12 },
+                                      (_, idx) => {
+                                        const m = String(idx + 1).padStart(
+                                          2,
+                                          "0",
+                                        );
+                                        return {
+                                          value: m,
+                                          label: `Tháng ${m}`,
+                                        };
+                                      },
+                                    )}
+                                    onChange={(m) => updateDobPart("m", m)}
+                                  />
+                                  <Select
+                                    showSearch
+                                    aria-label="Ngày sinh đề nghị - Năm"
+                                    value={dobParts.y}
+                                    options={birthYearOptions}
+                                    onChange={(y) => updateDobPart("y", y)}
+                                  />
+                                </div>
+                              )}
+
+                              {field === "degreeType" && (
+                                <div className={styles.choicePillRow}>
+                                  {degreeChoices.map((deg) => (
+                                    <button
+                                      key={deg}
+                                      type="button"
+                                      className={[
+                                        styles.choicePill,
+                                        val === deg
+                                          ? styles.choicePillActive
+                                          : "",
+                                      ]
+                                        .filter(Boolean)
+                                        .join(" ")}
+                                      onClick={() =>
+                                        setFieldValue("degreeType", deg)
+                                      }
+                                    >
+                                      {deg}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {field === "major" &&
+                                (programs.length > 0 ? (
+                                  <Select
+                                    showSearch
+                                    aria-label="Ngành đào tạo đề nghị"
+                                    value={val || undefined}
+                                    placeholder="Chọn ngành đào tạo đúng trong danh mục Nhà trường"
+                                    optionFilterProp="label"
+                                    options={programs.map((p) => ({
+                                      value: p.name,
+                                      label: p.code
+                                        ? `${p.name} (${p.code})`
+                                        : p.name,
+                                    }))}
+                                    onChange={(nextMajor) =>
+                                      setFieldValue("major", nextMajor)
+                                    }
+                                  />
+                                ) : (
+                                  <Input
+                                    aria-label="Ngành đào tạo đề nghị"
+                                    value={val}
+                                    maxLength={255}
+                                    placeholder="Nhập tên ngành đào tạo đúng..."
+                                    onChange={(e) =>
+                                      setFieldValue("major", e.target.value)
+                                    }
+                                  />
+                                ))}
+
+                              {field === "grade" && (
+                                <div className={styles.choicePillRow}>
+                                  {GRADE_OPTIONS.map((gr) => (
+                                    <button
+                                      key={gr}
+                                      type="button"
+                                      className={[
+                                        styles.choicePill,
+                                        val === gr
+                                          ? styles.choicePillActive
+                                          : "",
+                                      ]
+                                        .filter(Boolean)
+                                        .join(" ")}
+                                      onClick={() => setFieldValue("grade", gr)}
+                                    >
+                                      {gr}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {field === "gpa" && (
+                                <InputNumber
+                                  aria-label="Điểm TB tích lũy đề nghị"
+                                  min={0.01}
+                                  max={10}
+                                  step={0.01}
+                                  precision={2}
+                                  style={{ width: "100%" }}
+                                  value={val ? Number(val) : null}
+                                  onChange={(num) =>
+                                    setFieldValue(
+                                      "gpa",
+                                      num === null ? "" : Number(num).toFixed(2),
+                                    )
+                                  }
+                                />
+                              )}
+
+                              {field === "className" && (
+                                <Input
+                                  aria-label="Lớp khóa học đề nghị"
+                                  value={val}
+                                  maxLength={64}
+                                  placeholder="Ví dụ: 63CNTT1"
+                                  onChange={(e) =>
+                                    setFieldValue(
+                                      "className",
+                                      e.target.value.toUpperCase().trimStart(),
+                                    )
+                                  }
+                                />
+                              )}
+
+                              {field === "namTotNghiep" && (
+                                <Space wrap size={6}>
+                                  {[
+                                    currentYear - 2,
+                                    currentYear - 1,
+                                    currentYear,
+                                    currentYear + 1,
+                                  ].map((yr) => {
+                                    const ys = String(yr);
+                                    return (
+                                      <button
+                                        key={ys}
+                                        type="button"
+                                        className={[
+                                          styles.choicePill,
+                                          val === ys
+                                            ? styles.choicePillActive
+                                            : "",
+                                        ]
+                                          .filter(Boolean)
+                                          .join(" ")}
+                                        onClick={() =>
+                                          setFieldValue("namTotNghiep", ys)
+                                        }
+                                      >
+                                        {ys}
+                                      </button>
+                                    );
+                                  })}
+                                  <Select
+                                    showSearch
+                                    aria-label="Năm tốt nghiệp đề nghị"
+                                    style={{ width: 130 }}
+                                    value={val || undefined}
+                                    placeholder="Năm khác"
+                                    options={yearOptions}
+                                    onChange={(ys) =>
+                                      setFieldValue("namTotNghiep", ys)
+                                    }
+                                  />
+                                </Space>
+                              )}
+
+                              {check.formatHint ? (
+                                <span className={styles.sameValWarn}>
+                                  {check.formatHint}
+                                </span>
+                              ) : !check.isChanged ? (
+                                <span className={styles.sameValWarn}>
+                                  Hãy chọn hoặc chỉnh sang thông tin đúng (khác
+                                  thông tin đang ghi trên bằng).
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          {/* Chọn nhanh Giấy tờ / Căn cứ đối chiếu phù hợp với trường sai */}
+                          <div className={styles.basisBar}>
+                            <span className={styles.basisLabel}>
+                              Căn cứ đối chiếu:
+                            </span>
+                            {preset.options.map((opt) => (
+                              <button
+                                key={opt}
+                                type="button"
+                                className={[
+                                  styles.basisChip,
+                                  activeBasis === opt
+                                    ? styles.basisChipActive
+                                    : "",
+                                ]
+                                  .filter(Boolean)
+                                  .join(" ")}
+                                onClick={() =>
+                                  setFieldBasis((prev) => ({
+                                    ...prev,
+                                    [field]: opt,
+                                  }))
+                                }
+                              >
+                                {opt}
+                              </button>
+                            ))}
+                            {preset.refPlaceholder && (
+                              <Input
+                                size="small"
+                                maxLength={120}
+                                value={fieldRefs[field] || ""}
+                                placeholder={preset.refPlaceholder}
+                                style={{ flex: "1 1 220px", minWidth: 180 }}
+                                onChange={(e) =>
+                                  setFieldRefs((prev) => ({
+                                    ...prev,
+                                    [field]: e.target.value,
+                                  }))
+                                }
+                              />
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Bước 3: Nội dung đơn tự động tổng hợp chuẩn hành chính (không bắt tự gõ văn mẫu) */}
+                {selectedFields.length > 0 && (
+                  <div className={styles.petitionCard}>
+                    <div className={styles.stepBadgeTitle}>
+                      <span className={styles.stepNum}>3</span>
+                      <span>
+                        Nội dung phiếu đề nghị gửi Phòng Đào tạo (tự động tổng
+                        hợp)
+                      </span>
+                    </div>
+                    <div className={styles.petitionPreview}>
+                      {composedReason}
+                    </div>
+                    <Input
+                      aria-label="Ghi chú bổ sung thêm"
+                      value={extraNote}
+                      maxLength={350}
+                      placeholder="Ghi chú bổ sung thêm cho Phòng Đào tạo (không bắt buộc)..."
+                      onChange={(e) => setExtraNote(e.target.value)}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         )}
       </Modal>
+
       <Modal
         title={action ? actionLabels[action] : ""}
         open={!!action}

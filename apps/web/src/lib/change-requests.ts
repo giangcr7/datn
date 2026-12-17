@@ -1,9 +1,37 @@
 export const changeFieldLabels: Record<string, string> = {
+  mssv: "Mã số sinh viên",
   fullName: "Họ và tên",
   dob: "Ngày sinh",
+  degreeType: "Danh hiệu văn bằng",
   major: "Ngành đào tạo",
   grade: "Xếp loại tốt nghiệp",
+  gpa: "Điểm TB tích lũy (GPA)",
+  className: "Lớp khóa học",
+  namTotNghiep: "Năm tốt nghiệp",
 };
+
+export const degreeTypeLabels: Record<string, string> = {
+  BACHELOR: "Cử nhân",
+  ENGINEER: "Kỹ sư",
+  MASTER: "Thạc sĩ",
+  DOCTOR: "Tiến sĩ",
+  OTHER: "Khác",
+};
+
+export function formatDiplomaFieldDisplay(
+  field: string,
+  raw: unknown,
+): string {
+  if (raw === null || raw === undefined || raw === "") return "Chưa ghi nhận";
+  const text = String(raw).trim();
+  if (!text) return "Chưa ghi nhận";
+  if (field === "degreeType") return degreeTypeLabels[text] || text;
+  if (field === "dob" && /^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    const [y, m, d] = text.split("-");
+    return `${d}/${m}/${y}`;
+  }
+  return text;
+}
 export const requestStatusLabels: Record<string, string> = {
   PENDING: "Chờ tiếp nhận",
   IN_REVIEW: "Đang xử lý",

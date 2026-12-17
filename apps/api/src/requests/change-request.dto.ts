@@ -25,7 +25,17 @@ export const REQUEST_STATUSES = [
   'REJECTED',
   'CANCELLED',
 ] as const;
-export const CHANGE_FIELDS = ['fullName', 'dob', 'major', 'grade'] as const;
+export const CHANGE_FIELDS = [
+  'mssv',
+  'fullName',
+  'dob',
+  'degreeType',
+  'major',
+  'grade',
+  'gpa',
+  'className',
+  'namTotNghiep',
+] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 export type ChangeField = (typeof CHANGE_FIELDS)[number];
 
@@ -43,7 +53,7 @@ export class CreateChangeRequestDto {
   @IsUUID() diplomaId!: string;
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(4)
+  @ArrayMaxSize(CHANGE_FIELDS.length)
   @ArrayUnique((item: RequestedChangeDto | null) => item?.field)
   @ValidateNested({ each: true })
   @Type(() => RequestedChangeDto)
