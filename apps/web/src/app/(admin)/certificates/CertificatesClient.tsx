@@ -32,8 +32,10 @@ import {
   Descriptions,
   Dropdown,
   Alert,
+  Col,
   Form,
   InputNumber,
+  Row,
   Select,
 } from "antd";
 import {
@@ -1277,18 +1279,19 @@ export default function CertificatesClient({
         }}
         maskClosable={!revoking}
         title={
-          <Space size={8}>
-            <StopOutlined style={{ color: "#dc2626" }} />
-            <span>
+          <Space size={10}>
+            <StopOutlined style={{ color: "#dc2626", fontSize: 18 }} />
+            <span style={{ fontSize: 17, fontWeight: 700 }}>
               Thu hồi & hủy hiệu lực văn bằng
               {revokeRecord?.soHieu ? ` — ${revokeRecord.soHieu}` : ""}
             </span>
           </Space>
         }
-        width="min(660px, calc(100vw - 24px))"
+        width="min(1000px, calc(100vw - 24px))"
         okText="Xác nhận thu hồi vĩnh viễn"
         okButtonProps={{
           danger: true,
+          size: "large",
           loading: revoking,
           disabled:
             !revokeRecord ||
@@ -1300,186 +1303,230 @@ export default function CertificatesClient({
                   (revokeRecord?.soHieu || revokeRecord?.mssv || "").trim(),
             ),
         }}
-        cancelButtonProps={{ disabled: revoking }}
+        cancelButtonProps={{ disabled: revoking, size: "large" }}
         cancelText="Đóng"
         onOk={() => void handleRevoke()}
         centered
       >
         {revokeRecord && (
-          <div className="pt-1">
+          <div className="pt-2">
             <Alert
               type="error"
               showIcon
-              className="mb-3"
+              className="mb-4"
               title="Hủy hiệu lực vĩnh viễn trên Sổ văn bằng và sổ cái Blockchain"
               description="Thao tác này không thể hoàn tác. Văn bằng sẽ bị chấm dứt hiệu lực pháp lý, khóa tải bản PDF ký số và mọi tra cứu mã QR hoặc tệp PDF công khai đều hiển thị cảnh báo Đã bị thu hồi."
             />
 
-            {getDiplomaActions(user, revokeRecord).replace && (
-              <div
-                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 mb-4 rounded-xl"
-                style={{
-                  background: "#f0f7ff",
-                  border: "1px solid #bfdbfe",
-                }}
-              >
-                <span className="text-xs text-slate-700">
-                  <strong>Lưu ý nghiệp vụ:</strong> Nếu chỉ cần sửa thông tin in
-                  sai (họ tên, ngày sinh, hạng, điểm...), hãy lập hồ sơ thay thế
-                  thay vì thu hồi hủy bỏ.
-                </span>
-                <Button
-                  size="small"
-                  type="primary"
-                  ghost
-                  icon={<SwapOutlined />}
-                  disabled={revoking}
-                  onClick={() => {
-                    const targetUuid = revokeRecord.uuid;
-                    resetRevokeModal();
-                    router.push(
-                      "/certificates/" +
-                        encodeURIComponent(targetUuid) +
-                        "/replace",
-                    );
+            <Row gutter={[20, 16]} align="top">
+              {/* Cột trái: Hồ sơ pháp lý của văn bằng + chuyển hướng Sửa sai */}
+              <Col xs={24} lg={10}>
+                <div
+                  className="p-4 rounded-xl"
+                  style={{
+                    background: "#f8fafc",
+                    border: "1px solid #e2e8f0",
                   }}
                 >
-                  Sửa sai & thay thế
-                </Button>
-              </div>
-            )}
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <Text strong style={{ fontSize: 14 }}>
+                      Thông tin văn bằng bị thu hồi
+                    </Text>
+                    {revokeRecord.signedPdfAvailable && (
+                      <Button
+                        size="small"
+                        icon={<FilePdfOutlined />}
+                        onClick={() => {
+                          void openCertPDF(revokeRecord).catch((e) =>
+                            message.error(
+                              e instanceof Error
+                                ? e.message
+                                : "Không mở được PDF văn bằng",
+                            ),
+                          );
+                        }}
+                      >
+                        Xem PDF
+                      </Button>
+                    )}
+                  </div>
 
-            <Descriptions
-              bordered
-              size="small"
-              column={{ xs: 1, sm: 2 }}
-              className="mb-4"
-            >
-              <Descriptions.Item label="Người được cấp">
-                <Text strong>{revokeRecord.fullName || "—"}</Text>
-              </Descriptions.Item>
-              <Descriptions.Item label="MSSV">
-                <Text strong>{revokeRecord.mssv || "—"}</Text>
-              </Descriptions.Item>
-              <Descriptions.Item label="Số hiệu văn bằng">
-                <Text code strong>
-                  {revokeRecord.soHieu || "—"}
-                </Text>
-              </Descriptions.Item>
-              <Descriptions.Item label="Số vào sổ gốc">
-                <Text code>{revokeRecord.soVaoSo || "—"}</Text>
-              </Descriptions.Item>
-              <Descriptions.Item label="Ngành đào tạo">
-                {revokeRecord.major || "—"}
-              </Descriptions.Item>
-              <Descriptions.Item label="Năm TN / Ngày cấp">
-                {[
-                  revokeRecord.namTotNghiep
-                    ? `Năm ${revokeRecord.namTotNghiep}`
-                    : null,
-                  registerDate(revokeRecord.issueDate || null),
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || "—"}
-              </Descriptions.Item>
-            </Descriptions>
+                  <Descriptions bordered size="middle" column={1}>
+                    <Descriptions.Item label="Người được cấp">
+                      <Text strong style={{ fontSize: 14 }}>
+                        {revokeRecord.fullName || "—"}
+                      </Text>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="MSSV">
+                      <Text strong>{revokeRecord.mssv || "—"}</Text>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Số hiệu văn bằng">
+                      <Text code strong style={{ fontSize: 13.5 }}>
+                        {revokeRecord.soHieu || "—"}
+                      </Text>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Số vào sổ gốc">
+                      <Text code>{revokeRecord.soVaoSo || "—"}</Text>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Ngành đào tạo">
+                      {revokeRecord.major || "—"}
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Năm TN / Ngày cấp">
+                      {[
+                        revokeRecord.namTotNghiep
+                          ? `Năm ${revokeRecord.namTotNghiep}`
+                          : null,
+                        registerDate(revokeRecord.issueDate || null),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || "—"}
+                    </Descriptions.Item>
+                  </Descriptions>
 
-            <div className="mb-3">
-              <Text
-                type="secondary"
-                style={{ fontSize: 12.5, display: "block", marginBottom: 6 }}
-              >
-                Chọn nhanh nhóm lý do thu hồi theo quy chế:
-              </Text>
-              <Space wrap size={[6, 6]}>
-                {REVOKE_REASON_PRESETS.map((preset) => {
-                  const active = revokeReason.trim() === preset.text;
-                  return (
-                    <Button
-                      key={preset.key}
-                      size="small"
-                      type={active ? "primary" : "default"}
-                      danger={active}
-                      ghost={active}
-                      style={{ borderRadius: 999 }}
-                      disabled={revoking}
-                      onClick={() => setRevokeReason(preset.text)}
+                  {getDiplomaActions(user, revokeRecord).replace && (
+                    <div
+                      className="mt-3 p-3 rounded-xl"
+                      style={{
+                        background: "#eff6ff",
+                        border: "1px solid #bfdbfe",
+                      }}
                     >
-                      {preset.label}
-                    </Button>
-                  );
-                })}
-              </Space>
-            </div>
-
-            <div className="mb-3">
-              <div className="text-sm font-medium mb-1">
-                Lý do thu hồi văn bằng <span className="text-red-500">*</span>
-              </div>
-              <Input.TextArea
-                rows={3}
-                maxLength={1200}
-                showCount
-                disabled={revoking}
-                placeholder="Chọn nhóm lý do phía trên hoặc ghi rõ sai phạm / lý do thu hồi..."
-                value={revokeReason}
-                onChange={(e) => setRevokeReason(e.target.value)}
-              />
-            </div>
-
-            <div className="mb-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                <span className="text-sm font-medium">
-                  Căn cứ pháp lý (Số, ngày Quyết định thu hồi){" "}
-                  <span className="text-red-500">*</span>
-                </span>
-                <Button
-                  type="link"
-                  size="small"
-                  style={{ padding: 0, height: "auto", fontSize: 12.5 }}
-                  disabled={revoking}
-                  onClick={() =>
-                    setRevokeBasis(
-                      `Quyết định số .../QĐ-ĐHTL ngày ${todayVietnameseDate()} của Hiệu trưởng Trường Đại học Thủy Lợi về việc thu hồi và hủy bỏ văn bằng${revokeRecord.soHieu ? ` số ${revokeRecord.soHieu}` : ""}`,
-                    )
-                  }
-                >
-                  Chèn mẫu QĐ thu hồi
-                </Button>
-              </div>
-              <Input
-                maxLength={600}
-                disabled={revoking}
-                placeholder={`Ví dụ: Quyết định số .../QĐ-ĐHTL ngày ${todayVietnameseDate()} về việc thu hồi văn bằng`}
-                value={revokeBasis}
-                onChange={(e) => setRevokeBasis(e.target.value)}
-              />
-            </div>
-
-            {(revokeRecord.soHieu || revokeRecord.mssv) && (
-              <div
-                className="p-3 rounded-xl"
-                style={{
-                  background: "#fff5f5",
-                  border: "1px solid #fecaca",
-                }}
-              >
-                <div className="text-xs font-medium text-red-800 mb-1.5">
-                  Xác nhận chống thao tác nhầm — vui lòng nhập đúng{" "}
-                  {revokeRecord.soHieu ? "Số hiệu văn bằng" : "MSSV"}{" "}
-                  <Text code strong>
-                    {revokeRecord.soHieu || revokeRecord.mssv}
-                  </Text>{" "}
-                  để mở khóa thu hồi:
+                      <div className="text-xs text-slate-700 mb-2 leading-relaxed">
+                        <strong>Lưu ý nghiệp vụ:</strong> Nếu chỉ cần sửa thông
+                        tin in sai (họ tên, ngày sinh, xếp loại, điểm...), không
+                        thu hồi hủy bỏ mà dùng luồng cấp thay thế:
+                      </div>
+                      <Button
+                        block
+                        type="primary"
+                        ghost
+                        icon={<SwapOutlined />}
+                        disabled={revoking}
+                        onClick={() => {
+                          const targetUuid = revokeRecord.uuid;
+                          resetRevokeModal();
+                          router.push(
+                            "/certificates/" +
+                              encodeURIComponent(targetUuid) +
+                              "/replace",
+                          );
+                        }}
+                      >
+                        Chuyển sang Sửa sai & phát hành thay thế
+                      </Button>
+                    </div>
+                  )}
                 </div>
-                <Input
-                  disabled={revoking}
-                  placeholder={`Nhập ${revokeRecord.soHieu || revokeRecord.mssv}`}
-                  value={revokeConfirmCode}
-                  onChange={(e) => setRevokeConfirmCode(e.target.value)}
-                />
-              </div>
-            )}
+              </Col>
+
+              {/* Cột phải: Biểu mẫu nhập Lý do, Quyết định căn cứ và Chốt xác nhận */}
+              <Col xs={24} lg={14}>
+                <div className="mb-4">
+                  <Text
+                    type="secondary"
+                    style={{
+                      fontSize: 13,
+                      display: "block",
+                      marginBottom: 8,
+                    }}
+                  >
+                    Chọn nhanh nhóm lý do thu hồi theo quy chế:
+                  </Text>
+                  <Space wrap size={[8, 8]}>
+                    {REVOKE_REASON_PRESETS.map((preset) => {
+                      const active = revokeReason.trim() === preset.text;
+                      return (
+                        <Button
+                          key={preset.key}
+                          type={active ? "primary" : "default"}
+                          danger={active}
+                          ghost={active}
+                          style={{ borderRadius: 999 }}
+                          disabled={revoking}
+                          onClick={() => setRevokeReason(preset.text)}
+                        >
+                          {preset.label}
+                        </Button>
+                      );
+                    })}
+                  </Space>
+                </div>
+
+                <div className="mb-4">
+                  <div className="text-sm font-semibold mb-1.5">
+                    1. Lý do thu hồi văn bằng{" "}
+                    <span className="text-red-500">*</span>
+                  </div>
+                  <Input.TextArea
+                    rows={4}
+                    maxLength={1200}
+                    showCount
+                    disabled={revoking}
+                    style={{ fontSize: 14 }}
+                    placeholder="Chọn nhóm lý do phía trên hoặc mô tả cụ thể sai phạm / lý do thu hồi..."
+                    value={revokeReason}
+                    onChange={(e) => setRevokeReason(e.target.value)}
+                  />
+                </div>
+
+                <div className="mb-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <span className="text-sm font-semibold">
+                      2. Căn cứ pháp lý (Số, ngày Quyết định thu hồi){" "}
+                      <span className="text-red-500">*</span>
+                    </span>
+                    <Button
+                      type="link"
+                      size="small"
+                      style={{ padding: 0, height: "auto", fontSize: 13 }}
+                      disabled={revoking}
+                      onClick={() =>
+                        setRevokeBasis(
+                          `Quyết định số .../QĐ-ĐHTL ngày ${todayVietnameseDate()} của Hiệu trưởng Trường Đại học Thủy Lợi về việc thu hồi và hủy bỏ văn bằng${revokeRecord.soHieu ? ` số ${revokeRecord.soHieu}` : ""}`,
+                        )
+                      }
+                    >
+                      Chèn mẫu QĐ thu hồi
+                    </Button>
+                  </div>
+                  <Input.TextArea
+                    rows={2}
+                    maxLength={600}
+                    disabled={revoking}
+                    style={{ fontSize: 14 }}
+                    placeholder={`Ví dụ: Quyết định số .../QĐ-ĐHTL ngày ${todayVietnameseDate()} về việc thu hồi văn bằng`}
+                    value={revokeBasis}
+                    onChange={(e) => setRevokeBasis(e.target.value)}
+                  />
+                </div>
+
+                {(revokeRecord.soHieu || revokeRecord.mssv) && (
+                  <div
+                    className="p-3.5 rounded-xl"
+                    style={{
+                      background: "#fff5f5",
+                      border: "1px solid #fecaca",
+                    }}
+                  >
+                    <div className="text-sm font-medium text-red-900 mb-2">
+                      3. Xác nhận chống thao tác nhầm — nhập đúng{" "}
+                      {revokeRecord.soHieu ? "Số hiệu văn bằng" : "MSSV"}{" "}
+                      <Text code strong style={{ fontSize: 13.5 }}>
+                        {revokeRecord.soHieu || revokeRecord.mssv}
+                      </Text>{" "}
+                      để mở khóa:
+                    </div>
+                    <Input
+                      size="large"
+                      disabled={revoking}
+                      placeholder={`Nhập chính xác: ${revokeRecord.soHieu || revokeRecord.mssv}`}
+                      value={revokeConfirmCode}
+                      onChange={(e) => setRevokeConfirmCode(e.target.value)}
+                    />
+                  </div>
+                )}
+              </Col>
+            </Row>
           </div>
         )}
       </Modal>
