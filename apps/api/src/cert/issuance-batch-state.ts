@@ -4,6 +4,7 @@ import {
 } from '../database/diploma-projection';
 import { reviewedDiplomaErrors } from './reviewed-diploma';
 import { diplomaPayload, payloadHash } from '../database/diploma-hash';
+import { todayDateOnly } from '../database/data-utils';
 
 export function issuanceReviewToken(record: DiplomaWithRelations) {
   return payloadHash({
@@ -56,7 +57,7 @@ export function issuanceBatchRow(
     if (!record.graduation.decision?.signedOn)
       errors.push('Quyết định chưa ghi ngày ký');
     const birthDate = record.graduation.student.dateOfBirth;
-    const now = new Date();
+    const now = todayDateOnly();
     if (
       !birthDate ||
       birthDate > now ||

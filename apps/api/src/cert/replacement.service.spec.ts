@@ -12,7 +12,11 @@ import {
   type DiplomaWithRelations,
 } from '../database/diploma-projection';
 import { diplomaPayload } from '../database/diploma-hash';
-import { jsonData } from '../database/data-utils';
+import {
+  jsonData,
+  parseDateOnly,
+  todayDateOnly,
+} from '../database/data-utils';
 import { replacementErrors } from './replacement-state';
 
 const actor = {
@@ -170,5 +174,12 @@ describe('replacement diploma safeguards', () => {
       expect(
         (await validate(plainToInstance(ReplacementQueryDto, invalid))).length,
       ).toBeGreaterThan(0);
+  });
+  it('accepts same-day Vietnam issue dates between 00:00 and 07:00 UTC+7', () => {
+    const afterMidnightVietnam = new Date('2026-12-17T18:32:00.000Z');
+    const vnToday = todayDateOnly(afterMidnightVietnam);
+    expect(vnToday.toISOString()).toBe('2026-12-18T00:00:00.000Z');
+    expect(parseDateOnly('2026-12-18')! > vnToday).toBe(false);
+    expect(parseDateOnly('2026-12-19')! > vnToday).toBe(true);
   });
 });

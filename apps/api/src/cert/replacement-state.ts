@@ -5,7 +5,11 @@ import {
   diplomaProjection,
   type DiplomaWithRelations,
 } from '../database/diploma-projection';
-import { classificationFrom, jsonData } from '../database/data-utils';
+import {
+  classificationFrom,
+  jsonData,
+  todayDateOnly,
+} from '../database/data-utils';
 import { payloadHash } from '../database/diploma-hash';
 import { replacementData } from '../database/replacement-data';
 import type { Prisma } from '../generated/prisma/client';
@@ -15,6 +19,7 @@ export function replacementErrors(record: DiplomaWithRelations): string[] {
   const view = diplomaProjection(record);
   const errors = [...view.printWarnings];
   const dob = view.dob ? new Date(view.dob) : null;
+  const today = todayDateOnly();
   if (!data?.reason?.trim() || !data.basis?.trim())
     errors.push('Thiếu lý do và căn cứ thay thế');
   if (
@@ -22,14 +27,14 @@ export function replacementErrors(record: DiplomaWithRelations): string[] {
     !dob ||
     !Number.isFinite(dob.getTime()) ||
     dob.getUTCFullYear() < 1900 ||
-    dob > new Date() ||
+    dob > today ||
     dob.getUTCFullYear() >= view.namTotNghiep
   )
     errors.push('Họ tên hoặc ngày sinh không hợp lệ');
   if (
     !Number.isInteger(view.namTotNghiep) ||
     view.namTotNghiep < 1900 ||
-    view.namTotNghiep > new Date().getUTCFullYear()
+    view.namTotNghiep > today.getUTCFullYear()
   )
     errors.push('Năm tốt nghiệp không hợp lệ');
   if (!view.grade || !classificationFrom(view.grade))
@@ -41,7 +46,7 @@ export function replacementErrors(record: DiplomaWithRelations): string[] {
     errors.push('Điểm không phù hợp thang điểm');
   if (
     !record.issuedOn ||
-    record.issuedOn > new Date() ||
+    record.issuedOn > today ||
     record.issuedOn.getUTCFullYear() < view.namTotNghiep ||
     (dob && record.issuedOn < dob)
   )

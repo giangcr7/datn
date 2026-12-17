@@ -2,12 +2,13 @@ import {
   diplomaProjection,
   DiplomaWithRelations,
 } from '../database/diploma-projection';
+import { todayDateOnly } from '../database/data-utils';
 
 export function reviewedDiplomaErrors(diploma: DiplomaWithRelations): string[] {
   const errors: string[] = [];
   const graduation = diploma.graduation;
   const birthDate = graduation.student.dateOfBirth;
-  const now = new Date();
+  const now = todayDateOnly();
   if (!diploma.issuedOn)
     errors.push('Cần xác nhận ngày cấp trước khi gửi yêu cầu');
   if (graduation.sourceRow?.status !== 'IMPORTED')

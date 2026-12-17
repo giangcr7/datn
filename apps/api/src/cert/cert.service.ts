@@ -20,6 +20,7 @@ import {
   normalizeText,
   pagination,
   parseDateOnly,
+  todayDateOnly,
 } from '../database/data-utils';
 import {
   diplomaInclude,
@@ -195,12 +196,13 @@ export class CertService {
       ? parseDateOnly(body.dob)
       : existingStudent?.dateOfBirth;
     const issuedOn = parseDateOnly(body.issueDate);
+    const today = todayDateOnly();
     if (
       !birthDate ||
-      birthDate > new Date() ||
+      birthDate > today ||
       birthDate.getUTCFullYear() >= year ||
       !issuedOn ||
-      issuedOn > new Date() ||
+      issuedOn > today ||
       issuedOn < birthDate ||
       issuedOn.getUTCFullYear() < year
     )
@@ -515,7 +517,10 @@ export class CertService {
       throw new BadRequestException('Loại bằng không hợp lệ');
     const issuedOn =
       body.issueDate === undefined ? undefined : parseDateOnly(body.issueDate);
-    if (body.issueDate !== undefined && (!issuedOn || issuedOn > new Date()))
+    if (
+      body.issueDate !== undefined &&
+      (!issuedOn || issuedOn > todayDateOnly())
+    )
       throw new BadRequestException(
         'Ngày cấp phải hợp lệ và không ở tương lai',
       );
@@ -879,7 +884,7 @@ export class CertService {
           !birthDate ||
           (diploma.issuedOn &&
             (diploma.issuedOn < birthDate ||
-              diploma.issuedOn > new Date() ||
+              diploma.issuedOn > todayDateOnly() ||
               diploma.issuedOn.getUTCFullYear() <
                 diploma.graduation.graduationYear))
         )
@@ -1212,7 +1217,7 @@ export class CertService {
         'Cần nhập MSSV, số hiệu hoặc số vào sổ, kèm họ tên và ngày sinh',
       );
     const birthDate = parseDateOnly(query.dob);
-    if (!birthDate || birthDate > new Date())
+    if (!birthDate || birthDate > todayDateOnly())
       throw new BadRequestException('Ngày sinh không hợp lệ');
     return this.database.$transaction(
       async (transaction) => {

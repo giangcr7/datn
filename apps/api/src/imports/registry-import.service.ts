@@ -15,6 +15,7 @@ import {
   normalizeText,
   pagination,
   parseDateOnly,
+  todayDateOnly,
 } from '../database/data-utils';
 import {
   AcademicInput,
@@ -768,7 +769,7 @@ export class RegistryImportService {
         if (
           corrections.issuedOn !== undefined &&
           (!issuedOn ||
-            issuedOn > new Date() ||
+            issuedOn > todayDateOnly() ||
             diplomas.some(
               (diploma) =>
                 !diploma.graduation.student.dateOfBirth ||

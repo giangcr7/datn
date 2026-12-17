@@ -9,7 +9,11 @@ import {
 import { createHash, randomUUID } from 'node:crypto';
 import type { AuthActor } from '../auth/auth-actor';
 import { DatabaseService } from '../database/database.service';
-import { jsonData, parseDateOnly } from '../database/data-utils';
+import {
+  jsonData,
+  parseDateOnly,
+  todayDateOnly,
+} from '../database/data-utils';
 import { Prisma } from '../generated/prisma/client';
 import { DocumentStorageService } from '../storage/document-storage.service';
 import {
@@ -454,7 +458,7 @@ export class ChangeRequestService {
               !date ||
               date.toISOString().slice(0, 10) !== value ||
               date.getUTCFullYear() < 1900 ||
-              date > new Date()
+              date > todayDateOnly()
             )
               throw new BadRequestException(
                 'Ngày sinh phải hợp lệ, dạng YYYY-MM-DD',

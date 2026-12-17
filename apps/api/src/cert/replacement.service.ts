@@ -18,6 +18,7 @@ import {
   normalizeText,
   pagination,
   parseDateOnly,
+  todayDateOnly,
 } from '../database/data-utils';
 import { DIPLOMA_PRINT_TEMPLATE } from '../database/diploma-print-data';
 import { replacementData } from '../database/replacement-data';
@@ -229,16 +230,17 @@ export class ReplacementService {
     const certificateNo = normalizeText(body.soHieu);
     const registryNo = normalizeText(body.soVaoSo);
     const issuedOn = parseDateOnly(body.issueDate);
-    if (
-      !basis ||
-      basis.length > 2000 ||
-      !certificateNo ||
-      !registryNo ||
-      !issuedOn ||
-      issuedOn > new Date()
-    )
+    if (!basis || basis.length > 2000)
       throw new BadRequestException(
-        'Cần căn cứ thay thế, số hiệu/số vào sổ mới và ngày cấp hợp lệ',
+        'Vui lòng nhập căn cứ pháp lý phát hành thay thế (tối đa 2.000 ký tự)',
+      );
+    if (!certificateNo || !registryNo)
+      throw new BadRequestException(
+        'Vui lòng nhập đầy đủ số hiệu mới và số vào sổ mới',
+      );
+    if (!issuedOn || issuedOn > todayDateOnly())
+      throw new BadRequestException(
+        'Ngày cấp văn bằng thay thế không hợp lệ hoặc đang ở tương lai',
       );
     try {
       return await this.database.$transaction(async (transaction) => {

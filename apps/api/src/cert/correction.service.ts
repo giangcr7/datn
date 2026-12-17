@@ -19,6 +19,7 @@ import {
   normalizeText,
   pagination,
   parseDateOnly,
+  todayDateOnly,
 } from '../database/data-utils';
 import { DIPLOMA_PRINT_TEMPLATE } from '../database/diploma-print-data';
 import { Prisma } from '../generated/prisma/client';
@@ -43,7 +44,7 @@ function correctionErrors(record: DiplomaWithRelations) {
   const projection = diplomaProjection(record);
   const graduation = record.graduation;
   const birthDate = graduation.student.dateOfBirth;
-  const now = new Date();
+  const now = todayDateOnly();
   const errors = graduation.sourceRow ? reviewedDiplomaErrors(record) : [];
   if (!graduation.classification) errors.push('Chưa xác nhận xếp loại');
   if (
@@ -359,6 +360,7 @@ export class CorrectionService {
         const dob = parseDateOnly(body.dob);
         const issuedOn = parseDateOnly(body.issueDate);
         const classification = classificationFrom(body.grade);
+        const today = todayDateOnly();
         if (
           !fullName ||
           !classification ||
@@ -366,11 +368,11 @@ export class CorrectionService {
           !issuedOn ||
           !Number.isInteger(body.namTotNghiep) ||
           body.namTotNghiep < 1900 ||
-          body.namTotNghiep > new Date().getUTCFullYear() ||
-          dob > new Date() ||
+          body.namTotNghiep > today.getUTCFullYear() ||
+          dob > today ||
           dob.getUTCFullYear() >= body.namTotNghiep ||
           issuedOn < dob ||
-          issuedOn > new Date() ||
+          issuedOn > today ||
           issuedOn.getUTCFullYear() < body.namTotNghiep
         )
           throw new BadRequestException(
