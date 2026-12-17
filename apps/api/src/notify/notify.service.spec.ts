@@ -69,6 +69,8 @@ describe('NotifyService email transport', () => {
 
     expect(sendMail).toHaveBeenCalledWith(
       expect.objectContaining({
+        subject:
+          '[Trường ĐH Thủy Lợi] Thông báo cấp tài khoản Cổng thông tin văn bằng sinh viên',
         html: expect.stringContaining('font-family:Roboto,Arial,sans-serif'),
         attachments: [
           expect.objectContaining({
@@ -78,6 +80,14 @@ describe('NotifyService email transport', () => {
         ],
       }),
     );
+    const calls = sendMail.mock.calls as Array<
+      [{ subject: string; html: string; text: string }]
+    >;
+    const sentArgs = calls[0][0];
+    expect(sentArgs.subject).not.toMatch(/DiplomaChain/i);
+    expect(sentArgs.html).not.toMatch(/DiplomaChain/i);
+    expect(sentArgs.text).not.toMatch(/DiplomaChain/i);
+    expect(sentArgs.html).toContain('Trường Đại học Thủy Lợi');
   });
 
   it('removes display spaces from a Gmail app password', async () => {
