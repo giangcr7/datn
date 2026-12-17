@@ -269,7 +269,10 @@ function formatSourceLabel(source: string) {
   return "Hậu kiểm quy tắc & Thống kê";
 }
 
-function deepLinkForAlert(item: AlertItem): { href: string; label: string } {
+function deepLinkForAlert(
+  item: AlertItem,
+  isAdmin = false,
+): { href: string; label: string } {
   const search = encodeURIComponent(
     item.diploma?.certificateNo || item.diplomaId,
   );
@@ -278,6 +281,8 @@ function deepLinkForAlert(item: AlertItem): { href: string; label: string } {
     return { href: "/explorer", label: "Mở Đối chiếu Blockchain" };
   if (target === "activity")
     return { href: "/activity", label: "Mở Nhật ký hoạt động" };
+  if (isAdmin)
+    return { href: "/explorer", label: "Mở Giám sát Blockchain" };
   if (target === "pending")
     return { href: "/pending", label: "Mở Hồ sơ chờ xử lý" };
   return {
@@ -333,7 +338,11 @@ function exportAnomaliesCsv(items: AlertItem[]) {
   URL.revokeObjectURL(url);
 }
 
-export default function AnomaliesClient() {
+export default function AnomaliesClient({
+  isAdmin = false,
+}: {
+  isAdmin?: boolean;
+}) {
   const [resolved, setResolved] = useState(false);
   const [severity, setSeverity] = useState<string | undefined>();
   const [category, setCategory] = useState<AnomalyCategory | undefined>();
@@ -1722,7 +1731,7 @@ export default function AnomaliesClient() {
                 </Button>
               )}
               {(() => {
-                const action = deepLinkForAlert(selected);
+                const action = deepLinkForAlert(selected, isAdmin);
                 return (
                   <Link href={action.href}>
                     <Button>{action.label}</Button>

@@ -30,25 +30,25 @@ export class CatalogController {
   ) {}
 
   @Get('programs')
-  @Roles('admin', 'university')
+  @Roles('university')
   list(@Req() req: { user: AuthActor }) {
     return this.service.list(req.user);
   }
 
   @Get('diploma-types/active')
-  @Roles('admin', 'university')
+  @Roles('university')
   activeDiplomaTypes(@Req() req: { user: AuthActor }) {
     return this.service.listActiveDiplomaTypes(req.user);
   }
 
   @Get('diploma-types')
-  @Roles('admin', 'university')
+  @Roles('university')
   diplomaTypes(@Req() req: { user: AuthActor }) {
     return this.service.listDiplomaTypes(req.user);
   }
 
   @Post('diploma-types')
-  @Roles('admin', 'university')
+  @Roles('university')
   createDiplomaType(
     @Body() body: SaveDiplomaTypeDto,
     @Req() req: { user: AuthActor },
@@ -57,7 +57,7 @@ export class CatalogController {
   }
 
   @Patch('diploma-types/:id')
-  @Roles('admin', 'university')
+  @Roles('university')
   updateDiplomaType(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() body: SaveDiplomaTypeDto,
@@ -67,13 +67,13 @@ export class CatalogController {
   }
 
   @Post('programs')
-  @Roles('admin', 'university')
+  @Roles('university')
   create(@Body() body: SaveProgramDto, @Req() req: { user: AuthActor }) {
     return this.service.save(body, req.user);
   }
 
   @Patch('programs/:id')
-  @Roles('admin', 'university')
+  @Roles('university')
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() body: SaveProgramDto,

@@ -78,6 +78,7 @@ describe('diploma register', () => {
   });
 
   it.each([
+    { role: 'admin' },
     { role: 'student' },
     { role: 'employer' },
     { isHeadquarters: false },
@@ -154,7 +155,7 @@ describe('diploma register', () => {
     expect(database.$transaction).not.toHaveBeenCalled();
   });
 
-  it.each(['university', 'admin'] as const)(
+  it.each(['university'] as const)(
     'reads count and entries from one stable snapshot for %s',
     async (role) => {
       const transaction = {

@@ -38,13 +38,10 @@ export class ReportsService {
   private authorize(actor: AuthActor, query: RegisterQueryDto) {
     if (
       !actor?.institutionId ||
-      !(
-        actor.role === 'admin' ||
-        (actor.role === 'university' &&
-          actor.isHeadquarters &&
-          actor.canApproveDiplomas &&
-          actor.campusId)
-      )
+      actor.role !== 'university' ||
+      !actor.isHeadquarters ||
+      !actor.canApproveDiplomas ||
+      !actor.campusId
     )
       throw new ForbiddenException('Không có quyền xem báo cáo nhà trường');
     if (query.issuedFrom && query.issuedTo && query.issuedFrom > query.issuedTo)

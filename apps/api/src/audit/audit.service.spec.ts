@@ -415,4 +415,52 @@ describe('audit isolation and durability', () => {
       }),
     );
   });
+
+  it('allows both admin and headquarters university approver to export CSV audit logs', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        createdAt: new Date('2026-12-01T08:00:00Z'),
+        actorEmail: 'officer@tlu.edu.vn',
+        action: 'APPROVE_CERT',
+        target: 'cert-1',
+        result: 'SUCCESS',
+        ip: '192.0.2.1',
+        errorMessage: null,
+      },
+    ]);
+    const create = jest.fn().mockResolvedValue({});
+    const service = new AuditService({
+      auditLog: { findMany, create },
+    } as unknown as DatabaseService);
+
+    for (const reader of [
+      {
+        ...actor,
+        id: '00000000-0000-0000-0000-000000000001',
+        email: 'admin@tlu.edu.vn',
+      } as AuthActor,
+      {
+        ...actor,
+        id: '00000000-0000-0000-0000-000000000002',
+        email: 'officer@tlu.edu.vn',
+        role: 'university',
+        isHeadquarters: true,
+        canApproveDiplomas: true,
+      } as AuthActor,
+    ]) {
+      const exported = await service.exportCsv(reader, {
+        result: 'SUCCESS',
+        search: 'officer',
+      });
+      expect(exported.filename).toMatch(/^NhatKyKiemToan_\d{4}-\d{2}-\d{2}\.csv$/);
+      expect(exported.data.toString('utf8')).toContain('APPROVE_CERT');
+    }
+
+    await expect(
+      service.exportCsv({
+        ...actor,
+        role: 'student',
+      } as AuthActor),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
 });

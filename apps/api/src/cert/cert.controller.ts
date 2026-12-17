@@ -46,7 +46,7 @@ export class CertController {
   constructor(private readonly certService: CertService) {}
   @Get('register')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'university')
+  @Roles('university')
   @ApiBearerAuth()
   @SkipThrottle()
   register(@Query() query: RegisterQueryDto, @Req() req: Request) {
@@ -54,7 +54,7 @@ export class CertController {
   }
   @Get('register/suggestions')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'university')
+  @Roles('university')
   @ApiBearerAuth()
   @Header('Cache-Control', 'private, no-store')
   @Throttle({ medium: { ttl: 60000, limit: 120 } })
@@ -235,7 +235,7 @@ export class CertController {
   }
   @Get('pending')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'university')
+  @Roles('university')
   @ApiBearerAuth()
   @SkipThrottle()
   findPending(
@@ -270,7 +270,7 @@ export class CertController {
   }
   @Get('statistics')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'university', 'student')
+  @Roles('university', 'student')
   @ApiBearerAuth()
   @SkipThrottle()
   statistics(@Req() req: Request) {
@@ -278,7 +278,7 @@ export class CertController {
   }
   @Get('student/:mssv')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'university', 'student')
+  @Roles('university', 'student')
   @ApiBearerAuth()
   findByMssv(@Param('mssv') mssv: string, @Req() req: Request) {
     return this.certService.findByMssv(mssv, (req as any).user);
@@ -293,7 +293,7 @@ export class CertController {
 
   @Get(':uuid/pdf')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'university', 'student')
+  @Roles('university', 'student')
   @ApiBearerAuth()
   async downloadPdf(
     @Param('uuid') uuid: string,
@@ -325,21 +325,21 @@ export class CertController {
 
   @Get(':uuid')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'university', 'student')
+  @Roles('university', 'student')
   @ApiBearerAuth()
   findOne(@Param('uuid') uuid: string, @Req() req: Request) {
     return this.certService.findOne(uuid, (req as any).user);
   }
   @Get(':uuid/history')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'university')
+  @Roles('university')
   @ApiBearerAuth()
   history(@Param('uuid') uuid: string, @Req() req: Request) {
     return this.certService.history(uuid, (req as any).user);
   }
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'university', 'student')
+  @Roles('university', 'student')
   @ApiBearerAuth()
   @SkipThrottle()
   findAll(

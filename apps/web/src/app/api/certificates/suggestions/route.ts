@@ -15,11 +15,7 @@ export async function GET(request: Request) {
       { success: false, error: "Chưa đăng nhập" },
       { status: 401, headers },
     );
-  if (
-    !["admin", "approver"].includes(
-      getWorkspaceKind(session?.user as WorkspaceUser),
-    )
-  )
+  if (getWorkspaceKind(session?.user as WorkspaceUser) !== "approver")
     return NextResponse.json(
       { success: false, error: "Không có quyền tra cứu sổ văn bằng" },
       { status: 403, headers },

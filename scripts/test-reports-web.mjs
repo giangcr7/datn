@@ -213,9 +213,9 @@ try {
     );
   }
   check(
-    "admin may read scoped reports",
+    "admin is blocked from diploma reports",
     (await request("/api/reports/overview", await cookie({ role: "admin" })))
-      .ok,
+      .status === 403,
   );
   check(
     "unknown report action is not proxied",

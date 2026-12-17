@@ -20,7 +20,7 @@ export async function GET(
       { error: "Chưa đăng nhập" },
       { status: 401, headers },
     );
-  if (!["admin", "approver"].includes(getWorkspaceKind(session.user)))
+  if (getWorkspaceKind(session.user) !== "approver")
     return NextResponse.json(
       { error: "Không có quyền xem báo cáo nhà trường" },
       { status: 403, headers },

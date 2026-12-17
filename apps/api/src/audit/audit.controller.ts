@@ -65,7 +65,6 @@ export class AuditController {
   }
 
   @Get('export')
-  @Roles('admin')
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   async exportCsv(

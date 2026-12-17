@@ -13,11 +13,7 @@ export async function GET(req: Request) {
       { success: false, error: "Chưa đăng nhập" },
       { status: 401 },
     );
-  if (
-    !["admin", "approver"].includes(
-      getWorkspaceKind(session?.user as WorkspaceUser),
-    )
-  )
+  if (getWorkspaceKind(session?.user as WorkspaceUser) !== "approver")
     return NextResponse.json(
       { success: false, error: "Không có quyền xem sổ văn bằng" },
       { status: 403 },

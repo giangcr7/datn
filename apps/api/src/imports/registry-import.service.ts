@@ -97,10 +97,9 @@ export class RegistryImportService {
   ) {}
   private staff(actor: AuthActor) {
     if (
-      actor.role !== 'admin' &&
-      (actor.role !== 'university' ||
-        !actor.canApproveDiplomas ||
-        !actor.isHeadquarters)
+      actor.role !== 'university' ||
+      !actor.canApproveDiplomas ||
+      !actor.isHeadquarters
     )
       throw new ForbiddenException(
         'Chỉ cán bộ được cấp quyền tại cơ sở chính được rà soát sổ gốc',
@@ -109,7 +108,7 @@ export class RegistryImportService {
   private scope(actor: AuthActor): Prisma.ImportBatchWhereInput {
     return {
       institutionId: actor.institutionId,
-      ...(actor.role === 'admin' ? {} : { campusId: actor.campusId }),
+      campusId: actor.campusId,
     };
   }
   private async assertPrintCatalog(actor: AuthActor) {

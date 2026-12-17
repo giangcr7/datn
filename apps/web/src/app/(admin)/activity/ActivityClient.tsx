@@ -864,7 +864,7 @@ export default function ActivityClient() {
           >
             Làm mới
           </Button>
-          <Tooltip title="Chỉ Quản trị viên có quyền xuất file CSV kiểm toán">
+          <Tooltip title="Xuất nhật ký hoạt động theo bộ lọc hiện tại ra tệp CSV">
             <Button
               icon={<DownloadOutlined />}
               onClick={async () => {
@@ -881,6 +881,10 @@ export default function ActivityClient() {
                     }
                   }
                   if (filters.result) params.set("result", filters.result);
+                  if (filters.search.trim())
+                    params.set("search", filters.search.trim());
+                  if (filters.from) params.set("from", filters.from);
+                  if (filters.to) params.set("to", filters.to);
                   const res = await fetch(
                     `/api/activity/export${params.toString() ? `?${params.toString()}` : ""}`,
                     { cache: "no-store" },
@@ -888,8 +892,7 @@ export default function ActivityClient() {
                   if (!res.ok) {
                     const errData = await res.json().catch(() => ({}));
                     throw new Error(
-                      errData.error ||
-                        "Chỉ Quản trị viên được xuất nhật ký CSV",
+                      errData.error || "Không thể xuất nhật ký hoạt động CSV",
                     );
                   }
                   const blob = await res.blob();

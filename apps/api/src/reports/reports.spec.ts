@@ -89,6 +89,7 @@ describe('reports', () => {
     ).toBeGreaterThan(0);
   });
   it.each([
+    { role: 'admin' },
     { role: 'student' },
     { role: 'employer' },
     { institutionId: '' },
@@ -119,7 +120,7 @@ describe('reports', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(database.$transaction).not.toHaveBeenCalled();
   });
-  it.each(['university', 'admin'] as const)(
+  it.each(['university'] as const)(
     'reads a scoped consistent summary for %s',
     async (role) => {
       const { database, transaction, service } = setup();

@@ -24,16 +24,21 @@ import {
 import {
   AreaChartOutlined,
   ArrowRightOutlined,
+  AuditOutlined,
   BarChartOutlined,
+  BlockOutlined,
   CalendarOutlined,
   FileTextOutlined,
   FolderOpenOutlined,
   FundProjectionScreenOutlined,
+  LockOutlined,
   PieChartOutlined,
   ReloadOutlined,
   RiseOutlined,
   SafetyCertificateOutlined,
+  SafetyOutlined,
   TeamOutlined,
+  UserSwitchOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
 import {
@@ -123,8 +128,15 @@ export default function DashboardClient({
     openTotal: number;
     affectedDiplomas: number;
   } | null>(null);
+  const [adminSecurity, setAdminSecurity] = useState<{
+    failedLogins: number;
+    rateLimitedRequests: number;
+    openAlerts: number;
+  } | null>(null);
+  const [adminReloadTick, setAdminReloadTick] = useState(0);
 
   const workspace = getWorkspace(user);
+  const isAdmin = workspace.kind === "admin";
   const approver = workspace.kind === "approver";
   const data = initialOverview;
   const stats = data?.summary;
@@ -149,10 +161,253 @@ export default function DashboardClient({
         }
       })
       .catch(() => {});
+    if (isAdmin) {
+      fetch("/api/activity/security", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((payload) => {
+          if (active && payload) {
+            const openAlerts = Array.isArray(payload.alerts)
+              ? payload.alerts.filter(
+                  (a: { status?: string }) =>
+                    !a.status ||
+                    a.status === "OPEN" ||
+                    a.status === "ACKNOWLEDGED",
+                ).length
+              : 0;
+            setAdminSecurity({
+              failedLogins: payload.failedLogins ?? 0,
+              rateLimitedRequests: payload.rateLimitedRequests ?? 0,
+              openAlerts,
+            });
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAdmin, adminReloadTick]);
+
+  if (isAdmin) {
+    const adminModules = [
+      {
+        href: "/users",
+        title: "Tài khoản & Phân quyền",
+        desc: "Cấp phát tài khoản cán bộ, khóa/mở khóa, quản lý phiên đăng nhập và tách biệt nhiệm vụ.",
+        color: "#722ed1",
+        bg: "#f3e8ff",
+        icon: <UserSwitchOutlined />,
+      },
+      {
+        href: "/explorer",
+        title: "Giám sát Blockchain",
+        desc: "Theo dõi khối Hyperledger Fabric, hàng đợi đồng bộ Outbox và xử lý giao dịch treo.",
+        color: "#0057d9",
+        bg: "#eaf2ff",
+        icon: <BlockOutlined />,
+      },
+      {
+        href: "/activity",
+        title: "Nhật ký & An ninh",
+        desc: "Giám sát đăng nhập bất thường, thiết bị đang hoạt động và xuất nhật ký kiểm toán CSV.",
+        color: "#0284c7",
+        bg: "#e0f2fe",
+        icon: <AuditOutlined />,
+      },
+      {
+        href: "/anomalies",
+        title: "Hậu kiểm & Toàn vẹn",
+        desc: "Đối chiếu chống sửa lén PostgreSQL–Fabric, cảnh báo hành vi và hạn chứng thư số PKI.",
+        color: "#10b981",
+        bg: "#ecfdf5",
+        icon: <SafetyOutlined />,
+      },
+    ];
+
+    const securityCards = [
+      {
+        label: "Điểm toàn vẹn hệ thống",
+        value: aiSummary ? `${aiSummary.healthScore}/100` : "—",
+        sub:
+          aiSummary && aiSummary.openTotal > 0
+            ? `${aiSummary.openTotal} cảnh báo hậu kiểm đang mở`
+            : "Đồng bộ DB–Fabric ổn định",
+        pct: aiSummary?.healthScore ?? 100,
+        color:
+          (aiSummary?.healthScore ?? 100) >= 85
+            ? "#10b981"
+            : (aiSummary?.healthScore ?? 100) >= 65
+              ? "#f59e0b"
+              : "#ef4444",
+        bg: "#ecfdf5",
+        icon: <SafetyCertificateOutlined />,
+      },
+      {
+        label: "Cảnh báo mức cao / nghiêm trọng",
+        value: aiSummary
+          ? (aiSummary.critical + aiSummary.high).toLocaleString("vi-VN")
+          : "—",
+        sub: aiSummary
+          ? `${aiSummary.critical} Critical · ${aiSummary.high} High`
+          : "Đang tải hậu kiểm",
+        pct:
+          aiSummary && aiSummary.critical + aiSummary.high > 0
+            ? Math.min(100, (aiSummary.critical + aiSummary.high) * 20)
+            : 0,
+        color:
+          aiSummary && aiSummary.critical > 0
+            ? "#ef4444"
+            : aiSummary && aiSummary.high > 0
+              ? "#f59e0b"
+              : "#10b981",
+        bg:
+          aiSummary && aiSummary.critical + aiSummary.high > 0
+            ? "#fef2f2"
+            : "#ecfdf5",
+        icon: <WarningOutlined />,
+      },
+      {
+        label: "Đăng nhập thất bại (24 giờ)",
+        value: adminSecurity
+          ? adminSecurity.failedLogins.toLocaleString("vi-VN")
+          : "—",
+        sub: adminSecurity
+          ? `${adminSecurity.openAlerts} cảnh báo dò mật khẩu đang mở`
+          : "Đang tải an ninh",
+        pct: adminSecurity
+          ? Math.min(100, adminSecurity.failedLogins * 10)
+          : 0,
+        color:
+          adminSecurity && adminSecurity.openAlerts > 0 ? "#ef4444" : "#0057d9",
+        bg: "#eaf2ff",
+        icon: <LockOutlined />,
+      },
+      {
+        label: "Yêu cầu bị chặn tần suất (24 giờ)",
+        value: adminSecurity
+          ? adminSecurity.rateLimitedRequests.toLocaleString("vi-VN")
+          : "—",
+        sub: "Bảo vệ chống quét tự động (Rate Limit)",
+        pct: adminSecurity
+          ? Math.min(100, adminSecurity.rateLimitedRequests * 15)
+          : 0,
+        color: "#722ed1",
+        bg: "#f3e8ff",
+        icon: <SafetyOutlined />,
+      },
+    ];
+
+    return (
+      <div className="workspace-page">
+        <div className={styles.heroBar}>
+          <div>
+            <PageTitle>Tổng quan quản trị hệ thống</PageTitle>
+            <div className={styles.heroMeta}>
+              <span className={styles.liveDot} aria-hidden="true" />
+              <span>
+                Giám sát hạ tầng, tài khoản, an ninh & Blockchain · Tách biệt dữ
+                liệu học vụ (ISO/IEC 27001)
+              </span>
+            </div>
+          </div>
+          <Button
+            type="primary"
+            ghost
+            icon={<ReloadOutlined />}
+            loading={refreshing}
+            onClick={() => {
+              setAdminReloadTick((v) => v + 1);
+              startRefresh(() => router.refresh());
+            }}
+          >
+            Làm mới
+          </Button>
+        </div>
+
+        <Row gutter={[16, 16]} className="mb-5">
+          {securityCards.map((item) => (
+            <Col xs={24} sm={12} xl={6} key={item.label}>
+              <Card
+                className={styles.kpiCard}
+                styles={{ body: { padding: 18 } }}
+              >
+                <div className={styles.kpiTop}>
+                  <div>
+                    <span className={styles.kpiLabel}>{item.label}</span>
+                    <div className={styles.kpiValue}>{item.value}</div>
+                  </div>
+                  <span
+                    className={styles.kpiIcon}
+                    style={{ background: item.bg, color: item.color }}
+                    aria-hidden="true"
+                  >
+                    {item.icon}
+                  </span>
+                </div>
+                <div className={styles.kpiFooter}>
+                  <div className={styles.kpiTrack}>
+                    <div
+                      className={styles.kpiFill}
+                      style={{ width: `${item.pct}%`, background: item.color }}
+                    />
+                  </div>
+                  <span className={styles.kpiSub}>{item.sub}</span>
+                </div>
+              </Card>
+            </Col>
+          ))}
+        </Row>
+
+        <SystemHealthPkiPanel isAdmin key={adminReloadTick} />
+
+        <Row gutter={[16, 16]} className="mb-5">
+          {adminModules.map((mod) => (
+            <Col xs={24} sm={12} xl={6} key={mod.href}>
+              <Link href={mod.href} style={{ display: "block", height: "100%" }}>
+                <Card
+                  hoverable
+                  className={styles.chartCard}
+                  style={{ height: "100%" }}
+                  styles={{ body: { padding: 18 } }}
+                >
+                  <Space
+                    direction="vertical"
+                    size={10}
+                    style={{ width: "100%" }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                      }}
+                    >
+                      <span
+                        className={styles.kpiIcon}
+                        style={{ background: mod.bg, color: mod.color }}
+                      >
+                        {mod.icon}
+                      </span>
+                      <ArrowRightOutlined style={{ color: "#94a3b8" }} />
+                    </div>
+                    <Text strong style={{ fontSize: 15 }}>
+                      {mod.title}
+                    </Text>
+                    <Text
+                      type="secondary"
+                      style={{ fontSize: 12.5, lineHeight: 1.5 }}
+                    >
+                      {mod.desc}
+                    </Text>
+                  </Space>
+                </Card>
+              </Link>
+            </Col>
+          ))}
+        </Row>
+      </div>
+    );
+  }
 
   const totalRecords = stats?.totalRecords ?? 0;
   const registered = stats?.registered ?? 0;
@@ -332,8 +587,6 @@ export default function DashboardClient({
           }
         />
       )}
-
-      {workspace.kind === "admin" && <SystemHealthPkiPanel isAdmin />}
 
       {/* Row 1: Visual KPI Cards */}
       <Row gutter={[16, 16]} className="mb-5">

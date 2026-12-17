@@ -22,7 +22,7 @@ import { ReportsService } from './reports.service';
 @ApiBearerAuth()
 @Controller('reports')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('admin', 'university')
+@Roles('university')
 export class ReportsController {
   constructor(private readonly service: ReportsService) {}
 

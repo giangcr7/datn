@@ -18,9 +18,9 @@ export async function GET(request: Request) {
       { status: 401, headers },
     );
   }
-  if (getWorkspaceKind(session.user) !== "admin") {
+  if (!["admin", "approver"].includes(getWorkspaceKind(session.user))) {
     return NextResponse.json(
-      { error: "Chỉ Quản trị viên hệ thống được xuất nhật ký kiểm toán" },
+      { error: "Không có quyền xuất nhật ký hoạt động" },
       { status: 403, headers },
     );
   }

@@ -7,6 +7,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { AuthController } from './auth.controller';
+import { AdminUsersService } from './admin-users.service';
 import { AuthService } from './auth.service';
 import { requestRateLimits, trustedProxyRanges } from './rate-limit';
 
@@ -109,6 +110,7 @@ describe('HTTP login rate limit isolation', () => {
           provide: AuthService,
           useValue: { login: jest.fn().mockResolvedValue({ success: true }) },
         },
+        { provide: AdminUsersService, useValue: {} },
         { provide: APP_GUARD, useClass: ThrottlerGuard },
       ],
     }).compile();

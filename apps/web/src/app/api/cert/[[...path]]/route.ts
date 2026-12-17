@@ -12,6 +12,14 @@ async function proxy(req: Request, context: Context) {
       { success: false, error: "Chưa đăng nhập" },
       { status: 401 },
     );
+  if (getWorkspaceKind(session.user) === "admin")
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Quản trị viên hệ thống không truy cập dữ liệu văn bằng cá nhân",
+      },
+      { status: 403 },
+    );
   const segments = (await context.params).path || [];
   if (
     ["corrections", "replacements", "issuance-batches"].includes(segments[0]) &&

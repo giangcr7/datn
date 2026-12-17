@@ -37,8 +37,10 @@ function check(label, actual, expected) {
 const routes = [
   "/dashboard",
   "/diploma-records",
+  "/diploma-records/requests",
   "/catalog",
   "/activity",
+  "/anomalies",
   "/users",
   "/explorer",
   "/students",
@@ -49,13 +51,16 @@ const routes = [
   "/certificates",
   "/student/dashboard",
   "/student/profile",
+  "/student/requests",
 ];
 const expected = {
   hcm: [
     "/dashboard",
     "/diploma-records",
+    "/diploma-records/requests",
     "/catalog",
     "/activity",
+    "/anomalies",
     "/students",
     "/students/import",
     "/import",
@@ -65,8 +70,8 @@ const expected = {
     "/explorer",
   ],
   hanoi: [],
-  admin: ["/dashboard", "/users", "/explorer", "/certificates", "/activity"],
-  student: ["/student/dashboard", "/student/profile"],
+  admin: ["/dashboard", "/users", "/explorer", "/activity", "/anomalies"],
+  student: ["/student/dashboard", "/student/profile", "/student/requests"],
 };
 for (const [name, actor] of Object.entries(actors)) {
   for (const route of routes)
@@ -100,7 +105,7 @@ for (const [name, actor] of Object.entries(actors)) {
     check(
       name + " sharing " + status,
       actions.share,
-      ["hcm", "student"].includes(name) && status === "ON_CHAIN",
+      name === "student" && status === "ON_CHAIN",
     );
     check(
       name + " submit " + status,
@@ -115,13 +120,17 @@ for (const [name, actor] of Object.entries(actors)) {
     check(
       name + " verify " + status,
       actions.verify,
-      ["hcm", "admin"].includes(name) &&
-        ["ON_CHAIN", "REVOKED", "REPLACED"].includes(status),
+      name === "hcm" && ["ON_CHAIN", "REVOKED", "REPLACED"].includes(status),
     );
   }
 }
 check(
-  "officer navigation contains exactly the five business entries after dashboard",
+  "admin navigation strictly isolates system infrastructure from academic data",
+  getWorkspace(actors.admin).links.map((link) => link.path),
+  ["/users", "/explorer", "/activity", "/anomalies"],
+);
+check(
+  "officer navigation contains business and post-audit entries after dashboard",
   getWorkspace(actors.hcm).links.map((link) => link.label),
   [
     "Hồ sơ cấp văn bằng",
@@ -129,12 +138,19 @@ check(
     "Danh mục",
     "Nhật ký hoạt động",
     "Đối chiếu blockchain",
+    "Hậu kiểm & Phát hiện bất thường",
   ],
 );
 check(
   "existing issuance routes are grouped without removing access",
   getWorkspace(actors.hcm).links[0].children.map((link) => link.path),
-  ["/students", "/students/import", "/import", "/pending", "/issue"],
+  [
+    "/diploma-records/requests",
+    "/students",
+    "/import",
+    "/pending",
+    "/issue",
+  ],
 );
 check(
   "branch cannot submit another campus draft",

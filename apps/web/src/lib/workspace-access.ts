@@ -55,22 +55,12 @@ export function getWorkspace(user?: WorkspaceUser | null): {
         {
           path: "/explorer",
           label: "Giám sát blockchain",
-          description: "Theo dõi khối và tra cứu giao dịch trên Fabric.",
-        },
-        {
-          path: "/certificates",
-          label: "Giám sát văn bằng",
-          description: "Xem văn bằng đã phát hành, trạng thái và lịch sử.",
-        },
-        {
-          path: "/catalog",
-          label: "Danh mục",
-          description: "Quản lý ngành đào tạo và loại văn bằng.",
+          description: "Theo dõi khối, hàng đợi đồng bộ và tra cứu giao dịch trên Fabric.",
         },
         {
           path: "/activity",
           label: "Nhật ký hoạt động",
-          description: "Tra cứu hoạt động trong phạm vi nhà trường.",
+          description: "Giám sát nhật ký kiểm toán, cảnh báo đăng nhập và xuất tệp CSV.",
         },
         {
           path: "/anomalies",
@@ -220,7 +210,7 @@ export function getDiplomaActions(
   },
 ) {
   const kind = getWorkspaceKind(user);
-  const staff = ["admin", "approver"].includes(kind);
+  const staff = kind === "approver";
   return {
     view: staff,
     history: staff,

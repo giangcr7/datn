@@ -93,15 +93,14 @@ export class CertService {
     actor: AuthActor,
     originOnly = false,
   ): Prisma.DiplomaWhereInput {
-    if (!actor || !['admin', 'university', 'student'].includes(actor.role))
+    if (!actor || !['university', 'student'].includes(actor.role))
       throw new ForbiddenException('Không có quyền đọc hồ sơ văn bằng');
     return {
       institutionId: actor.institutionId,
-      ...(actor.role === 'admin' ||
-      (!originOnly &&
-        actor.role === 'university' &&
-        actor.isHeadquarters &&
-        actor.canApproveDiplomas)
+      ...(!originOnly &&
+      actor.role === 'university' &&
+      actor.isHeadquarters &&
+      actor.canApproveDiplomas
         ? {}
         : actor.role === 'student'
           ? {
@@ -741,7 +740,7 @@ export class CertService {
     batchId: string | undefined,
     actor: AuthActor,
   ) {
-    if (!['admin', 'university'].includes(actor.role))
+    if (actor.role !== 'university')
       throw new ForbiddenException('Không có quyền xem hàng chờ văn bằng');
     if (batchId && !isUUID(batchId))
       throw new BadRequestException('Mã đợt rà soát không hợp lệ');
@@ -1176,7 +1175,7 @@ export class CertService {
   }
 
   async findPending(actor: AuthActor) {
-    if (!['admin', 'university'].includes(actor.role))
+    if (actor.role !== 'university')
       throw new ForbiddenException('Không có quyền xem hàng chờ văn bằng');
     return (
       await this.database.diploma.findMany({
@@ -1284,12 +1283,9 @@ export class CertService {
   private registerAccess(query: RegisterQueryDto, actor: AuthActor) {
     if (
       !actor?.institutionId ||
-      !(
-        actor.role === 'admin' ||
-        (actor.role === 'university' &&
-          actor.isHeadquarters &&
-          actor.canApproveDiplomas)
-      )
+      actor.role !== 'university' ||
+      !actor.isHeadquarters ||
+      !actor.canApproveDiplomas
     )
       throw new ForbiddenException('Không có quyền xem sổ văn bằng');
     pagination(query.page, query.limit);
@@ -1386,7 +1382,7 @@ export class CertService {
     };
   }
   async history(uuid: string, actor: AuthActor) {
-    if (!['admin', 'university'].includes(actor.role))
+    if (actor.role !== 'university')
       throw new ForbiddenException('Không có quyền xem lịch sử văn bằng');
     if (
       !(await this.database.diploma.findFirst({

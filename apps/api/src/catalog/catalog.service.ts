@@ -18,10 +18,9 @@ export class CatalogService {
   private staff(actor: AuthActor) {
     if (
       !actor.institutionId ||
-      (actor.role !== 'admin' &&
-        (actor.role !== 'university' ||
-          !actor.isHeadquarters ||
-          !actor.canApproveDiplomas))
+      actor.role !== 'university' ||
+      !actor.isHeadquarters ||
+      !actor.canApproveDiplomas
     )
       throw new ForbiddenException(
         'Chỉ cán bộ cơ sở chính được quản lý danh mục',
@@ -29,7 +28,7 @@ export class CatalogService {
   }
 
   private activeReader(actor: AuthActor) {
-    if (!actor.institutionId || !['admin', 'university'].includes(actor.role))
+    if (!actor.institutionId || actor.role !== 'university')
       throw new ForbiddenException(
         'Không có quyền tra cứu loại văn bằng của nhà trường',
       );

@@ -941,15 +941,30 @@ export class AuditService {
   }
 
   async exportCsv(actor: AuthActor, query?: AuditQueryDto, ip?: string) {
-    if (!actor || actor.role !== 'admin' || !actor.institutionId) {
-      throw new ForbiddenException(
-        'Chỉ Quản trị viên hệ thống được xuất nhật ký kiểm toán',
-      );
-    }
+    this.assertReader(actor);
+    const from = query?.from ? new Date(query.from) : undefined;
+    const to = query?.to ? new Date(query.to) : undefined;
+    if (
+      (from && Number.isNaN(from.getTime())) ||
+      (to && Number.isNaN(to.getTime())) ||
+      (from && to && from > to)
+    )
+      throw new BadRequestException('Khoảng thời gian tra cứu không hợp lệ');
+    const search = query?.search?.trim();
     const where: Prisma.AuditLogWhereInput = {
       institutionId: actor.institutionId,
       ...this.parseActionFilter(query?.action, query?.actions),
       ...(query?.result ? { result: query.result } : {}),
+      ...(from || to ? { createdAt: { gte: from, lte: to } } : {}),
+      ...(search
+        ? {
+            OR: [
+              { actorEmail: { contains: search, mode: 'insensitive' } },
+              { target: { contains: search, mode: 'insensitive' } },
+              { action: { contains: search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
     };
     const logs = await this.database.auditLog.findMany({
       where,
