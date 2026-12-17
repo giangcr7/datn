@@ -9,37 +9,59 @@ const config = {
 
 export function GET() {
   const body = `
-importScripts("https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js");
-importScripts("https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging-compat.js");
+self.addEventListener("install", () => {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 const firebaseConfig = ${JSON.stringify(config)};
 if (firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.messagingSenderId && firebaseConfig.appId) {
-  firebase.initializeApp(firebaseConfig);
-  const messaging = firebase.messaging();
-  messaging.onBackgroundMessage((payload) => {
-    const data = payload.data || {};
-    const notification = payload.notification || {};
-    const title = notification.title || data.title || "DiplomaChain";
-    const body = notification.body || data.body || "Bạn có thông báo mới";
-    self.registration.showNotification(title, {
-      body,
-      icon: "/logo-tlu.png",
-      badge: "/logo-tlu.png",
-      tag: "diplomachain-" + (data.key || "notification"),
-      requireInteraction: data.severity === "error",
-      data: { href: data.href || "/dashboard" }
+  try {
+    importScripts("https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js");
+    importScripts("https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging-compat.js");
+    firebase.initializeApp(firebaseConfig);
+    const messaging = firebase.messaging();
+    messaging.onBackgroundMessage((payload) => {
+      const data = payload.data || {};
+      const notification = payload.notification || {};
+      const title = notification.title || data.title || "Trường ĐH Thủy Lợi · Cổng Văn bằng";
+      const body = notification.body || data.body || "Bạn có thông báo công việc mới cần theo dõi.";
+      self.registration.showNotification(title, {
+        body,
+        icon: "/logo-tlu.png",
+        badge: "/logo-tlu.png",
+        tag: "tlu-vanbang-" + (data.key || "notification"),
+        renotify: true,
+        requireInteraction: data.severity === "error",
+        actions: [{ action: "open", title: "Mở xem ngay" }],
+        data: { href: data.href || "/dashboard" }
+      });
     });
-  });
+  } catch (err) {
+    // Offline or restricted network environment; local Service Worker notifications remain active.
+  }
 }
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const href = event.notification.data && event.notification.data.href;
-  if (!href) return;
-  event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
-    for (const client of windows) {
-      if ("focus" in client) { client.navigate(href); return client.focus(); }
-    }
-    return clients.openWindow(href);
-  }));
+  const href = (event.notification.data && event.notification.data.href) || "/";
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if ("focus" in client) {
+          client.postMessage({ type: "TLU_NOTIFICATION_NAVIGATE", href });
+          if ("navigate" in client && client.url.indexOf(self.location.origin) === 0) {
+            return client.focus();
+          }
+          return client.focus();
+        }
+      }
+      return clients.openWindow(href);
+    })
+  );
 });
 `;
   return new Response(body, {

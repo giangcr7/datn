@@ -96,7 +96,7 @@ export default function StudentShell({
               onClick={handleMenuClick}
               className={styles.studentMenu}
             />
-            <NotificationBell inverse />
+            <NotificationBell inverse role="student" />
           </div>
         </nav>
       </header>

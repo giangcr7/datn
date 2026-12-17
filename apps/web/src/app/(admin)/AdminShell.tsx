@@ -204,7 +204,7 @@ export default function AdminShell({
             <UniversityBrand compact />
           </div>
           <Space size={8} className={styles.headerActions}>
-            <NotificationBell />
+            <NotificationBell role={user.role} />
             <Link
               href="/verify"
               target="_blank"

@@ -36,6 +36,12 @@ export const inboxDefinitions: Record<
     priority: 2,
     severity: 'error',
   },
+  'security-login-failed': {
+    title: 'Cảnh báo đăng nhập thất bại liên tiếp',
+    href: '/activity',
+    priority: 3,
+    severity: 'warning',
+  },
   'student-supplement': {
     title: 'Nhà trường yêu cầu bổ sung thông tin',
     href: '/student/requests?status=NEEDS_INFORMATION',
@@ -59,6 +65,18 @@ export const inboxDefinitions: Record<
     href: '/pending?view=replacements&stage=REQUESTED',
     priority: 4,
     severity: 'info',
+  },
+  'replacement-drafts': {
+    title: 'Hồ sơ sửa sai đang lập chờ chốt',
+    href: '/pending?view=replacements&stage=DRAFT',
+    priority: 4,
+    severity: 'info',
+  },
+  'import-review': {
+    title: 'Tệp nhập dữ liệu sổ gốc cần rà soát',
+    href: '/import',
+    priority: 5,
+    severity: 'warning',
   },
   rejected: {
     title: 'Hồ sơ bị từ chối cần rà soát',
@@ -92,6 +110,12 @@ export const inboxDefinitions: Record<
   },
   'student-diploma-issued': {
     title: 'Văn bằng đã phát hành và có thể xác thực',
+    href: '/student/dashboard',
+    priority: 1,
+    severity: 'info',
+  },
+  'student-replacement-issued': {
+    title: 'Văn bằng đính chính mới đã được cấp phát',
     href: '/student/dashboard',
     priority: 1,
     severity: 'info',
@@ -158,6 +182,7 @@ export class InboxService {
     });
     const items = inboxItems(groups, receipts);
     return {
+      role: actor.role,
       items,
       unread: items.filter((item) => !item.read).length,
       totalTasks: items.reduce((total, item) => total + item.count, 0),

@@ -67,6 +67,23 @@ describe('work inbox', () => {
     expect(item.href).toBe('/student/dashboard');
     expect(item.severity).toBe('info');
   });
+  it('maps role-specific security, import, and replacement draft groups cleanly', () => {
+    const items = inboxItems(
+      [
+        { key: 'security-login-failed', count: 4, version: 'sec-1' },
+        { key: 'replacement-drafts', count: 2, version: 'rep-1' },
+        { key: 'import-review', count: 5, version: 'imp-1' },
+        { key: 'student-replacement-issued', count: 1, version: 'rep-stu-1' },
+      ],
+      [],
+    );
+    expect(items.map((i) => [i.key, i.href])).toEqual([
+      ['student-replacement-issued', '/student/dashboard'],
+      ['security-login-failed', '/activity'],
+      ['replacement-drafts', '/pending?view=replacements&stage=DRAFT'],
+      ['import-review', '/import'],
+    ]);
+  });
   it('validates read markers and rejects spoofed keys / fingerprints', async () => {
     expect(
       await validate(
