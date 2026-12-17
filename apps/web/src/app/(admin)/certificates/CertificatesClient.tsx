@@ -584,7 +584,7 @@ export default function CertificatesClient({
                 {
                   key: "download-replacement-pdf",
                   icon: <DownloadOutlined />,
-                  label: `Tải PDF bản thay thế mới (${record.replacement.soHieu})`,
+                  label: "Tải PDF đã ký số",
                   onClick: async () => {
                     try {
                       await generateCertPDF(
@@ -596,7 +596,7 @@ export default function CertificatesClient({
                       message.error(
                         error instanceof Error
                           ? error.message
-                          : "Không tải được PDF bản thay thế mới",
+                          : "Không tải được PDF",
                       );
                     }
                   },
@@ -687,7 +687,7 @@ export default function CertificatesClient({
                   icon={<FilePdfOutlined />}
                   onClick={() => void openRowPdf()}
                 >
-                  {record.status === "REPLACED" ? "PDF mới" : "PDF"}
+                  PDF
                 </Button>
               </Tooltip>
             )}
@@ -1083,12 +1083,12 @@ export default function CertificatesClient({
                             message.error(
                               e instanceof Error
                                 ? e.message
-                                : "Không mở được PDF bản thay thế mới",
+                                : "Không mở được PDF văn bằng",
                             ),
                           );
                         }}
                       >
-                        Xem PDF mới ({detailRecord.replacement.soHieu})
+                        Xem PDF văn bằng
                       </Button>
                       <Button
                         size="small"
@@ -1102,12 +1102,12 @@ export default function CertificatesClient({
                             message.error(
                               e instanceof Error
                                 ? e.message
-                                : "Không tải được PDF bản thay thế mới",
+                                : "Không tải được PDF văn bằng",
                             ),
                           );
                         }}
                       >
-                        Tải PDF mới
+                        Tải PDF đã ký số
                       </Button>
                     </>
                   )}
