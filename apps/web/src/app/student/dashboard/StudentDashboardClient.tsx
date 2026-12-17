@@ -23,6 +23,7 @@ import {
   MailOutlined,
   PlusOutlined,
   ReloadOutlined,
+  SafetyCertificateOutlined,
   SendOutlined,
   ShareAltOutlined,
   StopOutlined,
@@ -114,7 +115,113 @@ const DURATION_OPTIONS = [
 ] as const;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const LOCAL_PART_REGEX = /^[a-z0-9._%+-]+$/i;
 const MAX_SHARE_RECIPIENTS = 20;
+
+const COMMON_EMAIL_DOMAINS = [
+  "gmail.com",
+  "outlook.com",
+  "tlu.edu.vn",
+  "yahoo.com",
+  "icloud.com",
+  "edu.vn",
+  "fpt.com",
+] as const;
+
+const QUICK_SUFFIXES = [
+  "@gmail.com",
+  "@outlook.com",
+  "@tlu.edu.vn",
+  "@yahoo.com",
+  "@icloud.com",
+] as const;
+
+interface EmailSuggestionItem {
+  email: string;
+  localPart: string;
+  domainPart: string;
+  source: "recent" | "domain" | "exact";
+}
+
+function buildEmailSuggestions(
+  rawDraft: string,
+  recentEmails: string[],
+  selectedEmails: string[],
+): EmailSuggestionItem[] {
+  const selectedSet = new Set(selectedEmails.map((e) => e.toLowerCase()));
+  const q = rawDraft.trim().toLowerCase();
+  const results: EmailSuggestionItem[] = [];
+  const seen = new Set<string>();
+
+  const pushItem = (
+    email: string,
+    source: EmailSuggestionItem["source"],
+  ) => {
+    const normalized = email.toLowerCase();
+    if (selectedSet.has(normalized) || seen.has(normalized)) return;
+    const atIdx = normalized.indexOf("@");
+    if (atIdx <= 0) return;
+    seen.add(normalized);
+    results.push({
+      email: normalized,
+      localPart: normalized.slice(0, atIdx),
+      domainPart: normalized.slice(atIdx),
+      source,
+    });
+  };
+
+  if (!q) {
+    for (const recent of recentEmails) {
+      pushItem(recent, "recent");
+      if (results.length >= 5) break;
+    }
+    return results;
+  }
+
+  // Không gợi ý nếu người dùng đang gõ chuỗi nhiều email phân tách
+  if (/[\s,;\n\r]/.test(q)) return [];
+
+  const atIndex = q.indexOf("@");
+  if (atIndex === -1) {
+    if (!LOCAL_PART_REGEX.test(q)) return [];
+    // Mặc định ưu tiên @gmail.com đầu tiên để nhấn Enter là hoàn tất ngay
+    pushItem(`${q}@gmail.com`, "domain");
+    for (const recent of recentEmails) {
+      if (recent.startsWith(q)) pushItem(recent, "recent");
+    }
+    for (const domain of COMMON_EMAIL_DOMAINS) {
+      pushItem(`${q}@${domain}`, "domain");
+    }
+    return results.slice(0, 7);
+  }
+
+  const local = q.slice(0, atIndex);
+  const typedDomain = q.slice(atIndex + 1);
+  if (!local || !LOCAL_PART_REGEX.test(local)) return [];
+
+  for (const domain of COMMON_EMAIL_DOMAINS) {
+    if (!typedDomain || domain.startsWith(typedDomain)) {
+      pushItem(`${local}@${domain}`, "domain");
+    }
+  }
+  for (const recent of recentEmails) {
+    if (recent.startsWith(q)) {
+      pushItem(recent, "recent");
+    }
+  }
+  if (EMAIL_REGEX.test(q)) {
+    // Đảm bảo email tên miền riêng của doanh nghiệp luôn chọn được ngay
+    if (!seen.has(q) && !selectedSet.has(q)) {
+      results.unshift({
+        email: q,
+        localPart: local,
+        domainPart: `@${typedDomain}`,
+        source: "exact",
+      });
+    }
+  }
+  return results.slice(0, 7);
+}
 
 function extractEmailsFromRaw(raw: string): {
   valid: string[];
@@ -160,6 +267,8 @@ export default function StudentDashboardClient({
   const [recipientEmails, setRecipientEmails] = useState<string[]>([]);
   const [emailDraft, setEmailDraft] = useState("");
   const [emailError, setEmailError] = useState("");
+  const [inputFocused, setInputFocused] = useState(false);
+  const [highlightSuggestIdx, setHighlightSuggestIdx] = useState(0);
   const [expiresInHours, setExpiresInHours] = useState(72);
   const [verificationUrl, setVerificationUrl] = useState("");
   const [createdShares, setCreatedShares] = useState<CreatedShareResult[]>([]);
@@ -214,10 +323,30 @@ export default function StudentDashboardClient({
     }
   }
 
+  const recentRecipientEmails = Array.from(
+    new Set(
+      (shares?.items || [])
+        .map((item) => item.recipientEmail?.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  );
+
+  const emailSuggestions = buildEmailSuggestions(
+    emailDraft,
+    recentRecipientEmails,
+    recipientEmails,
+  );
+  const safeSuggestIdx =
+    emailSuggestions.length > 0
+      ? Math.min(highlightSuggestIdx, emailSuggestions.length - 1)
+      : 0;
+  const showSuggestions = inputFocused && emailSuggestions.length > 0;
+
   function resetShareComposer() {
     setRecipientEmails([]);
     setEmailDraft("");
     setEmailError("");
+    setHighlightSuggestIdx(0);
     setVerificationUrl("");
     setCreatedShares([]);
     setActiveShareIdx(0);
@@ -233,10 +362,22 @@ export default function StudentDashboardClient({
     nextList: string[];
     hasInvalid: boolean;
   } {
-    const { valid, invalid } = extractEmailsFromRaw(raw);
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setEmailError("");
+      return { nextList: recipientEmails, hasInvalid: false };
+    }
+    // Nếu chỉ gõ tên tài khoản (vd: legiang88) mà chưa gõ @domain, tự hoàn tất theo gợi ý đang chọn (@gmail.com)
+    const normalizedRaw =
+      !trimmed.includes("@") && LOCAL_PART_REGEX.test(trimmed)
+        ? emailSuggestions[safeSuggestIdx]?.email ||
+          `${trimmed.toLowerCase()}@gmail.com`
+        : trimmed;
+
+    const { valid, invalid } = extractEmailsFromRaw(normalizedRaw);
     if (invalid.length > 0) {
       setEmailError(
-        `Địa chỉ email chưa đúng định dạng: ${invalid.slice(0, 2).join(", ")}`,
+        `Địa chỉ email chưa hợp lệ: ${invalid.slice(0, 2).join(", ")}`,
       );
       return { nextList: recipientEmails, hasInvalid: true };
     }
@@ -252,12 +393,40 @@ export default function StudentDashboardClient({
       const capped = merged.slice(0, MAX_SHARE_RECIPIENTS);
       setRecipientEmails(capped);
       setEmailDraft("");
+      setHighlightSuggestIdx(0);
       return { nextList: capped, hasInvalid: false };
     }
     setEmailError("");
     setRecipientEmails(merged);
     setEmailDraft("");
+    setHighlightSuggestIdx(0);
     return { nextList: merged, hasInvalid: false };
+  }
+
+  function addSuggestedEmail(email: string) {
+    commitRawEmails(email);
+    emailInputRef.current?.focus();
+  }
+
+  function applyQuickSuffix(suffix: string) {
+    const q = emailDraft.trim();
+    if (!q) {
+      setEmailDraft(suffix);
+      setEmailError("");
+      emailInputRef.current?.focus();
+      requestAnimationFrame(() => {
+        emailInputRef.current?.setSelectionRange(0, 0);
+      });
+      return;
+    }
+    const local = q.split("@")[0]?.trim() || "";
+    if (!local || !LOCAL_PART_REGEX.test(local)) {
+      setEmailError("Vui lòng nhập tên tài khoản hợp lệ trước dấu @.");
+      emailInputRef.current?.focus();
+      return;
+    }
+    commitRawEmails(`${local.toLowerCase()}${suffix}`);
+    emailInputRef.current?.focus();
   }
 
   function removeRecipientEmail(target: string) {
@@ -268,25 +437,45 @@ export default function StudentDashboardClient({
   function handleEmailInputKeyDown(
     event: React.KeyboardEvent<HTMLInputElement>,
   ) {
+    if (event.key === "ArrowDown" && emailSuggestions.length > 0) {
+      event.preventDefault();
+      setInputFocused(true);
+      setHighlightSuggestIdx((prev) => (prev + 1) % emailSuggestions.length);
+      return;
+    }
+    if (event.key === "ArrowUp" && emailSuggestions.length > 0) {
+      event.preventDefault();
+      setInputFocused(true);
+      setHighlightSuggestIdx(
+        (prev) =>
+          (prev - 1 + emailSuggestions.length) % emailSuggestions.length,
+      );
+      return;
+    }
+    if (event.key === "Escape") {
+      setInputFocused(false);
+      return;
+    }
     if (
       event.key === "Enter" ||
-      event.key === "," ||
-      event.key === ";" ||
       (event.key === "Tab" && emailDraft.trim().length > 0)
     ) {
+      if (!emailDraft.trim()) return;
       event.preventDefault();
-      if (emailDraft.trim()) {
+      if (showSuggestions && emailSuggestions[safeSuggestIdx]) {
+        addSuggestedEmail(emailSuggestions[safeSuggestIdx].email);
+      } else {
         commitRawEmails(emailDraft);
       }
       return;
     }
     if (
-      event.key === "Backspace" &&
-      emailDraft.length === 0 &&
-      recipientEmails.length > 0
+      (event.key === " " || event.key === "," || event.key === ";") &&
+      EMAIL_REGEX.test(emailDraft.trim())
     ) {
-      setRecipientEmails((prev) => prev.slice(0, -1));
-      setEmailError("");
+      event.preventDefault();
+      commitRawEmails(emailDraft);
+      return;
     }
   }
 
@@ -912,7 +1101,7 @@ export default function StudentDashboardClient({
       <Modal
         title="Chia sẻ liên kết xác thực văn bằng"
         open={!!selectedCert}
-        width="min(620px, calc(100vw - 24px))"
+        width="min(580px, calc(100vw - 24px))"
         onCancel={() => setSelectedCert(null)}
         footer={
           verificationUrl
@@ -922,7 +1111,7 @@ export default function StudentDashboardClient({
                   icon={<PlusOutlined />}
                   onClick={() => resetShareComposer()}
                 >
-                  Chia sẻ thêm người nhận
+                  Chia sẻ thêm
                 </Button>,
                 <Button
                   key="copy"
@@ -941,7 +1130,7 @@ export default function StudentDashboardClient({
               ]
             : [
                 <Button key="close" onClick={() => setSelectedCert(null)}>
-                  Đóng
+                  Hủy
                 </Button>,
                 <Button
                   key="send"
@@ -951,162 +1140,245 @@ export default function StudentDashboardClient({
                   onClick={() => void handleCreateShare()}
                 >
                   {recipientEmails.length > 1
-                    ? `Tạo & gửi tới ${recipientEmails.length} Email`
-                    : "Tạo & gửi qua Email"}
+                    ? `Gửi liên kết tới ${recipientEmails.length} người nhận`
+                    : "Gửi liên kết xác thực"}
                 </Button>,
               ]
         }
       >
         {selectedCert && (
           <div className={styles.shareModalBody}>
-            {/* Khung thông tin văn bằng đang chia sẻ */}
-            <div className={styles.shareDocBanner}>
-              <div>
+            {/* Thẻ thông tin văn bằng gọn gàng, sang trọng */}
+            <div className={styles.shareDocCard}>
+              <div className={styles.shareDocIcon}>
+                <SafetyCertificateOutlined />
+              </div>
+              <div className={styles.shareDocInfo}>
                 <p className={styles.shareDocTitle}>
-                  {selectedCert.type} — Ngành {selectedCert.major}
+                  {selectedCert.type} — {selectedCert.major}
                 </p>
                 <p className={styles.shareDocMeta}>
-                  Người được cấp:{" "}
-                  <strong>
-                    {selectedCert.fullName || displayName || "—"}
-                  </strong>{" "}
-                  · Ngày cấp:{" "}
+                  {selectedCert.fullName || displayName || "—"} · Số hiệu{" "}
+                  <strong>{selectedCert.certNo}</strong> · Cấp ngày{" "}
                   {registerDate(selectedCert.issueDate) ||
                     selectedCert.issueDate ||
                     "—"}
                 </p>
               </div>
-              <span className={styles.serialBadge}>
-                Số hiệu: {selectedCert.certNo}
-              </span>
             </div>
 
             {!verificationUrl ? (
               <>
-                {/* Ô nhập nhiều địa chỉ Gmail / Email dạng thẻ (chip) */}
+                {/* Khung thêm người nhận kèm tự động gợi ý @gmail.com / tên miền */}
                 <div className={styles.shareFieldGroup}>
                   <div className={styles.shareFieldHeader}>
                     <label
                       htmlFor="share-recipient-input"
                       className={styles.shareFieldLabel}
                     >
-                      Email đơn vị tuyển dụng / người nhận
+                      Thêm người nhận
                     </label>
                     <span className={styles.shareFieldHintRight}>
-                      {recipientEmails.length > 0 && (
-                        <>
-                          <span>
-                            Đã chọn{" "}
-                            <strong>
-                              {recipientEmails.length}/{MAX_SHARE_RECIPIENTS}
-                            </strong>{" "}
-                            email
-                          </span>
-                          {recipientEmails.length > 1 && (
-                            <button
-                              type="button"
-                              className={styles.clearAllBtn}
-                              onClick={() => {
-                                setRecipientEmails([]);
-                                setEmailError("");
-                                emailInputRef.current?.focus();
-                              }}
-                            >
-                              Xóa tất cả
-                            </button>
-                          )}
-                        </>
-                      )}
+                      Hỗ trợ thêm nhiều địa chỉ hoặc dán danh sách email
                     </span>
                   </div>
 
-                  <div
-                    className={
-                      styles.emailComposer +
-                      (emailError ? " " + styles.emailComposerError : "")
-                    }
-                    onClick={() => emailInputRef.current?.focus()}
-                  >
-                    {recipientEmails.map((email) => (
-                      <span key={email} className={styles.emailChip}>
-                        <MailOutlined style={{ fontSize: 11 }} />
-                        <span className={styles.emailChipText} title={email}>
-                          {email}
-                        </span>
+                  <div className={styles.emailInputWrapper}>
+                    <div
+                      className={
+                        styles.emailSearchBar +
+                        (emailError ? " " + styles.emailSearchBarError : "")
+                      }
+                      onClick={() => emailInputRef.current?.focus()}
+                    >
+                      <span className={styles.emailLeadIcon}>
+                        <MailOutlined />
+                      </span>
+                      <input
+                        id="share-recipient-input"
+                        ref={emailInputRef}
+                        type="text"
+                        inputMode="email"
+                        autoComplete="off"
+                        value={emailDraft}
+                        onFocus={() => setInputFocused(true)}
+                        onBlur={() => {
+                          setInputFocused(false);
+                          if (EMAIL_REGEX.test(emailDraft.trim())) {
+                            commitRawEmails(emailDraft);
+                          }
+                        }}
+                        onChange={(e) => {
+                          setEmailDraft(e.target.value);
+                          setHighlightSuggestIdx(0);
+                          setInputFocused(true);
+                          if (emailError) setEmailError("");
+                        }}
+                        onKeyDown={handleEmailInputKeyDown}
+                        onPaste={handleEmailInputPaste}
+                        placeholder="Nhập tên tài khoản hoặc email (vd: tuyendung)..."
+                        className={styles.emailInlineInput}
+                      />
+                      {emailDraft.trim().length > 0 && (
                         <button
                           type="button"
-                          className={styles.emailChipRemove}
-                          aria-label={`Xóa ${email}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeRecipientEmail(email);
+                          className={styles.emailAddBtn}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            if (
+                              showSuggestions &&
+                              emailSuggestions[safeSuggestIdx]
+                            ) {
+                              addSuggestedEmail(
+                                emailSuggestions[safeSuggestIdx].email,
+                              );
+                            } else {
+                              commitRawEmails(emailDraft);
+                            }
                           }}
                         >
-                          ×
+                          <PlusOutlined style={{ fontSize: 11 }} />
+                          Thêm
                         </button>
-                      </span>
-                    ))}
+                      )}
+                    </div>
 
-                    <input
-                      id="share-recipient-input"
-                      ref={emailInputRef}
-                      type="text"
-                      inputMode="email"
-                      autoComplete="off"
-                      value={emailDraft}
-                      onChange={(e) => {
-                        setEmailDraft(e.target.value);
-                        if (emailError) setEmailError("");
-                      }}
-                      onKeyDown={handleEmailInputKeyDown}
-                      onPaste={handleEmailInputPaste}
-                      onBlur={() => {
-                        if (emailDraft.trim()) {
-                          commitRawEmails(emailDraft);
-                        }
-                      }}
-                      placeholder={
-                        recipientEmails.length === 0
-                          ? "Nhập một hoặc nhiều email (ví dụ: tuyendung@congty.vn, hr@gmail.com)..."
-                          : "Thêm email người nhận tiếp theo..."
-                      }
-                      className={styles.emailInlineInput}
-                    />
-
-                    {emailDraft.trim().length > 0 && (
-                      <button
-                        type="button"
-                        className={styles.emailAddBtn}
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          commitRawEmails(emailDraft);
-                        }}
+                    {/* Bảng tự động gợi ý hậu tố @gmail.com, @outlook.com, @tlu.edu.vn & lịch sử gần đây */}
+                    {showSuggestions && (
+                      <div
+                        className={styles.suggestDropdown}
+                        role="listbox"
+                        aria-label="Gợi ý địa chỉ email"
                       >
-                        + Thêm
-                      </button>
+                        {!emailDraft.trim() && (
+                          <div className={styles.suggestSectionLabel}>
+                            Đã chia sẻ gần đây
+                          </div>
+                        )}
+                        {emailSuggestions.map((item, idx) => {
+                          const isActive = idx === safeSuggestIdx;
+                          return (
+                            <button
+                              key={item.email}
+                              type="button"
+                              role="option"
+                              aria-selected={isActive}
+                              className={
+                                styles.suggestItem +
+                                (isActive ? " " + styles.suggestItemActive : "")
+                              }
+                              onMouseEnter={() => setHighlightSuggestIdx(idx)}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                addSuggestedEmail(item.email);
+                              }}
+                            >
+                              <span className={styles.suggestEmailLeft}>
+                                <MailOutlined
+                                  style={{ color: "#667085", fontSize: 13 }}
+                                />
+                                <span className={styles.suggestEmailText}>
+                                  {item.localPart}
+                                  <span className={styles.suggestDomainBold}>
+                                    {item.domainPart}
+                                  </span>
+                                </span>
+                              </span>
+                              <span className={styles.suggestBadge}>
+                                {item.source === "recent"
+                                  ? "Gần đây"
+                                  : isActive
+                                    ? "Enter ↵"
+                                    : "Chọn"}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
 
-                  {emailError ? (
+                  {/* Hàng chọn nhanh hậu tố email phổ biến 1 chạm */}
+                  <div className={styles.suffixQuickBar}>
+                    <span className={styles.suffixQuickLabel}>
+                      Chèn hậu tố:
+                    </span>
+                    {QUICK_SUFFIXES.map((suffix) => (
+                      <button
+                        key={suffix}
+                        type="button"
+                        className={styles.suffixPill}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          applyQuickSuffix(suffix);
+                        }}
+                      >
+                        {suffix}
+                      </button>
+                    ))}
+                  </div>
+
+                  {emailError && (
                     <p className={styles.emailError}>{emailError}</p>
-                  ) : (
-                    <p className={styles.emailHelper}>
-                      Nhấn <strong>Enter</strong>, dấu phẩy (<strong>,</strong>)
-                      hoặc dán danh sách nhiều địa chỉ Gmail / email công ty.
-                      Mỗi người nhận sẽ được cấp một liên kết độc lập để theo
-                      dõi lượt mở xem.
-                    </p>
+                  )}
+
+                  {/* Danh sách người nhận đã thêm */}
+                  {recipientEmails.length > 0 && (
+                    <div className={styles.recipientTray}>
+                      <div className={styles.recipientTrayHeader}>
+                        <span>
+                          Danh sách người nhận ({recipientEmails.length}/
+                          {MAX_SHARE_RECIPIENTS})
+                        </span>
+                        {recipientEmails.length > 1 && (
+                          <button
+                            type="button"
+                            className={styles.clearAllBtn}
+                            onClick={() => {
+                              setRecipientEmails([]);
+                              setEmailError("");
+                              emailInputRef.current?.focus();
+                            }}
+                          >
+                            Xóa tất cả
+                          </button>
+                        )}
+                      </div>
+                      <div className={styles.recipientChipList}>
+                        {recipientEmails.map((email) => (
+                          <span key={email} className={styles.emailChip}>
+                            <span className={styles.emailChipAvatar}>
+                              {email.charAt(0)}
+                            </span>
+                            <span
+                              className={styles.emailChipText}
+                              title={email}
+                            >
+                              {email}
+                            </span>
+                            <button
+                              type="button"
+                              className={styles.emailChipRemove}
+                              aria-label={`Xóa ${email}`}
+                              onClick={() => removeRecipientEmail(email)}
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   )}
                 </div>
 
-                {/* Bộ chọn thời hạn hiệu lực tinh gọn 1 hàng duy nhất */}
+                {/* Thanh chọn thời hạn kiểu Segmented Track liền khối */}
                 <div className={styles.shareFieldGroup}>
                   <div className={styles.shareFieldHeader}>
                     <span className={styles.shareFieldLabel}>
-                      Thời hạn hiệu lực liên kết
+                      Thời hạn hiệu lực
                     </span>
                     <span className={styles.shareFieldHintRight}>
-                      Hết hạn dự kiến:{" "}
+                      Đến{" "}
                       <strong>
                         {formatDateTimeVi(
                           new Date(
@@ -1118,7 +1390,7 @@ export default function StudentDashboardClient({
                   </div>
 
                   <div
-                    className={styles.durationGrid}
+                    className={styles.durationTrack}
                     role="radiogroup"
                     aria-label="Thời hạn hiệu lực liên kết"
                   >
@@ -1143,12 +1415,12 @@ export default function StudentDashboardClient({
                   </div>
                 </div>
 
-                {/* Ghi chú cơ chế bảo mật & xác thực */}
-                <div className={styles.sharePolicyNote}>
-                  Hệ thống sẽ gửi thư xác thực chính thức từ{" "}
-                  <strong>Trường Đại học Thủy Lợi</strong> tới từng địa chỉ
-                  email đã chọn. Bạn có thể theo dõi thời điểm nhà tuyển dụng mở
-                  xem và chủ động thu hồi từng liên kết bất cứ lúc nào.
+                <div className={styles.shareFootnote}>
+                  <SafetyCertificateOutlined style={{ color: "#0b3d91" }} />
+                  <span>
+                    Mỗi người nhận được gửi riêng 01 liên kết đối chiếu từ
+                    Trường ĐH Thủy Lợi và có thể thu hồi bất kỳ lúc nào.
+                  </span>
                 </div>
               </>
             ) : (

@@ -245,44 +245,62 @@
   gap: 12px;
 }
 
-/* Hộp thoại chia sẻ liên kết xác thực chuyên nghiệp (hỗ trợ nhiều email) */
+/* Hộp thoại chia sẻ liên kết xác thực chuyên nghiệp (gợi ý hậu tố @gmail.com & nhiều người nhận) */
 .shareModalBody {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-top: 6px;
+  gap: 15px;
+  padding-top: 4px;
 }
 
-.shareDocBanner {
+.shareDocCard {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px 14px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 11px 14px;
   background: #f8fafc;
-  border: 1px solid #d7e0ec;
-  border-left: 3px solid #0b3d91;
-  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.shareDocIcon {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: #eef4ff;
+  border: 1px solid #c9dcff;
+  color: #0b3d91;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+
+.shareDocInfo {
+  flex: 1;
+  min-width: 0;
 }
 
 .shareDocTitle {
   margin: 0;
-  font-size: 14px;
+  font-size: 13.8px;
   font-weight: 700;
   color: #101828;
+  line-height: 1.35;
 }
 
 .shareDocMeta {
   margin: 2px 0 0 0;
-  font-size: 12.5px;
+  font-size: 12.3px;
   color: #475467;
+  line-height: 1.4;
 }
 
 .shareFieldGroup {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .shareFieldHeader {
@@ -301,7 +319,7 @@
 
 .shareFieldHintRight {
   font-size: 12px;
-  color: #475467;
+  color: #667085;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -322,56 +340,263 @@
   text-decoration: underline;
 }
 
-.emailComposer {
+/* Thanh nhập email tích hợp gợi ý hậu tố thông minh */
+.emailInputWrapper {
+  position: relative;
+}
+
+.emailSearchBar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  min-height: 48px;
-  padding: 6px 10px;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 6px 4px 12px;
   background: #ffffff;
-  border: 1px solid #cfd8e3;
-  border-radius: 8px;
-  cursor: text;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.emailComposer:focus-within {
+.emailSearchBar:focus-within {
   border-color: #0b3d91;
   box-shadow: 0 0 0 3px rgba(11, 61, 145, 0.1);
 }
 
-.emailComposerError {
+.emailSearchBarError {
   border-color: #d92d20;
+}
+
+.emailLeadIcon {
+  color: #667085;
+  font-size: 15px;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.emailInlineInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 13.5px;
+  color: #101828;
+  padding: 6px 0;
+}
+
+.emailInlineInput::placeholder {
+  color: #98a2b3;
+}
+
+.emailAddBtn {
+  appearance: none;
+  border: 0;
+  background: #0b3d91;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background-color 0.15s ease;
+}
+
+.emailAddBtn:hover {
+  background: #082f70;
+}
+
+/* Menu tự động gợi ý hậu tố @gmail.com, @outlook.com, @tlu.edu.vn... */
+.suggestDropdown {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background: #ffffff;
+  border: 1px solid #d7e0ec;
+  border-radius: 10px;
+  box-shadow: 0 12px 28px -4px rgba(16, 24, 40, 0.14),
+    0 4px 10px -2px rgba(16, 24, 40, 0.06);
+  padding: 5px;
+  max-height: 224px;
+  overflow-y: auto;
+}
+
+.suggestSectionLabel {
+  padding: 4px 10px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #667085;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.suggestItem {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 13.3px;
+  color: #1d2939;
+  transition: background-color 0.1s ease;
+}
+
+.suggestItem:hover,
+.suggestItemActive {
+  background: #eff4ff;
+}
+
+.suggestEmailLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.suggestEmailText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggestDomainBold {
+  font-weight: 700;
+  color: #0b3d91;
+}
+
+.suggestBadge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475467;
+  background: #f2f4f7;
+  padding: 1px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.suggestItemActive .suggestBadge {
+  background: #dbe7ff;
+  color: #0b3d91;
+}
+
+/* Hàng phím tắt chèn nhanh hậu tố @gmail.com, @outlook.com... */
+.suffixQuickBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.suffixQuickLabel {
+  font-size: 11.8px;
+  color: #667085;
+  margin-right: 2px;
+}
+
+.suffixPill {
+  appearance: none;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #344054;
+  font-size: 11.8px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.suffixPill:hover {
+  border-color: #98b3e6;
+  background: #eff4ff;
+  color: #0b3d91;
+}
+
+/* Khung danh sách người nhận đã thêm (kiểu Google Drive / Microsoft 365) */
+.recipientTray {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+}
+
+.recipientTrayHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #475467;
+  font-weight: 600;
+}
+
+.recipientChipList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 126px;
+  overflow-y: auto;
 }
 
 .emailChip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   max-width: 100%;
-  padding: 3px 6px 3px 10px;
+  padding: 3px 6px 3px 4px;
   border-radius: 999px;
-  background: #eff4ff;
-  border: 1px solid #c7d7fe;
-  color: #0b3d91;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
   font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.35;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.emailChipAvatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #0b3d91;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  text-transform: uppercase;
 }
 
 .emailChipText {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 260px;
+  max-width: 240px;
 }
 
 .emailChipRemove {
   appearance: none;
   border: 0;
-  background: rgba(11, 61, 145, 0.1);
-  color: #0b3d91;
+  background: #f1f5f9;
+  color: #64748b;
   width: 18px;
   height: 18px;
   border-radius: 50%;
@@ -383,50 +608,12 @@
   cursor: pointer;
   padding: 0;
   flex-shrink: 0;
+  transition: all 0.12s ease;
 }
 
 .emailChipRemove:hover {
-  background: #0b3d91;
-  color: #ffffff;
-}
-
-.emailInlineInput {
-  flex: 1 1 190px;
-  min-width: 140px;
-  border: 0;
-  outline: none;
-  background: transparent;
-  font-size: 13.5px;
-  color: #101828;
-  padding: 4px 2px;
-}
-
-.emailInlineInput::placeholder {
-  color: #98a2b3;
-}
-
-.emailAddBtn {
-  appearance: none;
-  border: 1px solid #c7d7fe;
-  background: #f5f8ff;
-  color: #0b3d91;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 3px 9px;
-  border-radius: 6px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.emailAddBtn:hover {
-  background: #e0eaff;
-}
-
-.emailHelper {
-  margin: 0;
-  font-size: 12px;
-  color: #667085;
-  line-height: 1.45;
+  background: #fee2e2;
+  color: #b91c1c;
 }
 
 .emailError {
@@ -436,20 +623,25 @@
   font-weight: 500;
 }
 
-.durationGrid {
+/* Thanh chọn thời hạn kiểu Segmented Track liền khối chuyên nghiệp */
+.durationTrack {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
+  gap: 3px;
+  padding: 3px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
 }
 
 .durationOption {
   appearance: none;
-  border: 1px solid #cfd8e3;
-  background: #ffffff;
-  color: #344054;
-  border-radius: 7px;
-  padding: 8px 6px;
-  font-size: 13px;
+  border: 0;
+  background: transparent;
+  color: #475467;
+  border-radius: 6px;
+  padding: 7px 4px;
+  font-size: 12.8px;
   font-weight: 500;
   text-align: center;
   cursor: pointer;
@@ -457,29 +649,29 @@
 }
 
 .durationOption:hover {
-  border-color: #0b3d91;
   color: #0b3d91;
+  background: rgba(255, 255, 255, 0.65);
 }
 
 .durationOptionActive {
   background: #0b3d91;
-  border-color: #0b3d91;
   color: #ffffff;
   font-weight: 600;
+  box-shadow: 0 1px 3px rgba(11, 61, 145, 0.25);
 }
 
 .durationOptionActive:hover {
+  background: #0b3d91;
   color: #ffffff;
 }
 
-.sharePolicyNote {
-  padding: 10px 12px;
-  background: #f8fafc;
-  border: 1px solid #e4e9f2;
-  border-radius: 8px;
-  font-size: 12.5px;
-  color: #475467;
-  line-height: 1.5;
+.shareFootnote {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: #667085;
+  padding-top: 2px;
 }
 
 .shareResultPanel {
@@ -629,8 +821,9 @@
     height: 430px;
   }
 
-  .durationGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .durationOption {
+    font-size: 12px;
+    padding: 6px 2px;
   }
 
   .shareResultGrid {
