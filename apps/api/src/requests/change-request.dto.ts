@@ -26,15 +26,11 @@ export const REQUEST_STATUSES = [
   'CANCELLED',
 ] as const;
 export const CHANGE_FIELDS = [
-  'mssv',
   'fullName',
   'dob',
   'degreeType',
   'major',
   'grade',
-  'gpa',
-  'className',
-  'namTotNghiep',
 ] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 export type ChangeField = (typeof CHANGE_FIELDS)[number];

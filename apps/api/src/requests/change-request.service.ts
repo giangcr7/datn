@@ -459,27 +459,6 @@ export class ChangeRequestService {
               throw new BadRequestException(
                 'Ngày sinh phải hợp lệ, dạng YYYY-MM-DD',
               );
-          } else if (change.field === 'mssv') {
-            if (!/^[A-Za-z0-9._-]{3,32}$/.test(value))
-              throw new BadRequestException(
-                'Mã số sinh viên phải từ 3–32 ký tự chữ hoặc số, không chứa khoảng trắng',
-              );
-          } else if (change.field === 'gpa') {
-            const parsedGpa = Number(value.replace(',', '.'));
-            if (!Number.isFinite(parsedGpa) || parsedGpa <= 0 || parsedGpa > 10)
-              throw new BadRequestException(
-                'Điểm trung bình tích lũy không hợp lệ',
-              );
-            value = parsedGpa.toFixed(2);
-          } else if (change.field === 'namTotNghiep') {
-            const maxYear = new Date().getUTCFullYear() + 1;
-            const parsedYear = Number(value);
-            if (
-              !/^\d{4}$/.test(value) ||
-              parsedYear < 1950 ||
-              parsedYear > maxYear
-            )
-              throw new BadRequestException('Năm tốt nghiệp không hợp lệ');
           } else if (change.field === 'degreeType') {
             value = degreeLabelMap[value] || value;
           }

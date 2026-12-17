@@ -11,7 +11,6 @@ import {
   Empty,
   Form,
   Input,
-  InputNumber,
   Modal,
   Pagination,
   Select,
@@ -111,18 +110,16 @@ function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 const ORDERED_FIELDS = [
-  "mssv",
   "fullName",
   "dob",
   "degreeType",
   "major",
   "grade",
-  "gpa",
-  "className",
-  "namTotNghiep",
 ] as const;
 
 type EditableField = (typeof ORDERED_FIELDS)[number];
+
+const PRINTED_DIPLOMA_FIELD_SET = new Set<string>(ORDERED_FIELDS);
 
 const GRADE_OPTIONS = [
   "Xuất sắc",
@@ -141,14 +138,6 @@ const FIELD_BASIS_PRESETS: Record<
     refPlaceholder?: string;
   }
 > = {
-  mssv: {
-    options: [
-      "Thẻ sinh viên",
-      "Quyết định trúng tuyển / Hồ sơ nhập học",
-      "Tài khoản Cổng đào tạo",
-    ],
-    refPlaceholder: "Ghi chú thêm mã lớp / khóa tuyển sinh (không bắt buộc)",
-  },
   fullName: {
     options: [
       "Căn cước công dân (CCCD)",
@@ -184,26 +173,7 @@ const FIELD_BASIS_PRESETS: Record<
       "Bảng điểm toàn khóa có xác nhận",
       "Quyết định công nhận tốt nghiệp",
     ],
-    refPlaceholder: "Điểm GPA trên bảng điểm nếu kèm theo (không bắt buộc)",
-  },
-  gpa: {
-    options: [
-      "Bảng điểm toàn khóa có xác nhận",
-      "Biên bản Hội đồng xét tốt nghiệp",
-    ],
-  },
-  className: {
-    options: [
-      "Quyết định phân lớp sinh viên",
-      "Danh sách công nhận tốt nghiệp",
-    ],
-  },
-  namTotNghiep: {
-    options: [
-      "Quyết định công nhận tốt nghiệp",
-      "Biên bản Hội đồng xét tốt nghiệp",
-    ],
-    refPlaceholder: "Số Quyết định tốt nghiệp (không bắt buộc)",
+    refPlaceholder: "Số Quyết định hoặc điểm GPA kèm theo (không bắt buộc)",
   },
 };
 
@@ -233,10 +203,6 @@ function normalizeCurrentValue(field: EditableField, raw: unknown): string {
   const text = String(raw).trim().normalize("NFC");
   if (!text) return "";
   if (field === "degreeType") return degreeTypeLabels[text] || text;
-  if (field === "gpa") {
-    const num = Number(text);
-    return Number.isFinite(num) ? num.toFixed(2) : text;
-  }
   return text;
 }
 
@@ -658,38 +624,25 @@ export default function ChangeRequestsWorkspace({
     setFieldValue("dob", `${next.y}-${next.m}-${next.d}`);
   }
 
-  // Kiểm tra tính hợp lệ của từng trường đã chọn
+  // Kiểm tra tính hợp lệ của từng trường in trên văn bằng đã chọn
   const fieldValidations = useMemo(() => {
     if (!diploma) return [];
     return selectedFields.map((field) => {
       const currentNorm = normalizeCurrentValue(field, diploma.current[field]);
       const rawNext = (draftValues[field] ?? "").trim().normalize("NFC");
       let validFormat = rawNext.length > 0 && rawNext.length <= 255;
-      let formatHint = "";
+      const formatHint = "";
 
-      if (field === "mssv" && rawNext) {
-        validFormat = /^[A-Za-z0-9._-]{3,32}$/.test(rawNext);
-        if (!validFormat)
-          formatHint = "Mã số sinh viên gồm 3–32 ký tự chữ/số, không dấu cách.";
-      } else if (field === "dob" && rawNext) {
+      if (field === "dob" && rawNext) {
         validFormat = /^\d{4}-\d{2}-\d{2}$/.test(rawNext);
-      } else if (field === "gpa" && rawNext) {
-        const g = Number(rawNext);
-        validFormat = Number.isFinite(g) && g > 0 && g <= 10;
-        if (!validFormat) formatHint = "Điểm GPA phải nằm trong khoảng 0.01 – 10.00.";
-      } else if (field === "namTotNghiep" && rawNext) {
-        const y = Number(rawNext);
-        validFormat = /^\d{4}$/.test(rawNext) && y >= 1950 && y <= new Date().getFullYear() + 1;
       }
 
-      const formattedNext =
-        field === "gpa" && validFormat ? Number(rawNext).toFixed(2) : rawNext;
-      const isChanged = formattedNext !== "" && formattedNext !== currentNorm;
+      const isChanged = rawNext !== "" && rawNext !== currentNorm;
 
       return {
         field,
         currentNorm,
-        nextValue: formattedNext,
+        nextValue: rawNext,
         validFormat,
         isChanged,
         formatHint,
@@ -839,18 +792,11 @@ export default function ChangeRequestsWorkspace({
     REJECTED: [
       "Thông tin trên văn bằng đã cấp khớp hoàn toàn với sổ gốc và hồ sơ học vụ lưu tại trường.",
       "Giấy tờ cung cấp không đủ cơ sở pháp lý để đính chính thông tin trên văn bằng tốt nghiệp.",
+      "Mục đề nghị không thuộc thông tin in trên mặt văn bằng tốt nghiệp (văn bằng chỉ in Họ tên, Ngày sinh, Danh hiệu, Ngành đào tạo và Xếp loại).",
     ],
   };
 
   const currentYear = new Date().getFullYear();
-  const yearOptions = useMemo(
-    () =>
-      Array.from({ length: 45 }, (_, idx) => {
-        const y = String(currentYear + 1 - idx);
-        return { value: y, label: `Năm ${y}` };
-      }),
-    [currentYear],
-  );
   const birthYearOptions = useMemo(
     () =>
       Array.from({ length: 65 }, (_, idx) => {
@@ -1626,38 +1572,66 @@ export default function ChangeRequestsWorkspace({
                       Quyết định thẩm định của Phòng Đào tạo
                     </h4>
                   </div>
-                  <p className={styles.officerDecisionDesc}>
-                    {selected.status === "NEEDS_INFORMATION"
-                      ? "Đang chờ sinh viên gửi bổ sung minh chứng. Nếu sinh viên đã đối chiếu bản gốc trực tiếp tại Phòng Đào tạo, cán bộ vẫn có thể chấp thuận lập văn bằng thay thế ngay."
-                      : "Đối chiếu thông tin sinh viên đề nghị với sổ gốc và minh chứng đính kèm để chọn hướng xử lý (biểu mẫu văn bằng thay thế sẽ được tự động điền sẵn):"}
-                  </p>
+                  {!selected.changes.some((c) =>
+                    PRINTED_DIPLOMA_FIELD_SET.has(c.field),
+                  ) ? (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      title="Yêu cầu chứa trường không in trên phôi văn bằng"
+                      description="Phôi văn bằng tốt nghiệp chính quy chỉ in 5 trường của người học (Họ và tên, Ngày sinh, Danh hiệu văn bằng, Ngành đào tạo, Xếp loại tốt nghiệp); không in Mã số sinh viên hay thông tin ngoài mặt bằng. Cán bộ vui lòng từ chối yêu cầu sai phạm vi này."
+                    />
+                  ) : (
+                    <p className={styles.officerDecisionDesc}>
+                      {selected.status === "NEEDS_INFORMATION"
+                        ? "Đang chờ sinh viên gửi bổ sung minh chứng. Nếu sinh viên đã đối chiếu bản gốc trực tiếp tại Phòng Đào tạo, cán bộ vẫn có thể chấp thuận lập văn bằng thay thế ngay."
+                        : "Đối chiếu thông tin sinh viên đề nghị với sổ gốc và minh chứng đính kèm để chọn hướng xử lý (biểu mẫu văn bằng thay thế sẽ được tự động điền sẵn):"}
+                    </p>
+                  )}
                   <Space wrap>
-                    <Link
-                      href={
-                        "/certificates/" +
-                        encodeURIComponent(selected.diplomaId) +
-                        "/replace?requestId=" +
-                        encodeURIComponent(selected.id)
-                      }
-                    >
-                      <Button type="primary">
-                        Chấp thuận & Lập văn bằng thay thế
-                      </Button>
-                    </Link>
-                    {selected.status !== "NEEDS_INFORMATION" && (
-                      <Button
-                        onClick={() => {
-                          actionForm.resetFields();
-                          setAction("NEEDS_INFORMATION");
-                        }}
+                    {selected.changes.some((c) =>
+                      PRINTED_DIPLOMA_FIELD_SET.has(c.field),
+                    ) && (
+                      <Link
+                        href={
+                          "/certificates/" +
+                          encodeURIComponent(selected.diplomaId) +
+                          "/replace?requestId=" +
+                          encodeURIComponent(selected.id)
+                        }
                       >
-                        Yêu cầu bổ sung
-                      </Button>
+                        <Button type="primary">
+                          Chấp thuận & Lập văn bằng thay thế
+                        </Button>
+                      </Link>
                     )}
+                    {selected.status !== "NEEDS_INFORMATION" &&
+                      selected.changes.some((c) =>
+                        PRINTED_DIPLOMA_FIELD_SET.has(c.field),
+                      ) && (
+                        <Button
+                          onClick={() => {
+                            actionForm.resetFields();
+                            setAction("NEEDS_INFORMATION");
+                          }}
+                        >
+                          Yêu cầu bổ sung
+                        </Button>
+                      )}
                     <Button
                       danger
                       onClick={() => {
                         actionForm.resetFields();
+                        if (
+                          !selected.changes.some((c) =>
+                            PRINTED_DIPLOMA_FIELD_SET.has(c.field),
+                          )
+                        ) {
+                          actionForm.setFieldValue(
+                            "note",
+                            "Mục đề nghị không thuộc thông tin in trên mặt văn bằng tốt nghiệp (văn bằng chỉ in Họ tên, Ngày sinh, Danh hiệu, Ngành đào tạo và Xếp loại).",
+                          );
+                        }
                         setAction("REJECTED");
                       }}
                     >
@@ -1962,27 +1936,7 @@ export default function ChangeRequestsWorkspace({
                                 )}
                               </div>
 
-                              {/* Ô nhập/chọn tối ưu riêng theo đúng từng trường */}
-                              {field === "mssv" && (
-                                <Input
-                                  aria-label="Mã số sinh viên đề nghị"
-                                  value={val}
-                                  maxLength={32}
-                                  style={{
-                                    fontFamily:
-                                      "ui-monospace, SFMono-Regular, Consolas, monospace",
-                                    fontWeight: 600,
-                                  }}
-                                  placeholder="Nhập đúng Mã số sinh viên trên Thẻ sinh viên..."
-                                  onChange={(e) =>
-                                    setFieldValue(
-                                      "mssv",
-                                      e.target.value.replace(/\s+/g, ""),
-                                    )
-                                  }
-                                />
-                              )}
-
+                              {/* Ô nhập/chọn tối ưu riêng theo đúng 5 trường in trên mặt văn bằng */}
                               {field === "fullName" && (
                                 <Input
                                   aria-label="Họ và tên đề nghị"
@@ -2117,82 +2071,6 @@ export default function ChangeRequestsWorkspace({
                                     </button>
                                   ))}
                                 </div>
-                              )}
-
-                              {field === "gpa" && (
-                                <InputNumber
-                                  aria-label="Điểm TB tích lũy đề nghị"
-                                  min={0.01}
-                                  max={10}
-                                  step={0.01}
-                                  precision={2}
-                                  style={{ width: "100%" }}
-                                  value={val ? Number(val) : null}
-                                  onChange={(num) =>
-                                    setFieldValue(
-                                      "gpa",
-                                      num === null ? "" : Number(num).toFixed(2),
-                                    )
-                                  }
-                                />
-                              )}
-
-                              {field === "className" && (
-                                <Input
-                                  aria-label="Lớp khóa học đề nghị"
-                                  value={val}
-                                  maxLength={64}
-                                  placeholder="Ví dụ: 63CNTT1"
-                                  onChange={(e) =>
-                                    setFieldValue(
-                                      "className",
-                                      e.target.value.toUpperCase().trimStart(),
-                                    )
-                                  }
-                                />
-                              )}
-
-                              {field === "namTotNghiep" && (
-                                <Space wrap size={6}>
-                                  {[
-                                    currentYear - 2,
-                                    currentYear - 1,
-                                    currentYear,
-                                    currentYear + 1,
-                                  ].map((yr) => {
-                                    const ys = String(yr);
-                                    return (
-                                      <button
-                                        key={ys}
-                                        type="button"
-                                        className={[
-                                          styles.choicePill,
-                                          val === ys
-                                            ? styles.choicePillActive
-                                            : "",
-                                        ]
-                                          .filter(Boolean)
-                                          .join(" ")}
-                                        onClick={() =>
-                                          setFieldValue("namTotNghiep", ys)
-                                        }
-                                      >
-                                        {ys}
-                                      </button>
-                                    );
-                                  })}
-                                  <Select
-                                    showSearch
-                                    aria-label="Năm tốt nghiệp đề nghị"
-                                    style={{ width: 130 }}
-                                    value={val || undefined}
-                                    placeholder="Năm khác"
-                                    options={yearOptions}
-                                    onChange={(ys) =>
-                                      setFieldValue("namTotNghiep", ys)
-                                    }
-                                  />
-                                </Space>
                               )}
 
                               {check.formatHint ? (

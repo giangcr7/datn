@@ -12,7 +12,6 @@ import {
   Divider,
   Form,
   Input,
-  InputNumber,
   Result,
   Row,
   Select,
@@ -223,13 +222,13 @@ export default function ReplaceDiplomaClient({
       "";
     let nextDegreeType = source.degreeType || "ENGINEER";
     let nextGrade = source.grade || "Khá";
-    let nextGpa = normNum(source.gpa);
+    const nextGpa = normNum(source.gpa);
     const parsedYear = Number(source.namTotNghiep);
-    let nextYear =
+    const nextYear =
       Number.isFinite(parsedYear) && parsedYear > 0
         ? parsedYear
         : new Date().getFullYear();
-    let nextClassName = source.className || "";
+    const nextClassName = source.className || "";
 
     const degreeReverseMap: Record<string, string> = {
       "cử nhân": "BACHELOR",
@@ -253,14 +252,7 @@ export default function ReplaceDiplomaClient({
         if (change.field === "fullName") nextFullName = val;
         else if (change.field === "dob") nextDob = val;
         else if (change.field === "grade") nextGrade = val;
-        else if (change.field === "gpa") {
-          const g = normNum(val.replace(",", "."));
-          if (g !== null) nextGpa = g;
-        } else if (change.field === "className") nextClassName = val;
-        else if (change.field === "namTotNghiep") {
-          const y = Number(val);
-          if (Number.isFinite(y) && y >= 1950) nextYear = y;
-        } else if (change.field === "degreeType") {
+        else if (change.field === "degreeType") {
           const mapped =
             degreeReverseMap[val.toLowerCase()] ||
             diplomaTypeOptions.find(
@@ -390,39 +382,6 @@ export default function ReplaceDiplomaClient({
       });
     }
 
-    const origGpa = normNum(source.gpa);
-    const nextGpa = normNum(cur.gpa);
-    if (origGpa !== nextGpa) {
-      diffs.push({
-        key: "gpa",
-        label: "Điểm GPA",
-        before: origGpa !== null ? String(origGpa) : "Chưa ghi",
-        after: nextGpa !== null ? String(nextGpa) : "Bỏ trống",
-      });
-    }
-
-    const origYear = Number(source.namTotNghiep) || null;
-    const nextYear = Number(cur.namTotNghiep) || null;
-    if (nextYear && origYear && nextYear !== origYear) {
-      diffs.push({
-        key: "namTotNghiep",
-        label: "Năm tốt nghiệp",
-        before: String(origYear),
-        after: String(nextYear),
-      });
-    }
-
-    const origClass = normStr(source.className);
-    const nextClass = normStr(cur.className);
-    if (nextClass !== origClass) {
-      diffs.push({
-        key: "className",
-        label: "Lớp",
-        before: origClass || "Chưa ghi",
-        after: nextClass || "Bỏ trống",
-      });
-    }
-
     const origLatin = normStr(
       source.printedDiploma?.fullNameLatin || stripDiacritics(origFullName),
     );
@@ -548,11 +507,11 @@ export default function ReplaceDiplomaClient({
       },
       {
         key: "grade_gpa",
-        label: "Sửa Hạng / Điểm GPA",
+        label: "Sửa Hạng tốt nghiệp",
         focusField: "grade" as const,
         buildText: () =>
           generatedReason ||
-          `Đính chính kết quả học tập trên ${ref} (hiện ghi: ${academicSummary || "chưa khớp"}) theo quyết định công nhận tốt nghiệp.`,
+          `Đính chính hạng tốt nghiệp trên ${ref} (hiện ghi: ${academicSummary || "chưa khớp"}) theo quyết định công nhận tốt nghiệp.`,
       },
       {
         key: "major_degree",
@@ -607,7 +566,6 @@ export default function ReplaceDiplomaClient({
     source.status === "ON_CHAIN" &&
     source.documentStatus === "ACTIVE" &&
     !source.replacement;
-  const gpaScale = source.gpaScale || 4;
 
   function resetDiplomaFieldsToOriginal() {
     if (!initialFormValues) return;
@@ -617,9 +575,6 @@ export default function ReplaceDiplomaClient({
       programId: initialFormValues.programId,
       degreeType: initialFormValues.degreeType,
       grade: initialFormValues.grade,
-      gpa: initialFormValues.gpa,
-      namTotNghiep: initialFormValues.namTotNghiep,
-      className: initialFormValues.className,
       fullNameLatin: initialFormValues.fullNameLatin,
       majorNameEn: initialFormValues.majorNameEn,
       issuePlace: initialFormValues.issuePlace,
@@ -633,7 +588,7 @@ export default function ReplaceDiplomaClient({
   }
 
   async function submitReplacement(submitImmediately: boolean) {
-    if (!source) return;
+    if (!source || !initialFormValues) return;
     const values = await form.validateFields().catch(() => null);
     if (!values) {
       message.warning("Vui lòng kiểm tra đầy đủ các mục bắt buộc trên biểu mẫu");
@@ -655,9 +610,11 @@ export default function ReplaceDiplomaClient({
           programId: values.programId,
           degreeType: values.degreeType,
           grade: values.grade,
-          gpa: values.gpa ?? null,
-          namTotNghiep: Number(values.namTotNghiep),
-          className: values.className?.trim() ? values.className.trim() : null,
+          gpa: initialFormValues.gpa ?? null,
+          namTotNghiep: Number(initialFormValues.namTotNghiep),
+          className: initialFormValues.className?.trim()
+            ? initialFormValues.className.trim()
+            : null,
           fullNameLatin: values.fullNameLatin?.trim()
             ? values.fullNameLatin.trim()
             : null,
@@ -900,12 +857,6 @@ export default function ReplaceDiplomaClient({
               <Descriptions.Item label="Họ và tên">
                 {renderCompareValue(source.fullName, "fullName", true)}
               </Descriptions.Item>
-              <Descriptions.Item label="MSSV (Cố định)">
-                <Space size={6} wrap>
-                  <Text strong>{source.mssv}</Text>
-                  <Tag style={{ margin: 0, fontSize: 11 }}>Giữ nguyên</Tag>
-                </Space>
-              </Descriptions.Item>
               <Descriptions.Item label="Ngày sinh">
                 {renderCompareValue(
                   registerDate(source.dob || null) || source.dob || "Chưa ghi",
@@ -926,21 +877,6 @@ export default function ReplaceDiplomaClient({
               </Descriptions.Item>
               <Descriptions.Item label="Hạng tốt nghiệp">
                 {renderCompareValue(source.grade || "—", "grade")}
-              </Descriptions.Item>
-              <Descriptions.Item label={`Điểm GPA (hệ ${gpaScale})`}>
-                {renderCompareValue(
-                  source.gpa != null ? `${source.gpa}/${gpaScale}` : "Chưa ghi",
-                  "gpa",
-                )}
-              </Descriptions.Item>
-              <Descriptions.Item label="Năm tốt nghiệp">
-                {renderCompareValue(
-                  source.namTotNghiep ? String(source.namTotNghiep) : "—",
-                  "namTotNghiep",
-                )}
-              </Descriptions.Item>
-              <Descriptions.Item label="Lớp">
-                {renderCompareValue(source.className || "Chưa ghi", "className")}
               </Descriptions.Item>
               <Descriptions.Item label="Số hiệu gốc">
                 <Text code>{source.soHieu || "—"}</Text>
@@ -1062,10 +998,10 @@ export default function ReplaceDiplomaClient({
                 type="secondary"
                 style={{ display: "block", fontSize: 12.5, marginBottom: 14 }}
               >
-                Toàn bộ thông tin dưới đây được nạp sẵn từ văn bằng gốc. Mục nào
-                trên bằng bị sai (họ tên, ngày sinh, ngành, hạng, điểm, thông tin
-                song ngữ...), anh/chị sửa trực tiếp tại ô đó; các mục đúng giữ
-                nguyên.
+                Chỉ hiển thị các mục thực sự in trên mặt phôi văn bằng tốt
+                nghiệp (Họ và tên, Ngày sinh, Ngành đào tạo, Loại văn bằng, Hạng
+                tốt nghiệp, Nơi cấp và thông tin song ngữ/người ký). Mục nào bị
+                sai anh/chị sửa trực tiếp tại ô đó; các mục đúng giữ nguyên.
               </Text>
 
               <Row gutter={[16, 0]}>
@@ -1127,7 +1063,7 @@ export default function ReplaceDiplomaClient({
                   </Form.Item>
                 </Col>
 
-                <Col xs={24} sm={8}>
+                <Col xs={24} sm={12}>
                   <Form.Item
                     name="grade"
                     label={renderFieldLabel("Hạng tốt nghiệp", "grade")}
@@ -1135,50 +1071,6 @@ export default function ReplaceDiplomaClient({
                     rules={requiredSelect}
                   >
                     <Select options={GRADE_OPTIONS} />
-                  </Form.Item>
-                </Col>
-
-                <Col xs={24} sm={8}>
-                  <Form.Item
-                    name="gpa"
-                    label={renderFieldLabel(
-                      `Điểm TB (hệ ${gpaScale})`,
-                      "gpa",
-                    )}
-                    extra={renderFieldExtra("gpa")}
-                  >
-                    <InputNumber
-                      style={{ width: "100%" }}
-                      min={0}
-                      max={gpaScale}
-                      step={0.01}
-                      placeholder={`0.00 - ${gpaScale}.00`}
-                    />
-                  </Form.Item>
-                </Col>
-
-                <Col xs={24} sm={8}>
-                  <Form.Item
-                    name="namTotNghiep"
-                    label={renderFieldLabel("Năm tốt nghiệp", "namTotNghiep")}
-                    extra={renderFieldExtra("namTotNghiep")}
-                    rules={requiredSelect}
-                  >
-                    <InputNumber
-                      style={{ width: "100%" }}
-                      min={1900}
-                      max={new Date().getFullYear()}
-                    />
-                  </Form.Item>
-                </Col>
-
-                <Col xs={24} sm={12}>
-                  <Form.Item
-                    name="className"
-                    label={renderFieldLabel("Lớp khóa học", "className")}
-                    extra={renderFieldExtra("className")}
-                  >
-                    <Input maxLength={100} placeholder="Ví dụ: 62KTPM1" />
                   </Form.Item>
                 </Col>
 
