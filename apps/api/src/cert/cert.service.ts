@@ -1018,12 +1018,7 @@ export class CertService {
     );
   }
 
-  async downloadPdf(
-    uuid: string,
-    actor: AuthActor,
-    campusOnly = false,
-    archiveForStaff = false,
-  ) {
+  async downloadPdf(uuid: string, actor: AuthActor, campusOnly = false) {
     const diploma = await this.database.diploma.findFirst({
       where: { id: uuid, ...this.scope(actor) },
       include: diplomaInclude,
@@ -1044,23 +1039,7 @@ export class CertService {
         );
       return this.pdfSignatures.getCampusPdf(document);
     }
-    if (archiveForStaff) {
-      if (!['university', 'admin'].includes(actor.role))
-        throw new ForbiddenException(
-          'Chỉ cán bộ nhà trường hoặc quản trị viên được xem bản PDF lưu trữ của văn bằng đã thay thế hoặc thu hồi',
-        );
-      const committedIssue = diploma.versions[0]?.anchors.some(
-        (item) => item.eventType === 'ISSUE' && item.status === 'COMMITTED',
-      );
-      if (
-        diploma.workflowStatus !== 'APPROVED' ||
-        !['SUPERSEDED', 'REVOKED'].includes(diploma.status) ||
-        !committedIssue
-      )
-        throw new ConflictException(
-          'Chế độ lưu trữ chỉ áp dụng cho văn bằng đã phát hành trước khi thay thế hoặc thu hồi',
-        );
-    } else if (
+    if (
       diploma.status !== 'ACTIVE' ||
       diploma.workflowStatus !== 'APPROVED' ||
       diplomaProjection(diploma).status !== 'ON_CHAIN'

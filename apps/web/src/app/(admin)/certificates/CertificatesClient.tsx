@@ -519,29 +519,22 @@ export default function CertificatesClient({
       width: 240,
       render: (_: any, record: any) => {
         const actions = getDiplomaActions(user, record);
-        const isStaff = user.role === "university" || user.role === "admin";
         const canAccessPdf =
           (actions.view || actions.share) &&
-          ["ON_CHAIN", "REVOKED", "REPLACED"].includes(record.status || "");
-        const hasArchivedPdf =
-          isStaff &&
-          !!record.signedPdfHash &&
-          ["REPLACED", "REVOKED"].includes(record.status || "");
+          record.status !== "REVOKED" &&
+          ["ON_CHAIN", "REPLACED"].includes(record.status || "");
         const hasReplacementPdf =
           record.status === "REPLACED" &&
           !!record.replacement?.committed &&
           !!record.replacement?.uuid;
         const canOpenRowPdf =
-          !!record.signedPdfAvailable ||
-          hasArchivedPdf ||
-          (!isStaff && hasReplacementPdf);
+          (record.status === "ON_CHAIN" && !!record.signedPdfAvailable) ||
+          hasReplacementPdf;
 
         const openRowPdf = async () => {
           try {
-            if (record.signedPdfAvailable) {
+            if (record.status === "ON_CHAIN" && record.signedPdfAvailable) {
               await openCertPDF(record, "issued");
-            } else if (hasArchivedPdf) {
-              await openCertPDF(record, "archive");
             } else if (hasReplacementPdf) {
               await openCertPDF(
                 { uuid: record.replacement.uuid },
@@ -564,30 +557,9 @@ export default function CertificatesClient({
             label: "Chi tiết",
             onClick: () => void openCertificateDetail(record),
           },
-          ...(hasReplacementPdf
-            ? [
-                {
-                  key: "view-replacement-pdf",
-                  icon: <FilePdfOutlined />,
-                  label: `Xem PDF bản thay thế mới (${record.replacement.soHieu})`,
-                  onClick: async () => {
-                    try {
-                      await openCertPDF(
-                        { uuid: record.replacement.uuid },
-                        "issued",
-                      );
-                    } catch (error) {
-                      message.error(
-                        error instanceof Error
-                          ? error.message
-                          : "Không mở được PDF bản thay thế",
-                      );
-                    }
-                  },
-                },
-              ]
-            : []),
-          ...(canAccessPdf && record.signedPdfAvailable
+          ...(canAccessPdf &&
+          record.status === "ON_CHAIN" &&
+          record.signedPdfAvailable
             ? [
                 {
                   key: "download-pdf",
@@ -607,20 +579,24 @@ export default function CertificatesClient({
                 },
               ]
             : []),
-          ...(canAccessPdf && hasArchivedPdf
+          ...(canAccessPdf && hasReplacementPdf
             ? [
                 {
-                  key: "download-archive-pdf",
+                  key: "download-replacement-pdf",
                   icon: <DownloadOutlined />,
-                  label: "Tải PDF gốc lưu trữ",
+                  label: `Tải PDF bản thay thế mới (${record.replacement.soHieu})`,
                   onClick: async () => {
                     try {
-                      await generateCertPDF(record, undefined, "archive");
+                      await generateCertPDF(
+                        { uuid: record.replacement.uuid },
+                        undefined,
+                        "issued",
+                      );
                     } catch (error) {
                       message.error(
                         error instanceof Error
                           ? error.message
-                          : "Không tải được PDF gốc lưu trữ",
+                          : "Không tải được PDF bản thay thế mới",
                       );
                     }
                   },
@@ -697,28 +673,21 @@ export default function CertificatesClient({
                 Xác thực
               </Button>
             )}
-            {canAccessPdf && (
+            {canAccessPdf && canOpenRowPdf && (
               <Tooltip
                 title={
-                  record.signedPdfAvailable
-                    ? "Xem trực tiếp file PDF văn bằng đã ký số"
-                    : hasArchivedPdf
-                      ? record.status === "REPLACED"
-                        ? `Xem bản PDF gốc lưu trữ (đã được thay thế${record.replacement?.soHieu ? ` bởi ${record.replacement.soHieu}` : ""})`
-                        : "Xem bản PDF gốc lưu trữ (văn bằng đã bị thu hồi)"
-                      : hasReplacementPdf
-                        ? `Mở PDF văn bằng thay thế mới (${record.replacement.soHieu})`
-                        : "Chưa có PDF phát hành"
+                  record.status === "REPLACED" && hasReplacementPdf
+                    ? `Mở PDF văn bằng thay thế mới (${record.replacement.soHieu}) — bản gốc cũ đã thu hồi trên Blockchain`
+                    : "Xem trực tiếp file PDF văn bằng đã ký số"
                 }
               >
                 <Button
                   size="small"
                   aria-label="Xem PDF văn bằng"
                   icon={<FilePdfOutlined />}
-                  disabled={!canOpenRowPdf}
                   onClick={() => void openRowPdf()}
                 >
-                  {!isStaff && hasReplacementPdf ? "PDF mới" : "PDF"}
+                  {record.status === "REPLACED" ? "PDF mới" : "PDF"}
                 </Button>
               </Tooltip>
             )}
@@ -962,12 +931,12 @@ export default function CertificatesClient({
                   label: "PDF phát hành",
                   children: detailRecord.signedPdfAvailable
                     ? "Có thể tải bản đã ký số"
-                    : detailRecord.signedPdfHash &&
-                        detailRecord.status === "REPLACED"
-                      ? "Bản gốc lưu trữ (đã ngừng hiệu lực do được thay thế)"
-                      : detailRecord.signedPdfHash &&
-                          detailRecord.status === "REVOKED"
-                        ? "Bản gốc lưu trữ (đã ngừng hiệu lực do bị thu hồi)"
+                    : detailRecord.status === "REPLACED"
+                      ? detailRecord.replacement?.committed
+                        ? `Bản PDF cũ đã thu hồi trên Blockchain — chỉ sử dụng PDF bản thay thế mới (${detailRecord.replacement.soHieu})`
+                        : "Bản PDF cũ đã ngừng hiệu lực — đang chờ đồng bộ bản thay thế mới"
+                      : detailRecord.status === "REVOKED"
+                        ? "Đã thu hồi trên Blockchain — tệp PDF đã bị vô hiệu hóa, không hiển thị"
                         : "Chưa đủ điều kiện phát hành hoặc chưa có PDF ký số",
                 },
                 {
@@ -1058,66 +1027,24 @@ export default function CertificatesClient({
                 & Đánh giá rủi ro):
               </Text>
               <Space wrap>
-                {detailRecord.signedPdfAvailable && (
-                  <>
-                    <Button
-                      type="primary"
-                      size="small"
-                      icon={<FilePdfOutlined />}
-                      onClick={() => {
-                        void openCertPDF(detailRecord, "issued").catch((e) =>
-                          message.error(
-                            e instanceof Error
-                              ? e.message
-                              : "Không mở được PDF văn bằng",
-                          ),
-                        );
-                      }}
-                    >
-                      Xem PDF văn bằng
-                    </Button>
-                    <Button
-                      size="small"
-                      icon={<DownloadOutlined />}
-                      onClick={() => {
-                        void generateCertPDF(
-                          detailRecord,
-                          undefined,
-                          "issued",
-                        ).catch((e) =>
-                          message.error(
-                            e instanceof Error
-                              ? e.message
-                              : "Không tải được PDF văn bằng",
-                          ),
-                        );
-                      }}
-                    >
-                      Tải PDF đã ký số
-                    </Button>
-                  </>
-                )}
-                {!detailRecord.signedPdfAvailable &&
-                  (user.role === "university" || user.role === "admin") &&
-                  !!detailRecord.signedPdfHash &&
-                  ["REPLACED", "REVOKED"].includes(
-                    detailRecord.status || "",
-                  ) && (
+                {detailRecord.status === "ON_CHAIN" &&
+                  detailRecord.signedPdfAvailable && (
                     <>
                       <Button
+                        type="primary"
                         size="small"
                         icon={<FilePdfOutlined />}
                         onClick={() => {
-                          void openCertPDF(detailRecord, "archive").catch((e) =>
+                          void openCertPDF(detailRecord, "issued").catch((e) =>
                             message.error(
                               e instanceof Error
                                 ? e.message
-                                : "Không mở được PDF gốc lưu trữ",
+                                : "Không mở được PDF văn bằng",
                             ),
                           );
                         }}
                       >
-                        Xem PDF gốc (lưu trữ)
+                        Xem PDF văn bằng
                       </Button>
                       <Button
                         size="small"
@@ -1126,42 +1053,63 @@ export default function CertificatesClient({
                           void generateCertPDF(
                             detailRecord,
                             undefined,
-                            "archive",
+                            "issued",
                           ).catch((e) =>
                             message.error(
                               e instanceof Error
                                 ? e.message
-                                : "Không tải được PDF gốc lưu trữ",
+                                : "Không tải được PDF văn bằng",
                             ),
                           );
                         }}
                       >
-                        Tải PDF gốc lưu trữ
+                        Tải PDF đã ký số
                       </Button>
                     </>
                   )}
                 {detailRecord.status === "REPLACED" &&
                   detailRecord.replacement?.committed &&
                   detailRecord.replacement?.uuid && (
-                    <Button
-                      type="primary"
-                      size="small"
-                      icon={<FilePdfOutlined />}
-                      onClick={() => {
-                        void openCertPDF(
-                          { uuid: detailRecord.replacement.uuid },
-                          "issued",
-                        ).catch((e) =>
-                          message.error(
-                            e instanceof Error
-                              ? e.message
-                              : "Không mở được PDF bản thay thế mới",
-                          ),
-                        );
-                      }}
-                    >
-                      Xem PDF bản thay thế ({detailRecord.replacement.soHieu})
-                    </Button>
+                    <>
+                      <Button
+                        type="primary"
+                        size="small"
+                        icon={<FilePdfOutlined />}
+                        onClick={() => {
+                          void openCertPDF(
+                            { uuid: detailRecord.replacement.uuid },
+                            "issued",
+                          ).catch((e) =>
+                            message.error(
+                              e instanceof Error
+                                ? e.message
+                                : "Không mở được PDF bản thay thế mới",
+                            ),
+                          );
+                        }}
+                      >
+                        Xem PDF mới ({detailRecord.replacement.soHieu})
+                      </Button>
+                      <Button
+                        size="small"
+                        icon={<DownloadOutlined />}
+                        onClick={() => {
+                          void generateCertPDF(
+                            { uuid: detailRecord.replacement.uuid },
+                            undefined,
+                            "issued",
+                          ).catch((e) =>
+                            message.error(
+                              e instanceof Error
+                                ? e.message
+                                : "Không tải được PDF bản thay thế mới",
+                            ),
+                          );
+                        }}
+                      >
+                        Tải PDF mới
+                      </Button>
+                    </>
                   )}
                 <Button
                   size="small"
