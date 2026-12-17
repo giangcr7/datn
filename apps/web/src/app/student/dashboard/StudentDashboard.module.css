@@ -245,6 +245,361 @@
   gap: 12px;
 }
 
+/* Hộp thoại chia sẻ liên kết xác thực chuyên nghiệp (hỗ trợ nhiều email) */
+.shareModalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 6px;
+}
+
+.shareDocBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid #d7e0ec;
+  border-left: 3px solid #0b3d91;
+  border-radius: 8px;
+}
+
+.shareDocTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #101828;
+}
+
+.shareDocMeta {
+  margin: 2px 0 0 0;
+  font-size: 12.5px;
+  color: #475467;
+}
+
+.shareFieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shareFieldHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.shareFieldLabel {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1d2939;
+}
+
+.shareFieldHintRight {
+  font-size: 12px;
+  color: #475467;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.clearAllBtn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #b42318;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.clearAllBtn:hover {
+  text-decoration: underline;
+}
+
+.emailComposer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 6px 10px;
+  background: #ffffff;
+  border: 1px solid #cfd8e3;
+  border-radius: 8px;
+  cursor: text;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.emailComposer:focus-within {
+  border-color: #0b3d91;
+  box-shadow: 0 0 0 3px rgba(11, 61, 145, 0.1);
+}
+
+.emailComposerError {
+  border-color: #d92d20;
+}
+
+.emailChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 6px 3px 10px;
+  border-radius: 999px;
+  background: #eff4ff;
+  border: 1px solid #c7d7fe;
+  color: #0b3d91;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.emailChipText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+}
+
+.emailChipRemove {
+  appearance: none;
+  border: 0;
+  background: rgba(11, 61, 145, 0.1);
+  color: #0b3d91;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.emailChipRemove:hover {
+  background: #0b3d91;
+  color: #ffffff;
+}
+
+.emailInlineInput {
+  flex: 1 1 190px;
+  min-width: 140px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 13.5px;
+  color: #101828;
+  padding: 4px 2px;
+}
+
+.emailInlineInput::placeholder {
+  color: #98a2b3;
+}
+
+.emailAddBtn {
+  appearance: none;
+  border: 1px solid #c7d7fe;
+  background: #f5f8ff;
+  color: #0b3d91;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.emailAddBtn:hover {
+  background: #e0eaff;
+}
+
+.emailHelper {
+  margin: 0;
+  font-size: 12px;
+  color: #667085;
+  line-height: 1.45;
+}
+
+.emailError {
+  margin: 0;
+  font-size: 12px;
+  color: #d92d20;
+  font-weight: 500;
+}
+
+.durationGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.durationOption {
+  appearance: none;
+  border: 1px solid #cfd8e3;
+  background: #ffffff;
+  color: #344054;
+  border-radius: 7px;
+  padding: 8px 6px;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.durationOption:hover {
+  border-color: #0b3d91;
+  color: #0b3d91;
+}
+
+.durationOptionActive {
+  background: #0b3d91;
+  border-color: #0b3d91;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.durationOptionActive:hover {
+  color: #ffffff;
+}
+
+.sharePolicyNote {
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid #e4e9f2;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: #475467;
+  line-height: 1.5;
+}
+
+.shareResultPanel {
+  border: 1px solid #abefc6;
+  background: #f6fef9;
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.shareResultHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #ecfdf3;
+  border-bottom: 1px solid #abefc6;
+  font-size: 13px;
+  font-weight: 600;
+  color: #067647;
+}
+
+.shareResultGrid {
+  display: grid;
+  grid-template-columns: 162px minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px;
+  background: #ffffff;
+  align-items: start;
+}
+
+.qrCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #e3e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  text-align: center;
+}
+
+.qrRecipientCaption {
+  font-size: 11.5px;
+  color: #475467;
+  word-break: break-all;
+  line-height: 1.35;
+}
+
+.shareResultRight {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.recipientResultList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 152px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.recipientResultItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid #e3e8f0;
+  border-radius: 7px;
+  background: #fcfdff;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.recipientResultItem:hover {
+  border-color: #98b3e6;
+}
+
+.recipientResultItemActive {
+  border-color: #0b3d91;
+  background: #f0f5ff;
+}
+
+.recipientResultEmail {
+  font-size: 13px;
+  font-weight: 600;
+  color: #101828;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.urlBox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: #f8fafc;
+  border: 1px solid #d7e0ec;
+  border-radius: 7px;
+}
+
+.urlText {
+  flex: 1;
+  min-width: 0;
+  font-family: Consolas, Monaco, "Courier New", monospace;
+  font-size: 12px;
+  color: #344054;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (max-width: 1180px) {
   .mainGrid {
     grid-template-columns: minmax(0, 1fr);
@@ -272,5 +627,19 @@
 
   .pdfFrame {
     height: 430px;
+  }
+
+  .durationGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .shareResultGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qrCard {
+    margin: 0 auto;
+    width: 100%;
+    max-width: 220px;
   }
 }

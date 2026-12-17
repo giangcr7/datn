@@ -1,14 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Button,
   Empty,
-  Input,
   Modal,
   Popconfirm,
-  Select,
   Space,
   Table,
   Tag,
@@ -17,11 +15,15 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
+  CheckCircleFilled,
   CopyOutlined,
   DownloadOutlined,
   ExportOutlined,
   FormOutlined,
+  MailOutlined,
+  PlusOutlined,
   ReloadOutlined,
+  SendOutlined,
   ShareAltOutlined,
   StopOutlined,
 } from "@ant-design/icons";
@@ -31,7 +33,7 @@ import { generateCertPDF, openCertPDF } from "@/lib/generateCertPDF";
 import { registerDate } from "@/lib/diploma-register";
 import styles from "./StudentDashboard.module.css";
 
-const { Text, Paragraph } = Typography;
+const { Text } = Typography;
 
 export interface StudentCertificateItem {
   uuid: string;
@@ -96,6 +98,57 @@ const shareStatusMeta: Record<string, { label: string; color: string }> = {
   REVOKED: { label: "Đã thu hồi", color: "red" },
 };
 
+interface CreatedShareResult {
+  recipientEmail: string;
+  shareUrl: string;
+  emailSent: boolean;
+  expiresAt: string;
+}
+
+const DURATION_OPTIONS = [
+  { hours: 24, label: "24 giờ" },
+  { hours: 72, label: "3 ngày" },
+  { hours: 168, label: "7 ngày" },
+  { hours: 336, label: "14 ngày" },
+  { hours: 720, label: "30 ngày" },
+] as const;
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MAX_SHARE_RECIPIENTS = 20;
+
+function extractEmailsFromRaw(raw: string): {
+  valid: string[];
+  invalid: string[];
+} {
+  const tokens = raw
+    .split(/[\n\r,;]+/)
+    .flatMap((chunk) => {
+      const angleMatch = chunk.match(/<([^<>@\s]+@[^<>@\s]+)>/);
+      if (angleMatch) return [angleMatch[1]];
+      return chunk.trim().split(/\s+/);
+    })
+    .map((item) => item.trim().replace(/^[<("']+|[>)"'.]+$/g, "").toLowerCase())
+    .filter(Boolean);
+
+  const valid: string[] = [];
+  const invalid: string[] = [];
+  for (const token of tokens) {
+    if (EMAIL_REGEX.test(token)) {
+      valid.push(token);
+    } else {
+      invalid.push(token);
+    }
+  }
+  return { valid, invalid };
+}
+
+function formatDateTimeVi(value: string | Date): string {
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())} · ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+}
+
 export default function StudentDashboardClient({
   initialCertificates,
   studentName = "",
@@ -104,15 +157,20 @@ export default function StudentDashboardClient({
   const [activeIndex, setActiveIndex] = useState(0);
   const [selectedCert, setSelectedCert] =
     useState<StudentCertificateItem | null>(null);
-  const [recipientEmail, setRecipientEmail] = useState("");
+  const [recipientEmails, setRecipientEmails] = useState<string[]>([]);
+  const [emailDraft, setEmailDraft] = useState("");
+  const [emailError, setEmailError] = useState("");
   const [expiresInHours, setExpiresInHours] = useState(72);
   const [verificationUrl, setVerificationUrl] = useState("");
+  const [createdShares, setCreatedShares] = useState<CreatedShareResult[]>([]);
+  const [activeShareIdx, setActiveShareIdx] = useState(0);
   const [sharing, setSharing] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [openingTab, setOpeningTab] = useState(false);
   const [shares, setShares] = useState<ShareAnalyticsResponse | null>(null);
   const [sharesLoading, setSharesLoading] = useState(true);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeCert =
     initialCertificates[activeIndex] || initialCertificates[0] || null;
@@ -156,16 +214,111 @@ export default function StudentDashboardClient({
     }
   }
 
+  function resetShareComposer() {
+    setRecipientEmails([]);
+    setEmailDraft("");
+    setEmailError("");
+    setVerificationUrl("");
+    setCreatedShares([]);
+    setActiveShareIdx(0);
+  }
+
   function openShare(cert: StudentCertificateItem) {
     setSelectedCert(cert);
-    setRecipientEmail("");
     setExpiresInHours(72);
-    setVerificationUrl("");
+    resetShareComposer();
+  }
+
+  function commitRawEmails(raw: string): {
+    nextList: string[];
+    hasInvalid: boolean;
+  } {
+    const { valid, invalid } = extractEmailsFromRaw(raw);
+    if (invalid.length > 0) {
+      setEmailError(
+        `Địa chỉ email chưa đúng định dạng: ${invalid.slice(0, 2).join(", ")}`,
+      );
+      return { nextList: recipientEmails, hasInvalid: true };
+    }
+    if (valid.length === 0) {
+      setEmailError("");
+      return { nextList: recipientEmails, hasInvalid: false };
+    }
+    const merged = Array.from(new Set([...recipientEmails, ...valid]));
+    if (merged.length > MAX_SHARE_RECIPIENTS) {
+      setEmailError(
+        `Mỗi lượt chia sẻ tối đa ${MAX_SHARE_RECIPIENTS} địa chỉ email.`,
+      );
+      const capped = merged.slice(0, MAX_SHARE_RECIPIENTS);
+      setRecipientEmails(capped);
+      setEmailDraft("");
+      return { nextList: capped, hasInvalid: false };
+    }
+    setEmailError("");
+    setRecipientEmails(merged);
+    setEmailDraft("");
+    return { nextList: merged, hasInvalid: false };
+  }
+
+  function removeRecipientEmail(target: string) {
+    setRecipientEmails((prev) => prev.filter((item) => item !== target));
+    setEmailError("");
+  }
+
+  function handleEmailInputKeyDown(
+    event: React.KeyboardEvent<HTMLInputElement>,
+  ) {
+    if (
+      event.key === "Enter" ||
+      event.key === "," ||
+      event.key === ";" ||
+      (event.key === "Tab" && emailDraft.trim().length > 0)
+    ) {
+      event.preventDefault();
+      if (emailDraft.trim()) {
+        commitRawEmails(emailDraft);
+      }
+      return;
+    }
+    if (
+      event.key === "Backspace" &&
+      emailDraft.length === 0 &&
+      recipientEmails.length > 0
+    ) {
+      setRecipientEmails((prev) => prev.slice(0, -1));
+      setEmailError("");
+    }
+  }
+
+  function handleEmailInputPaste(
+    event: React.ClipboardEvent<HTMLInputElement>,
+  ) {
+    const pasted = event.clipboardData.getData("text");
+    if (!pasted) return;
+    if (/[\s,;\n\r<>]/.test(pasted) || EMAIL_REGEX.test(pasted.trim())) {
+      event.preventDefault();
+      commitRawEmails(pasted);
+    }
+  }
+
+  function selectShareResult(idx: number, list = createdShares) {
+    const chosen = list[idx];
+    if (!chosen) return;
+    setActiveShareIdx(idx);
+    setVerificationUrl(chosen.shareUrl);
   }
 
   async function handleCreateShare() {
-    if (!selectedCert || !recipientEmail.trim()) {
-      message.warning("Vui lòng nhập địa chỉ email của đơn vị nhận.");
+    if (!selectedCert) return;
+    let finalEmails = recipientEmails;
+    if (emailDraft.trim()) {
+      const committed = commitRawEmails(emailDraft);
+      if (committed.hasInvalid) return;
+      finalEmails = committed.nextList;
+    }
+    if (finalEmails.length === 0) {
+      setEmailError("Vui lòng nhập ít nhất một địa chỉ email người nhận.");
+      emailInputRef.current?.focus();
       return;
     }
     setSharing(true);
@@ -175,18 +328,40 @@ export default function StudentDashboardClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           diplomaId: selectedCert.uuid,
-          recipientEmail: recipientEmail.trim(),
+          recipientEmails: finalEmails,
           expiresInHours,
         }),
       });
       const data = await response.json();
       if (!response.ok || !data.success)
         throw new Error(data.error || "Không tạo được liên kết chia sẻ.");
-      const url = data.shareUrl || "";
+
+      const items: CreatedShareResult[] = Array.isArray(data.shares)
+        ? data.shares
+        : data.shareUrl
+          ? [
+              {
+                recipientEmail: finalEmails[0],
+                shareUrl: data.shareUrl,
+                emailSent: !!data.emailSent,
+                expiresAt: data.expiresAt || new Date().toISOString(),
+              },
+            ]
+          : [];
+
+      setCreatedShares(items);
+      setActiveShareIdx(0);
+      const url = items[0]?.shareUrl || data.shareUrl || "";
       setVerificationUrl(url);
       void loadShares();
+
       let copied = false;
-      if (url && typeof navigator !== "undefined" && navigator.clipboard) {
+      if (
+        items.length === 1 &&
+        url &&
+        typeof navigator !== "undefined" &&
+        navigator.clipboard
+      ) {
         try {
           await navigator.clipboard.writeText(url);
           copied = true;
@@ -194,18 +369,21 @@ export default function StudentDashboardClient({
           // Clipboard permission may be restricted
         }
       }
-      if (data.emailSent)
+
+      if (data.emailSent) {
         message.success(
-          copied
-            ? "Đã gửi email xác thực và sao chép liên kết vào bộ nhớ tạm."
-            : "Đã gửi liên kết xác thực tới email người nhận.",
+          items.length > 1
+            ? `Đã gửi riêng liên kết xác thực tới ${items.length} địa chỉ email.`
+            : copied
+              ? "Đã gửi email xác thực và sao chép liên kết vào bộ nhớ tạm."
+              : "Đã gửi liên kết xác thực tới email người nhận.",
         );
-      else
+      } else {
         message.warning(
-          copied
-            ? "Đã tạo và sao chép liên kết xác thực (chưa gửi được email)."
-            : "Email chưa gửi được; vui lòng sao chép liên kết để gửi trực tiếp.",
+          data.message ||
+            "Đã tạo liên kết xác thực; vui lòng sao chép liên kết cho các email chưa gửi tự động.",
         );
+      }
     } catch (error) {
       message.error(
         error instanceof Error
@@ -217,10 +395,15 @@ export default function StudentDashboardClient({
     }
   }
 
-  async function handleCopyVerificationLink() {
-    if (!verificationUrl) return;
+  async function handleCopyVerificationLink(customUrl?: string) {
+    const targetUrl = customUrl || verificationUrl;
+    if (!targetUrl) return;
     try {
-      await navigator.clipboard.writeText(verificationUrl);
+      if (targetUrl === verificationUrl) {
+        await navigator.clipboard.writeText(verificationUrl);
+      } else {
+        await navigator.clipboard.writeText(targetUrl);
+      }
       message.success("Đã sao chép liên kết xác thực.");
     } catch {
       message.error("Không sao chép được liên kết. Vui lòng quét mã QR.");
@@ -674,9 +857,7 @@ export default function StudentDashboardClient({
                       render: (_, item) =>
                         item.lastAccessedAt ? (
                           <Text className="text-xs">
-                            {new Date(item.lastAccessedAt).toLocaleString(
-                              "vi-VN",
-                            )}
+                            {formatDateTimeVi(item.lastAccessedAt)}
                           </Text>
                         ) : (
                           <Text type="secondary" className="text-xs">
@@ -689,9 +870,7 @@ export default function StudentDashboardClient({
                       dataIndex: "expiresAt",
                       width: 165,
                       render: (val: string) => (
-                        <Text className="text-xs">
-                          {new Date(val).toLocaleString("vi-VN")}
-                        </Text>
+                        <Text className="text-xs">{formatDateTimeVi(val)}</Text>
                       ),
                     },
                     {
@@ -731,101 +910,404 @@ export default function StudentDashboardClient({
       </div>
 
       <Modal
-        title={
-          selectedCert
-            ? `Chia sẻ liên kết xác thực văn bằng (${selectedCert.certNo})`
-            : "Chia sẻ liên kết xác thực văn bằng"
-        }
+        title="Chia sẻ liên kết xác thực văn bằng"
         open={!!selectedCert}
-        width="min(520px, calc(100vw - 24px))"
+        width="min(620px, calc(100vw - 24px))"
         onCancel={() => setSelectedCert(null)}
-        footer={[
-          <Button key="close" onClick={() => setSelectedCert(null)}>
-            Đóng
-          </Button>,
-          <Button
-            key="copy"
-            disabled={!verificationUrl}
-            onClick={() => void handleCopyVerificationLink()}
-          >
-            Sao chép liên kết xác thực
-          </Button>,
-          <Button
-            key="send"
-            type="primary"
-            loading={sharing}
-            onClick={() => void handleCreateShare()}
-          >
-            Tạo &amp; gửi qua Email
-          </Button>,
-        ]}
+        footer={
+          verificationUrl
+            ? [
+                <Button
+                  key="more"
+                  icon={<PlusOutlined />}
+                  onClick={() => resetShareComposer()}
+                >
+                  Chia sẻ thêm người nhận
+                </Button>,
+                <Button
+                  key="copy"
+                  icon={<CopyOutlined />}
+                  onClick={() => void handleCopyVerificationLink()}
+                >
+                  Sao chép liên kết xác thực
+                </Button>,
+                <Button
+                  key="done"
+                  type="primary"
+                  onClick={() => setSelectedCert(null)}
+                >
+                  Hoàn tất
+                </Button>,
+              ]
+            : [
+                <Button key="close" onClick={() => setSelectedCert(null)}>
+                  Đóng
+                </Button>,
+                <Button
+                  key="send"
+                  type="primary"
+                  icon={<SendOutlined />}
+                  loading={sharing}
+                  onClick={() => void handleCreateShare()}
+                >
+                  {recipientEmails.length > 1
+                    ? `Tạo & gửi tới ${recipientEmails.length} Email`
+                    : "Tạo & gửi qua Email"}
+                </Button>,
+              ]
+        }
       >
         {selectedCert && (
-          <div className="flex flex-col gap-3.5 py-2">
-            <div>
-              <div className="text-sm font-medium mb-1">
-                Email đơn vị tuyển dụng / người nhận
+          <div className={styles.shareModalBody}>
+            {/* Khung thông tin văn bằng đang chia sẻ */}
+            <div className={styles.shareDocBanner}>
+              <div>
+                <p className={styles.shareDocTitle}>
+                  {selectedCert.type} — Ngành {selectedCert.major}
+                </p>
+                <p className={styles.shareDocMeta}>
+                  Người được cấp:{" "}
+                  <strong>
+                    {selectedCert.fullName || displayName || "—"}
+                  </strong>{" "}
+                  · Ngày cấp:{" "}
+                  {registerDate(selectedCert.issueDate) ||
+                    selectedCert.issueDate ||
+                    "—"}
+                </p>
               </div>
-              <Input
-                value={recipientEmail}
-                onChange={(event) => setRecipientEmail(event.target.value)}
-                placeholder="Ví dụ: tuyendung@congty.vn"
-                type="email"
-                size="large"
-              />
+              <span className={styles.serialBadge}>
+                Số hiệu: {selectedCert.certNo}
+              </span>
             </div>
 
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                <span className="text-sm font-medium">
-                  Thời hạn hiệu lực liên kết
-                </span>
-                <Space size={4} wrap>
-                  {[
-                    { hours: 24, label: "24 giờ" },
-                    { hours: 72, label: "3 ngày" },
-                    { hours: 168, label: "7 ngày" },
-                    { hours: 720, label: "30 ngày" },
-                  ].map((preset) => (
-                    <Button
-                      key={preset.hours}
-                      size="small"
-                      type={
-                        expiresInHours === preset.hours ? "primary" : "default"
-                      }
-                      onClick={() => setExpiresInHours(preset.hours)}
+            {!verificationUrl ? (
+              <>
+                {/* Ô nhập nhiều địa chỉ Gmail / Email dạng thẻ (chip) */}
+                <div className={styles.shareFieldGroup}>
+                  <div className={styles.shareFieldHeader}>
+                    <label
+                      htmlFor="share-recipient-input"
+                      className={styles.shareFieldLabel}
                     >
-                      {preset.label}
-                    </Button>
-                  ))}
-                </Space>
-              </div>
-              <Select
-                value={expiresInHours}
-                onChange={setExpiresInHours}
-                size="large"
-                style={{ width: "100%" }}
-                options={[
-                  { value: 24, label: "Hiệu lực trong 24 giờ" },
-                  { value: 72, label: "Hiệu lực trong 3 ngày" },
-                  { value: 168, label: "Hiệu lực trong 7 ngày" },
-                  { value: 336, label: "Hiệu lực trong 14 ngày" },
-                  { value: 720, label: "Hiệu lực trong 30 ngày" },
-                ]}
-              />
-            </div>
+                      Email đơn vị tuyển dụng / người nhận
+                    </label>
+                    <span className={styles.shareFieldHintRight}>
+                      {recipientEmails.length > 0 && (
+                        <>
+                          <span>
+                            Đã chọn{" "}
+                            <strong>
+                              {recipientEmails.length}/{MAX_SHARE_RECIPIENTS}
+                            </strong>{" "}
+                            email
+                          </span>
+                          {recipientEmails.length > 1 && (
+                            <button
+                              type="button"
+                              className={styles.clearAllBtn}
+                              onClick={() => {
+                                setRecipientEmails([]);
+                                setEmailError("");
+                                emailInputRef.current?.focus();
+                              }}
+                            >
+                              Xóa tất cả
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </span>
+                  </div>
 
-            {verificationUrl && (
-              <div className="flex flex-col items-center gap-2 pt-2 border-t border-slate-100">
-                <QRCode
-                  value={verificationUrl}
-                  size={200}
-                  style={{ height: "auto", maxWidth: "100%", width: 200 }}
-                />
-                <Paragraph type="secondary" className="text-center text-xs mb-0">
-                  Quét mã QR hoặc gửi liên kết đã sao chép để đơn vị tiếp nhận
-                  đối chiếu trực tuyến.
-                </Paragraph>
+                  <div
+                    className={
+                      styles.emailComposer +
+                      (emailError ? " " + styles.emailComposerError : "")
+                    }
+                    onClick={() => emailInputRef.current?.focus()}
+                  >
+                    {recipientEmails.map((email) => (
+                      <span key={email} className={styles.emailChip}>
+                        <MailOutlined style={{ fontSize: 11 }} />
+                        <span className={styles.emailChipText} title={email}>
+                          {email}
+                        </span>
+                        <button
+                          type="button"
+                          className={styles.emailChipRemove}
+                          aria-label={`Xóa ${email}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeRecipientEmail(email);
+                          }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+
+                    <input
+                      id="share-recipient-input"
+                      ref={emailInputRef}
+                      type="text"
+                      inputMode="email"
+                      autoComplete="off"
+                      value={emailDraft}
+                      onChange={(e) => {
+                        setEmailDraft(e.target.value);
+                        if (emailError) setEmailError("");
+                      }}
+                      onKeyDown={handleEmailInputKeyDown}
+                      onPaste={handleEmailInputPaste}
+                      onBlur={() => {
+                        if (emailDraft.trim()) {
+                          commitRawEmails(emailDraft);
+                        }
+                      }}
+                      placeholder={
+                        recipientEmails.length === 0
+                          ? "Nhập một hoặc nhiều email (ví dụ: tuyendung@congty.vn, hr@gmail.com)..."
+                          : "Thêm email người nhận tiếp theo..."
+                      }
+                      className={styles.emailInlineInput}
+                    />
+
+                    {emailDraft.trim().length > 0 && (
+                      <button
+                        type="button"
+                        className={styles.emailAddBtn}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          commitRawEmails(emailDraft);
+                        }}
+                      >
+                        + Thêm
+                      </button>
+                    )}
+                  </div>
+
+                  {emailError ? (
+                    <p className={styles.emailError}>{emailError}</p>
+                  ) : (
+                    <p className={styles.emailHelper}>
+                      Nhấn <strong>Enter</strong>, dấu phẩy (<strong>,</strong>)
+                      hoặc dán danh sách nhiều địa chỉ Gmail / email công ty.
+                      Mỗi người nhận sẽ được cấp một liên kết độc lập để theo
+                      dõi lượt mở xem.
+                    </p>
+                  )}
+                </div>
+
+                {/* Bộ chọn thời hạn hiệu lực tinh gọn 1 hàng duy nhất */}
+                <div className={styles.shareFieldGroup}>
+                  <div className={styles.shareFieldHeader}>
+                    <span className={styles.shareFieldLabel}>
+                      Thời hạn hiệu lực liên kết
+                    </span>
+                    <span className={styles.shareFieldHintRight}>
+                      Hết hạn dự kiến:{" "}
+                      <strong>
+                        {formatDateTimeVi(
+                          new Date(
+                            Date.now() + expiresInHours * 60 * 60 * 1000,
+                          ),
+                        )}
+                      </strong>
+                    </span>
+                  </div>
+
+                  <div
+                    className={styles.durationGrid}
+                    role="radiogroup"
+                    aria-label="Thời hạn hiệu lực liên kết"
+                  >
+                    {DURATION_OPTIONS.map((opt) => {
+                      const active = expiresInHours === opt.hours;
+                      return (
+                        <button
+                          key={opt.hours}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={
+                            styles.durationOption +
+                            (active ? " " + styles.durationOptionActive : "")
+                          }
+                          onClick={() => setExpiresInHours(opt.hours)}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Ghi chú cơ chế bảo mật & xác thực */}
+                <div className={styles.sharePolicyNote}>
+                  Hệ thống sẽ gửi thư xác thực chính thức từ{" "}
+                  <strong>Trường Đại học Thủy Lợi</strong> tới từng địa chỉ
+                  email đã chọn. Bạn có thể theo dõi thời điểm nhà tuyển dụng mở
+                  xem và chủ động thu hồi từng liên kết bất cứ lúc nào.
+                </div>
+              </>
+            ) : (
+              /* Khung kết quả phát hành liên kết & mã QR */
+              <div className={styles.shareResultPanel}>
+                <div className={styles.shareResultHeader}>
+                  <span>
+                    <CheckCircleFilled style={{ marginRight: 6 }} />
+                    {createdShares.length > 1
+                      ? `Đã phát hành ${createdShares.length} liên kết xác thực độc lập`
+                      : "Đã phát hành liên kết xác thực văn bằng"}
+                  </span>
+                  {createdShares[activeShareIdx]?.expiresAt && (
+                    <span style={{ fontWeight: 500, fontSize: 12 }}>
+                      Hiệu lực đến:{" "}
+                      {formatDateTimeVi(
+                        createdShares[activeShareIdx].expiresAt,
+                      )}
+                    </span>
+                  )}
+                </div>
+
+                <div className={styles.shareResultGrid}>
+                  <div className={styles.qrCard}>
+                    <QRCode
+                      value={verificationUrl}
+                      size={136}
+                      style={{ height: "auto", maxWidth: "100%", width: 136 }}
+                    />
+                    {createdShares[activeShareIdx] && (
+                      <div className={styles.qrRecipientCaption}>
+                        Mã QR dành cho:
+                        <br />
+                        <strong>
+                          {createdShares[activeShareIdx].recipientEmail}
+                        </strong>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className={styles.shareResultRight}>
+                    {createdShares.length > 1 && (
+                      <div>
+                        <div
+                          className={styles.shareFieldLabel}
+                          style={{ fontSize: 12.5, marginBottom: 6 }}
+                        >
+                          Danh sách người nhận ({createdShares.length} email —
+                          chọn một dòng để xem QR / sao chép):
+                        </div>
+                        <div className={styles.recipientResultList}>
+                          {createdShares.map((item, idx) => {
+                            const selected = idx === activeShareIdx;
+                            return (
+                              <div
+                                key={item.recipientEmail}
+                                className={
+                                  styles.recipientResultItem +
+                                  (selected
+                                    ? " " + styles.recipientResultItemActive
+                                    : "")
+                                }
+                                onClick={() => selectShareResult(idx)}
+                              >
+                                <span
+                                  className={styles.recipientResultEmail}
+                                  title={item.recipientEmail}
+                                >
+                                  {item.recipientEmail}
+                                </span>
+                                <Space size={4}>
+                                  <Tag
+                                    color={item.emailSent ? "green" : "gold"}
+                                    style={{ margin: 0, fontSize: 11 }}
+                                  >
+                                    {item.emailSent
+                                      ? "Đã gửi email"
+                                      : "Gửi thủ công"}
+                                  </Tag>
+                                  <Button
+                                    size="small"
+                                    type="text"
+                                    icon={<CopyOutlined />}
+                                    aria-label={`Sao chép liên kết của ${item.recipientEmail}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      selectShareResult(idx);
+                                      void handleCopyVerificationLink(
+                                        item.shareUrl,
+                                      );
+                                    }}
+                                  />
+                                </Space>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {createdShares.length === 1 && createdShares[0] && (
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <span style={{ fontSize: 13, color: "#344054" }}>
+                          Người nhận:{" "}
+                          <strong>{createdShares[0].recipientEmail}</strong>
+                        </span>
+                        <Tag
+                          color={createdShares[0].emailSent ? "green" : "gold"}
+                          style={{ margin: 0 }}
+                        >
+                          {createdShares[0].emailSent
+                            ? "Đã gửi qua Email"
+                            : "Chờ gửi thủ công"}
+                        </Tag>
+                      </div>
+                    )}
+
+                    <div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          color: "#667085",
+                          marginBottom: 4,
+                        }}
+                      >
+                        Liên kết đối chiếu trực tuyến
+                        {createdShares[activeShareIdx]
+                          ? ` (${createdShares[activeShareIdx].recipientEmail})`
+                          : ""}
+                        :
+                      </div>
+                      <div className={styles.urlBox}>
+                        <span
+                          className={styles.urlText}
+                          title={verificationUrl}
+                        >
+                          {verificationUrl}
+                        </span>
+                        <Button
+                          size="small"
+                          type="primary"
+                          ghost
+                          icon={<CopyOutlined />}
+                          onClick={() => void handleCopyVerificationLink()}
+                        >
+                          Sao chép
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
           </div>

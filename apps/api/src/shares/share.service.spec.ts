@@ -1,5 +1,6 @@
-import { GoneException } from '@nestjs/common';
+import { BadRequestException, GoneException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
+import * as projectionModule from '../database/diploma-projection';
 import { ShareService } from './share.service';
 import type { DatabaseService } from '../database/database.service';
 import type { NotifyService } from '../notify/notify.service';
@@ -10,10 +11,23 @@ import type { ConfigService } from '@nestjs/config';
 describe('ShareService', () => {
   function fixture() {
     const database = {
+      diploma: {
+        findFirst: jest.fn(),
+      },
       diplomaShare: {
+        create: jest.fn().mockResolvedValue({}),
         findUnique: jest.fn(),
         update: jest.fn().mockResolvedValue({}),
       },
+    };
+    const notify = {
+      sendDiplomaShare: jest.fn().mockResolvedValue(undefined),
+    };
+    const audit = {
+      log: jest.fn().mockResolvedValue(undefined),
+    };
+    const config = {
+      get: jest.fn().mockReturnValue('http://localhost:3000'),
     };
     const verifyService = {
       verify: jest.fn().mockResolvedValue({
@@ -31,12 +45,12 @@ describe('ShareService', () => {
     };
     const service = new ShareService(
       database as unknown as DatabaseService,
-      {} as NotifyService,
+      notify as unknown as NotifyService,
       verifyService as unknown as VerifyService,
-      {} as AuditService,
-      {} as ConfigService,
+      audit as unknown as AuditService,
+      config as unknown as ConfigService,
     );
-    return { database, verifyService, service };
+    return { database, notify, audit, verifyService, service };
   }
 
   it('accepts only an active, unexpired token and records access', async () => {
@@ -84,5 +98,55 @@ describe('ShareService', () => {
       GoneException,
     );
     expect(database.diplomaShare.update).not.toHaveBeenCalled();
+  });
+
+  it('creates independent tracked share links for multiple deduplicated emails', async () => {
+    const { database, notify, audit, service } = fixture();
+    jest
+      .spyOn(projectionModule, 'diplomaProjection')
+      .mockReturnValue({ status: 'ON_CHAIN' } as any);
+    database.diploma.findFirst.mockResolvedValue({
+      id: 'diploma-1',
+      graduation: { student: { fullName: 'Lê Trường Giang' } },
+    });
+
+    const actor = {
+      id: 'acc-1',
+      email: 'student@tlu.edu.vn',
+      role: 'student',
+      studentId: 'stu-1',
+      institutionId: 'inst-1',
+    } as any;
+
+    const res = await service.create(
+      'diploma-1',
+      ['HR@Company.vn', 'tuyendung@gmail.com', 'hr@company.vn'],
+      720,
+      actor,
+      '127.0.0.1',
+    );
+
+    expect(res.totalCount).toBe(2);
+    expect(res.sentCount).toBe(2);
+    expect(res.shares).toHaveLength(2);
+    expect(res.shares[0].shareUrl).not.toBe(res.shares[1].shareUrl);
+    expect(database.diplomaShare.create).toHaveBeenCalledTimes(2);
+    expect(notify.sendDiplomaShare).toHaveBeenCalledTimes(2);
+    expect(audit.log).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects malformed recipient email addresses', async () => {
+    const { service } = fixture();
+    const actor = {
+      id: 'acc-1',
+      email: 'student@tlu.edu.vn',
+      role: 'student',
+      studentId: 'stu-1',
+      institutionId: 'inst-1',
+    } as any;
+
+    await expect(
+      service.create('diploma-1', ['ok@gmail.com', 'not-an-email'], 72, actor),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

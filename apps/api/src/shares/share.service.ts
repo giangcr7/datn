@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   GoneException,
   Injectable,
@@ -36,14 +37,52 @@ export class ShareService {
       throw new ForbiddenException('Chỉ sinh viên mới được chia sẻ văn bằng');
   }
 
+  private normalizeRecipientEmails(input: string | string[]): string[] {
+    const rawItems = Array.isArray(input)
+      ? input
+      : String(input || '').split(/[\s,;]+/);
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    const unique = new Set<string>();
+    const invalid: string[] = [];
+
+    for (const raw of rawItems) {
+      const cleaned = String(raw || '').trim().toLowerCase();
+      if (!cleaned) continue;
+      if (!emailPattern.test(cleaned)) {
+        invalid.push(cleaned);
+        continue;
+      }
+      unique.add(cleaned);
+    }
+
+    if (invalid.length > 0) {
+      throw new BadRequestException(
+        `Địa chỉ email không đúng định dạng: ${invalid.slice(0, 3).join(', ')}`,
+      );
+    }
+    const list = Array.from(unique);
+    if (list.length === 0) {
+      throw new BadRequestException(
+        'Vui lòng nhập ít nhất một địa chỉ email người nhận hợp lệ',
+      );
+    }
+    if (list.length > 20) {
+      throw new BadRequestException(
+        'Mỗi lượt chỉ được chia sẻ tối đa 20 địa chỉ email',
+      );
+    }
+    return list;
+  }
+
   async create(
     diplomaId: string,
-    recipientEmail: string,
+    recipientInput: string | string[],
     expiresInHours: number,
     actor: AuthActor,
     ip?: string,
   ) {
     this.assertStudent(actor);
+    const normalizedEmails = this.normalizeRecipientEmails(recipientInput);
     const studentId = actor.studentId as string;
     const diploma = await this.database.diploma.findFirst({
       where: {
@@ -60,34 +99,49 @@ export class ShareService {
         'Không tìm thấy văn bằng đã phát hành của bạn',
       );
 
-    const normalizedEmail = recipientEmail.trim().toLowerCase();
-    const token = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(Date.now() + expiresInHours * 60 * 60 * 1000);
-    await this.database.diplomaShare.create({
-      data: {
-        diplomaId,
-        ownerId: actor.id,
-        recipientEmail: normalizedEmail,
-        tokenHash: this.tokenHash(token),
-        expiresAt,
-      },
-    });
-
     const baseUrl = (
       this.config.get<string>('WEB_URL') || 'http://localhost:3000'
     ).replace(/\/$/, '');
-    const shareUrl = `${baseUrl}/verify?share=${token}`;
-    let emailSent = true;
-    try {
-      await this.notify.sendDiplomaShare(
-        normalizedEmail,
-        diploma.graduation.student.fullName,
-        shareUrl,
-        expiresAt,
-      );
-    } catch {
-      emailSent = false;
-    }
+    const expiresAt = new Date(Date.now() + expiresInHours * 60 * 60 * 1000);
+    const studentFullName = diploma.graduation.student.fullName;
+
+    const shares = await Promise.all(
+      normalizedEmails.map(async (email) => {
+        const token = randomBytes(32).toString('base64url');
+        await this.database.diplomaShare.create({
+          data: {
+            diplomaId,
+            ownerId: actor.id,
+            recipientEmail: email,
+            tokenHash: this.tokenHash(token),
+            expiresAt,
+          },
+        });
+
+        const shareUrl = `${baseUrl}/verify?share=${token}`;
+        let emailSent = true;
+        try {
+          await this.notify.sendDiplomaShare(
+            email,
+            studentFullName,
+            shareUrl,
+            expiresAt,
+          );
+        } catch {
+          emailSent = false;
+        }
+        return {
+          recipientEmail: email,
+          shareUrl,
+          emailSent,
+          expiresAt,
+        };
+      }),
+    );
+
+    const sentCount = shares.filter((item) => item.emailSent).length;
+    const totalCount = shares.length;
+    const allSent = sentCount === totalCount;
 
     await this.audit.log({
       userId: actor.id,
@@ -96,17 +150,39 @@ export class ShareService {
       action: AuditAction.SHARE_DIPLOMA,
       target: diplomaId,
       ip,
-      metadata: { recipientEmail: normalizedEmail, expiresAt, emailSent },
+      metadata: {
+        recipientEmail: normalizedEmails[0],
+        recipientEmails: normalizedEmails,
+        totalCount,
+        sentCount,
+        expiresAt,
+        emailSent: allSent,
+      },
     });
+
+    const primaryUrl = shares[0]?.shareUrl || '';
+    let messageText: string;
+    if (totalCount === 1) {
+      messageText = allSent
+        ? 'Đã gửi liên kết xác thực tới email người nhận'
+        : 'Không gửi được email; hãy sao chép liên kết để gửi thủ công';
+    } else if (allSent) {
+      messageText = `Đã tạo và gửi liên kết xác thực tới ${totalCount} địa chỉ email`;
+    } else if (sentCount > 0) {
+      messageText = `Đã gửi email tới ${sentCount}/${totalCount} người nhận; các liên kết còn lại có thể sao chép trực tiếp`;
+    } else {
+      messageText = `Đã tạo ${totalCount} liên kết xác thực (chưa gửi được email tự động)`;
+    }
 
     return {
       success: true,
-      emailSent,
-      shareUrl,
+      emailSent: allSent,
+      sentCount,
+      totalCount,
+      shareUrl: primaryUrl,
       expiresAt,
-      message: emailSent
-        ? 'Đã gửi liên kết xác thực tới email người nhận'
-        : 'Không gửi được email; hãy sao chép liên kết để gửi thủ công',
+      shares,
+      message: messageText,
     };
   }
 

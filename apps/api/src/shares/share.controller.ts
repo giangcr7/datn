@@ -37,9 +37,14 @@ export class ShareController {
   @ApiBearerAuth()
   @Throttle({ medium: { ttl: 60000, limit: 10 } })
   create(@Body() body: CreateDiplomaShareDto, @Req() req: Request) {
+    const recipients = body.recipientEmails?.length
+      ? body.recipientEmails
+      : body.recipientEmail
+        ? [body.recipientEmail]
+        : [];
     return this.shareService.create(
       body.diplomaId,
-      body.recipientEmail,
+      recipients,
       body.expiresInHours,
       (req as any).user,
       req.ip,
