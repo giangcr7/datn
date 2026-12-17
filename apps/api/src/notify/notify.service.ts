@@ -332,7 +332,7 @@ export class NotifyService {
       /\/$/,
       '',
     );
-    const loginUrl = `${baseUrl}/login?type=student`;
+    const loginUrl = `${baseUrl}/login/student?email=${encodeURIComponent(to)}`;
     const logoPath = this.schoolLogoPath();
     const safeStudentName = this.escapeHtml(studentName || 'Sinh viên');
     const safeMssv = this.escapeHtml(mssv);
