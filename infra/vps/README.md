@@ -23,8 +23,8 @@ SSH vào VPS (`ssh root@<IP_VPS>` hoặc tài khoản `ubuntu`), sau đó chạy
 
 ### Bước 1 — Tải mã nguồn từ GitHub về VPS
 ```bash
-git clone https://github.com/giangcr7/datn.git /opt/diplomachain
-cd /opt/diplomachain
+git clone https://github.com/giangcr7/datn.git /opt/vanbangtlu
+cd /opt/vanbangtlu
 ```
 *(Nếu repo ở chế độ Private, tạo Personal Access Token trên GitHub hoặc gắn Deploy SSH Key để clone).*
 
@@ -51,9 +51,9 @@ sudo bash infra/vps/bootstrap-ubuntu.sh
 ### Xem tài khoản Quản trị (`ADMIN`) và Nhà trường (`UNIVERSITY`) vừa khởi tạo
 Ngay sau khi Bước 3 báo `DIPLOMACHAIN DA SAN SANG TREN VPS!`, xem mật khẩu khởi tạo lần đầu bằng lệnh:
 ```bash
-sudo cat /etc/diplomachain/bootstrap-credentials.txt
+sudo cat /etc/vanbangtlu/bootstrap-credentials.txt
 ```
-*(Sau khi đăng nhập và đổi mật khẩu lần đầu xong, anh có thể xóa file text này bằng `sudo rm -f /etc/diplomachain/bootstrap-credentials.txt`).*
+*(Sau khi đăng nhập và đổi mật khẩu lần đầu xong, anh có thể xóa file text này bằng `sudo rm -f /etc/vanbangtlu/bootstrap-credentials.txt`).*
 
 ---
 
@@ -63,7 +63,7 @@ Mở file cấu hình Backend hoặc Frontend trên VPS để điền khóa th�
 
 1. **Cấu hình gửi Email OTP / Chia sẻ văn bằng & Cảnh báo Telegram (`apps/api/.env`)**:
    ```bash
-   nano /opt/diplomachain/apps/api/.env
+   nano /opt/vanbangtlu/apps/api/.env
    ```
    Điền các dòng:
    ```env
@@ -75,16 +75,16 @@ Mở file cấu hình Backend hoặc Frontend trên VPS để điền khóa th�
    ```
    Sau đó khởi động lại API:
    ```bash
-   sudo systemctl restart diplomachain-api
+   sudo systemctl restart vanbangtlu-api
    ```
 
 2. **Cấu hình Trợ lý văn bằng AI (`apps/web/.env.local`)**:
    ```bash
-   nano /opt/diplomachain/apps/web/.env.local
+   nano /opt/vanbangtlu/apps/web/.env.local
    ```
    Sau đó khởi động lại Web:
    ```bash
-   sudo systemctl restart diplomachain-web
+   sudo systemctl restart vanbangtlu-web
    ```
 
 ---
@@ -94,7 +94,7 @@ Mở file cấu hình Backend hoặc Frontend trên VPS để điền khóa th�
 1. Ở máy cá nhân: `git push` lên nhánh `main` như bình thường.
 2. SSH vào VPS, chạy **đúng 1 lệnh**:
    ```bash
-   cd /opt/diplomachain && bash infra/vps/update-vps.sh
+   cd /opt/vanbangtlu && bash infra/vps/update-vps.sh
    ```
    *(Script tự động `git pull`, chạy Prisma migration mới nếu có, build lại API/Web và restart dịch vụ mà **giữ nguyên 100% cơ sở dữ liệu PostgreSQL, sổ cái Blockchain và các tệp PDF văn bằng đã ký**).*
 
@@ -104,8 +104,8 @@ Mở file cấu hình Backend hoặc Frontend trên VPS để điền khóa th�
 
 | Tác vụ | Câu lệnh trên VPS |
 | :--- | :--- |
-| Kiểm tra trạng thái dịch vụ | `sudo systemctl status diplomachain-api diplomachain-web diplomachain-pki caddy` |
-| Xem log Backend API trực tiếp | `sudo journalctl -u diplomachain-api -f` |
-| Xem log Frontend Web trực tiếp | `sudo journalctl -u diplomachain-web -f` |
+| Kiểm tra trạng thái dịch vụ | `sudo systemctl status vanbangtlu-api vanbangtlu-web vanbangtlu-pki caddy` |
+| Xem log Backend API trực tiếp | `sudo journalctl -u vanbangtlu-api -f` |
+| Xem log Frontend Web trực tiếp | `sudo journalctl -u vanbangtlu-web -f` |
 | Xem các container Postgres & Fabric | `docker ps` |
 | Đổi từ chạy IP sang Tên miền HTTPS | `bash infra/vps/deploy-vps.sh --domain vanbang.tenmien-moi.vn` |

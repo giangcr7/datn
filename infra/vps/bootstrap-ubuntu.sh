@@ -43,7 +43,22 @@ if ! command -v docker >/dev/null 2>&1; then
   apt-get update -y
   apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 fi
+mkdir -p /etc/docker
+python3 -c '
+import json, os
+p = "/etc/docker/daemon.json"
+data = {}
+if os.path.exists(p):
+    with open(p) as f:
+        try: data = json.load(f)
+        except Exception: data = {}
+if data.get("min-api-version") != "1.24":
+    data["min-api-version"] = "1.24"
+    with open(p, "w") as f:
+        json.dump(data, f, indent=2)
+' || true
 systemctl enable --now docker
+systemctl restart docker || true
 if [[ "${TARGET_USER}" != "root" ]] && id "${TARGET_USER}" >/dev/null 2>&1; then
   usermod -aG docker "${TARGET_USER}" || true
 fi
@@ -70,8 +85,19 @@ if ! command -v caddy >/dev/null 2>&1; then
 fi
 systemctl enable --now caddy
 
-echo ">>> [6/6] Cau hinh tuong lua UFW (chi mo SSH 22, HTTP 80, HTTPS 443)..."
-ufw allow OpenSSH >/dev/null 2>&1 || ufw allow 22/tcp
+echo ">>> [6/6] Cau hinh tuong lua UFW (mo cong SSH hien tai, HTTP 80, HTTPS 443)..."
+DETECTED_SSH_PORTS="$(ss -tlnp 2>/dev/null | awk '/sshd/ {print $4}' | sed -E 's/.*:([0-9]+)$/\1/' | sort -u || true)"
+if [[ -z "${DETECTED_SSH_PORTS}" ]]; then
+  DETECTED_SSH_PORTS="$(awk '/^[[:space:]]*Port[[:space:]]+[0-9]+/ {print $2}' /etc/ssh/sshd_config 2>/dev/null | sort -u || true)"
+fi
+if [[ -n "${DETECTED_SSH_PORTS}" ]]; then
+  for p in ${DETECTED_SSH_PORTS}; do
+    echo ">>> Cho phep cong SSH hien tai tren UFW: ${p}/tcp"
+    ufw allow "${p}/tcp"
+  done
+else
+  ufw allow OpenSSH >/dev/null 2>&1 || ufw allow 22/tcp
+fi
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw allow 443/udp

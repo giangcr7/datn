@@ -93,9 +93,9 @@ upsert_env() {
   fi
 }
 
-echo ">>> [1/9] Khoi tao khoa chu bao ve vi Blockchain (/etc/diplomachain/master.key)..."
-${SUDO} mkdir -p /etc/diplomachain
-MASTER_KEY_FILE="/etc/diplomachain/master.key"
+echo ">>> [1/9] Khoi tao khoa chu bao ve vi Blockchain (/etc/vanbangtlu/master.key)..."
+${SUDO} mkdir -p /etc/vanbangtlu
+MASTER_KEY_FILE="/etc/vanbangtlu/master.key"
 if ! ${SUDO} test -f "${MASTER_KEY_FILE}"; then
   rand_hex 32 | ${SUDO} tee "${MASTER_KEY_FILE}" >/dev/null
 fi
@@ -130,12 +130,13 @@ EOF
   chmod 600 apps/api/.env.database
 fi
 
-CREDS_FILE="/etc/diplomachain/bootstrap-credentials.txt"
+CREDS_FILE="/etc/vanbangtlu/bootstrap-credentials.txt"
 if [[ ! -f apps/api/.env ]]; then
   ADMIN_BOOT_PASS="$(rand_password)"
   OFFICER_BOOT_PASS="$(rand_password)"
   JWT_SEC="$(rand_hex 32)"
   cp apps/api/.env.example apps/api/.env
+  sed -i '/^[A-Z0-9_]\+=$/d' apps/api/.env
   chmod 600 apps/api/.env
   upsert_env apps/api/.env "NODE_ENV" "development"
   upsert_env apps/api/.env "PORT" "3001"
@@ -265,7 +266,11 @@ if [[ "${ENABLE_FABRIC}" == "true" ]]; then
     echo ">>> Trien khai Smart Contract educert len kenh diploma..."
     (
       cd "${PROJECT_ROOT}/blockchain-network"
-      ./network.sh deployCC -c diploma -ccn educert -ccp ../chaincode -ccl typescript
+      if [[ -f "../chaincode/Dockerfile" && -x "./scripts/deployCCAAS.sh" ]]; then
+        ./scripts/deployCCAAS.sh diploma educert ../chaincode true 1.0 1
+      else
+        ./network.sh deployCC -c diploma -ccn educert -ccp ../chaincode -ccl typescript
+      fi
     )
   else
     echo ">>> Smart Contract educert da duoc commit tren kenh diploma."
@@ -286,9 +291,9 @@ NPM_BIN="$(command -v npm)"
 
 SIGN_MODE_FINAL="$(grep -E '^PDF_SIGNING_MODE=' apps/api/.env | cut -d'=' -f2- || echo 'disabled')"
 if [[ "${SIGN_MODE_FINAL}" == "demo" ]]; then
-  ${SUDO} tee /etc/systemd/system/diplomachain-pki.service >/dev/null <<EOF
+  ${SUDO} tee /etc/systemd/system/vanbangtlu-pki.service >/dev/null <<EOF
 [Unit]
-Description=DiplomaChain Local PKI (RFC3161 TSA / OCSP / CRL)
+Description=VanBangTLU Local PKI (RFC3161 TSA / OCSP / CRL)
 After=network.target
 
 [Service]
@@ -304,12 +309,12 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
   ${SUDO} systemctl daemon-reload
-  ${SUDO} systemctl enable --now diplomachain-pki.service
+  ${SUDO} systemctl enable --now vanbangtlu-pki.service
 fi
 
-${SUDO} tee /etc/systemd/system/diplomachain-api.service >/dev/null <<EOF
+${SUDO} tee /etc/systemd/system/vanbangtlu-api.service >/dev/null <<EOF
 [Unit]
-Description=DiplomaChain NestJS Backend API
+Description=VanBangTLU NestJS Backend API
 After=network.target docker.service
 Wants=docker.service
 
@@ -328,11 +333,11 @@ LimitNOFILE=65535
 WantedBy=multi-user.target
 EOF
 
-${SUDO} tee /etc/systemd/system/diplomachain-web.service >/dev/null <<EOF
+${SUDO} tee /etc/systemd/system/vanbangtlu-web.service >/dev/null <<EOF
 [Unit]
-Description=DiplomaChain Next.js Frontend Web
-After=network.target diplomachain-api.service
-Wants=diplomachain-api.service
+Description=VanBangTLU Next.js Frontend Web
+After=network.target vanbangtlu-api.service
+Wants=vanbangtlu-api.service
 
 [Service]
 Type=simple
@@ -350,9 +355,9 @@ WantedBy=multi-user.target
 EOF
 
 ${SUDO} systemctl daemon-reload
-${SUDO} systemctl enable diplomachain-api.service diplomachain-web.service
-${SUDO} systemctl restart diplomachain-api.service
-${SUDO} systemctl restart diplomachain-web.service
+${SUDO} systemctl enable vanbangtlu-api.service vanbangtlu-web.service
+${SUDO} systemctl restart vanbangtlu-api.service
+${SUDO} systemctl restart vanbangtlu-web.service
 
 if command -v caddy >/dev/null 2>&1; then
   ${SUDO} tee /etc/caddy/Caddyfile >/dev/null <<EOF
@@ -386,13 +391,13 @@ done
 if [[ "${API_CODE:-}" != "200" || "${WEB_CODE:-}" != "200" ]]; then
   echo "CANH BAO: Dich vu chua tra HTTP 200 (API=${API_CODE:-ERR}, WEB=${WEB_CODE:-ERR})."
   echo "Xem log chi tiet:"
-  echo "  sudo journalctl -u diplomachain-api -n 50 --no-pager"
-  echo "  sudo journalctl -u diplomachain-web -n 50 --no-pager"
+  echo "  sudo journalctl -u vanbangtlu-api -n 50 --no-pager"
+  echo "  sudo journalctl -u vanbangtlu-web -n 50 --no-pager"
   exit 1
 fi
 
 echo "=================================================================="
-echo "DIPLOMACHAIN DA SAN SANG TREN VPS!"
+echo "VANBANGTLU DA SAN SANG TREN VPS!"
 echo " - Dia chi truy cap : ${PUBLIC_ORIGIN}"
 if [[ "${IS_IP}" -eq 1 ]]; then
   echo " - Luu y HTTPS      : Ban dang chay qua IP (${DOMAIN_OR_IP}) o che do HTTP."

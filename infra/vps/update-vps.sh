@@ -26,15 +26,15 @@ npm run db:migrate -w api
 
 echo ">>> [3/5] Bien dich ban Production moi cho API va Web..."
 npm run build -w api
-${SUDO} systemctl stop diplomachain-web.service || true
+${SUDO} systemctl stop vanbangtlu-web.service || true
 npm run build -w @diploma-chain/web
 
 echo ">>> [4/5] Khoi dong lai dich vu API va Web..."
 if grep -q '^FABRIC_ENABLED=true' apps/api/.env 2>/dev/null; then
   docker start ca_org1 ca_org2 ca_orderer orderer.example.com peer0.org1.example.com peer0.org2.example.com >/dev/null 2>&1 || true
 fi
-${SUDO} systemctl restart diplomachain-api.service
-${SUDO} systemctl restart diplomachain-web.service
+${SUDO} systemctl restart vanbangtlu-api.service
+${SUDO} systemctl restart vanbangtlu-web.service
 
 echo ">>> [5/5] Xac nhan he thong san sang (HTTP 200)..."
 for i in {1..30}; do
@@ -48,5 +48,5 @@ for i in {1..30}; do
 done
 
 echo "LOI: Dich vu chua san sang sau khi cap nhat (API=${API_CODE:-ERR}, WEB=${WEB_CODE:-ERR})."
-echo "Kiem tra log: sudo journalctl -u diplomachain-api -u diplomachain-web -n 50 --no-pager"
+echo "Kiem tra log: sudo journalctl -u vanbangtlu-api -u vanbangtlu-web -n 50 --no-pager"
 exit 1
