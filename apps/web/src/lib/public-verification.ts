@@ -2,6 +2,7 @@ export type DiplomaVerification = {
   isValid: boolean;
   message: string;
   verificationStatus?: string;
+  signedPdfAvailable?: boolean;
   details?: {
     studentName?: string;
     major?: string;

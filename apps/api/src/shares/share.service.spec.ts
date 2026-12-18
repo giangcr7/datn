@@ -149,4 +149,45 @@ describe('ShareService', () => {
       service.create('diploma-1', ['ok@gmail.com', 'not-an-email'], 72, actor),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  it('streams verified signed PDF only when share token is active and unexpired', async () => {
+    const { database, notify, verifyService, audit } = fixture();
+    const pdfBuffer = Buffer.from('%PDF-1.7-signed-demo');
+    const pdfSignatures = {
+      verifyStored: jest.fn().mockResolvedValue({ valid: true }),
+      getPdf: jest.fn().mockResolvedValue(pdfBuffer),
+    };
+    const serviceWithPdf = new ShareService(
+      database as unknown as DatabaseService,
+      notify as unknown as NotifyService,
+      verifyService as unknown as VerifyService,
+      audit as unknown as AuditService,
+      { get: jest.fn().mockReturnValue('http://localhost:3000') } as unknown as ConfigService,
+      pdfSignatures as any,
+    );
+
+    const token = 'c'.repeat(43);
+    database.diplomaShare.findUnique.mockResolvedValue({
+      id: 'share-pdf-1',
+      diplomaId: 'diploma-pdf-1',
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    jest
+      .spyOn(projectionModule, 'diplomaProjection')
+      .mockReturnValue({ status: 'ON_CHAIN' } as any);
+    database.diploma.findFirst.mockResolvedValue({
+      id: 'diploma-pdf-1',
+      certificateNo: 'KT25-OK-0001',
+      status: 'ACTIVE',
+      workflowStatus: 'APPROVED',
+      signedDocuments: [{ id: 'doc-1' }],
+      versions: [{ payload: { uuid: 'diploma-pdf-1' } }],
+    });
+
+    const out = await serviceWithPdf.downloadSharedPdf(token);
+    expect(out.certificateNo).toBe('KT25-OK-0001');
+    expect(out.buffer).toBe(pdfBuffer);
+    expect(pdfSignatures.verifyStored).toHaveBeenCalledTimes(1);
+  });
 });

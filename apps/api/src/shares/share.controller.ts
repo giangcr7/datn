@@ -5,12 +5,14 @@ import {
   Get,
   Param,
   Post,
+  Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -55,6 +57,28 @@ export class ShareController {
   @Throttle({ medium: { ttl: 60000, limit: 30 } })
   verify(@Body() body: VerifyDiplomaShareDto) {
     return this.shareService.verify(body.token);
+  }
+
+  @Get('pdf')
+  @Throttle({ medium: { ttl: 60000, limit: 30 } })
+  async downloadPdf(
+    @Query('token') token: string | undefined,
+    @Query('inline') inline: string | undefined,
+    @Res() res: Response,
+  ) {
+    const { buffer, certificateNo } = await this.shareService.downloadSharedPdf(
+      token || '',
+    );
+    const safeCode = certificateNo.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const disposition =
+      inline === '1' || inline === 'true' ? 'inline' : 'attachment';
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': `${disposition}; filename="VanBang_${safeCode}_signed.pdf"`,
+    });
+    res.send(buffer);
   }
 
   @Post('verify-bulk')

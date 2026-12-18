@@ -537,17 +537,31 @@ function VerifyContent() {
     window.location.href = `/verify?share=${encodeURIComponent(extractedToken)}`;
   }
 
+  const isWideShareResult = Boolean(shareToken && verification?.isValid);
+
   return (
-    <div className={styles.content}>
+    <div
+      className={
+        isWideShareResult
+          ? `${styles.content} ${styles.wideContent}`
+          : styles.content
+      }
+    >
       <section className={styles.introduction} aria-labelledby="verify-title">
         <h1 id="verify-title">Xác thực văn bằng được chia sẻ</h1>
         <p>
-          Chỉ liên kết do sinh viên chia sẻ mới có quyền xem kết quả xác thực.
-          Doanh nghiệp có thể xác thực đơn lẻ hoặc tải danh sách liên kết để đối
-          chiếu hàng loạt.
+          Chỉ liên kết do sinh viên chia sẻ mới có quyền xem kết quả xác thực và
+          bản gốc điện tử PDF ký số. Doanh nghiệp có thể xác thực đơn lẻ hoặc tải
+          danh sách liên kết để đối chiếu hàng loạt.
         </p>
       </section>
-      <div className={styles.panel}>
+      <div
+        className={
+          isWideShareResult
+            ? `${styles.panel} ${styles.widePanel}`
+            : styles.panel
+        }
+      >
         {!shareToken && legacyProof && (
           <Alert
             showIcon
@@ -630,7 +644,10 @@ function VerifyContent() {
         {shareToken && (
           <Spin spinning={loading} description="Đang xác thực văn bằng...">
             {verification && (
-              <DiplomaVerificationResult verification={verification} />
+              <DiplomaVerificationResult
+                verification={verification}
+                shareToken={shareToken}
+              />
             )}
             {errorMsg && (
               <Alert

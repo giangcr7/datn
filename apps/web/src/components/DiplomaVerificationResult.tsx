@@ -1,9 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Descriptions, Result, Space, message } from "antd";
-import { FilePdfOutlined } from "@ant-design/icons";
+import {
+  Button,
+  Card,
+  Col,
+  Descriptions,
+  Result,
+  Row,
+  Space,
+  Tag,
+  Typography,
+  message,
+} from "antd";
+import {
+  CheckCircleFilled,
+  DownloadOutlined,
+  ExportOutlined,
+  FilePdfOutlined,
+  SafetyCertificateOutlined,
+} from "@ant-design/icons";
 import type { DiplomaVerification } from "@/lib/public-verification";
+import styles from "@/styles/public-pages.module.css";
+
+const { Text } = Typography;
 
 const degreeLabels: Record<string, string> = {
   BACHELOR: "Bằng cử nhân",
@@ -30,8 +50,10 @@ function stripVietnameseDiacritics(input: string): string {
 
 export default function DiplomaVerificationResult({
   verification,
+  shareToken,
 }: {
   verification: DiplomaVerification;
+  shareToken?: string | null;
 }) {
   const [exporting, setExporting] = useState(false);
 
@@ -48,7 +70,7 @@ export default function DiplomaVerificationResult({
 
       doc.setFont("helvetica", "bold");
       doc.setFontSize(14);
-      doc.text("DIPLOMACHAIN — BIEN NHAN XAC THUC VAN BANG", 105, 22, {
+      doc.text("TRUONG DAI HOC THUY LOI — BIEN NHAN XAC THUC VAN BANG", 105, 22, {
         align: "center",
       });
       doc.setFont("helvetica", "normal");
@@ -102,7 +124,7 @@ export default function DiplomaVerificationResult({
       doc.setFontSize(9);
       doc.setTextColor(90);
       doc.text(
-        "Bien nhan nay duoc tao tu dong tu Cong xac thuc DiplomaChain (Hyperledger Fabric + PKI PAdES).",
+        "Bien nhan nay duoc tao tu dong tu Cong xac thuc Van bang Truong Dai hoc Thuy Loi (Hyperledger Fabric + PKI PAdES).",
         22,
         y,
       );
@@ -145,6 +167,154 @@ export default function DiplomaVerificationResult({
     /^(\d{4})-(\d{2})-(\d{2})$/,
     "$3/$2/$1",
   );
+  const hasSharedPdf =
+    Boolean(shareToken) && verification.signedPdfAvailable !== false;
+  const pdfInlineUrl = shareToken
+    ? `/api/shares/pdf?token=${encodeURIComponent(shareToken)}&inline=1`
+    : "";
+  const pdfDownloadUrl = shareToken
+    ? `/api/shares/pdf?token=${encodeURIComponent(shareToken)}&inline=0`
+    : "";
+
+  const detailsTable = details ? (
+    <Descriptions bordered column={1} size="small">
+      <Descriptions.Item label="Họ và tên">
+        <strong>{details.studentName || "-"}</strong>
+      </Descriptions.Item>
+      <Descriptions.Item label="Ngành đào tạo">
+        {details.major || "-"}
+      </Descriptions.Item>
+      <Descriptions.Item label="Loại văn bằng">
+        {degreeLabels[details.degreeType || ""] || "Chưa có thông tin"}
+      </Descriptions.Item>
+      <Descriptions.Item label="Xếp loại">
+        {details.grade || "-"}
+      </Descriptions.Item>
+      <Descriptions.Item label="Năm tốt nghiệp">
+        {details.namTotNghiep || "-"}
+      </Descriptions.Item>
+      <Descriptions.Item label="Số hiệu văn bằng">
+        <strong>{details.soHieu || "-"}</strong>
+      </Descriptions.Item>
+      <Descriptions.Item label="Số vào sổ">
+        {details.soVaoSo || "-"}
+      </Descriptions.Item>
+      <Descriptions.Item label="Ngày cấp">
+        {issueDate || "Chưa có thông tin"}
+      </Descriptions.Item>
+      {details.printedDiploma?.issuePlace && (
+        <Descriptions.Item label="Nơi cấp">
+          {details.printedDiploma.issuePlace}
+        </Descriptions.Item>
+      )}
+    </Descriptions>
+  ) : null;
+
+  if (hasSharedPdf) {
+    return (
+      <div className="flex flex-col gap-5">
+        <div
+          style={{
+            background: "#f6ffed",
+            border: "1px solid #b7eb8f",
+            borderRadius: 8,
+            padding: "16px 20px",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <CheckCircleFilled
+                style={{ fontSize: 32, color: "#52c41a", flexShrink: 0 }}
+              />
+              <div className="min-w-0">
+                <div
+                  style={{
+                    fontSize: 18,
+                    fontWeight: 700,
+                    color: "#135200",
+                    lineHeight: 1.35,
+                  }}
+                >
+                  VĂN BẰNG HỢP LỆ — ĐÃ XÁC THỰC CHỮ KÝ SỐ & SỔ CÁI BLOCKCHAIN
+                </div>
+                <Text type="secondary" style={{ fontSize: 13.5 }}>
+                  Hồ sơ văn bằng và tệp PDF điện tử ký số PAdES khớp 100% với bản
+                  ghi gốc trên sổ cái Hyperledger Fabric của Trường Đại học Thủy Lợi.
+                </Text>
+              </div>
+            </div>
+            <Space wrap>
+              <Button
+                icon={<ExportOutlined />}
+                href={pdfInlineUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Mở PDF tab riêng
+              </Button>
+              <Button
+                type="primary"
+                icon={<DownloadOutlined />}
+                href={pdfDownloadUrl}
+              >
+                Tải văn bằng PDF ký số
+              </Button>
+              <Button
+                icon={<FilePdfOutlined />}
+                loading={exporting}
+                onClick={() => void handleDownloadReceipt()}
+              >
+                Tải Biên nhận xác thực
+              </Button>
+            </Space>
+          </div>
+        </div>
+
+        <Row gutter={[20, 20]} align="top">
+          <Col xs={24} lg={14}>
+            <Card
+              size="small"
+              styles={{ body: { padding: 0, overflow: "hidden" } }}
+              title={
+                <Space wrap size={6}>
+                  <FilePdfOutlined style={{ color: "#cf1322" }} />
+                  <span>Bản gốc điện tử văn bằng đã ký số</span>
+                  {details?.soHieu && <Tag color="blue">{details.soHieu}</Tag>}
+                </Space>
+              }
+              extra={
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  Song ngữ Việt – Anh · PAdES
+                </Text>
+              }
+            >
+              <iframe
+                src={`${pdfInlineUrl}#navpanes=0&view=FitH`}
+                title={`Bản PDF văn bằng ${details?.soHieu || ""}`}
+                className={styles.sharedPdfFrame}
+              />
+            </Card>
+          </Col>
+
+          <Col xs={24} lg={10}>
+            <Card
+              size="small"
+              title={
+                <Space size={6}>
+                  <SafetyCertificateOutlined style={{ color: "#0b3d91" }} />
+                  <span>Thông tin trích lục & đối chiếu</span>
+                </Space>
+              }
+              extra={<Tag color="success">Đang hiệu lực · Khớp sổ cái</Tag>}
+            >
+              {detailsTable}
+            </Card>
+          </Col>
+        </Row>
+      </div>
+    );
+  }
+
   return (
     <Result
       status="success"
@@ -152,39 +322,7 @@ export default function DiplomaVerificationResult({
       subTitle="Thông tin văn bằng đã được xác thực."
       extra={receiptButton}
     >
-      {details && (
-        <Descriptions bordered column={1} size="small">
-          <Descriptions.Item label="Họ và tên">
-            <strong>{details.studentName || "-"}</strong>
-          </Descriptions.Item>
-          <Descriptions.Item label="Ngành đào tạo">
-            {details.major || "-"}
-          </Descriptions.Item>
-          <Descriptions.Item label="Loại văn bằng">
-            {degreeLabels[details.degreeType || ""] || "Chưa có thông tin"}
-          </Descriptions.Item>
-          <Descriptions.Item label="Xếp loại">
-            {details.grade || "-"}
-          </Descriptions.Item>
-          <Descriptions.Item label="Năm tốt nghiệp">
-            {details.namTotNghiep || "-"}
-          </Descriptions.Item>
-          <Descriptions.Item label="Số hiệu văn bằng">
-            {details.soHieu || "-"}
-          </Descriptions.Item>
-          <Descriptions.Item label="Số vào sổ">
-            {details.soVaoSo || "-"}
-          </Descriptions.Item>
-          <Descriptions.Item label="Ngày cấp">
-            {issueDate || "Chưa có thông tin"}
-          </Descriptions.Item>
-          {details.printedDiploma?.issuePlace && (
-            <Descriptions.Item label="Nơi cấp">
-              {details.printedDiploma.issuePlace}
-            </Descriptions.Item>
-          )}
-        </Descriptions>
-      )}
+      {detailsTable}
     </Result>
   );
 }

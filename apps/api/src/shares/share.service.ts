@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   GoneException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, randomBytes } from 'node:crypto';
@@ -14,6 +16,7 @@ import {
 } from '../database/diploma-projection';
 import { AuditAction, AuditService } from '../audit/audit.service';
 import { NotifyService } from '../notify/notify.service';
+import { PdfSignatureService } from '../signatures/pdf-signature.service';
 import { publicVerification } from '../verify/public-verification';
 import { VerifyService } from '../verify/verify.service';
 import type { AuthActor } from '../auth/auth-actor';
@@ -26,6 +29,7 @@ export class ShareService {
     private readonly verifyService: VerifyService,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
+    @Optional() private readonly pdfSignatures?: PdfSignatureService,
   ) {}
 
   private tokenHash(token: string) {
@@ -397,8 +401,70 @@ export class ShareService {
         lastAccessedAt: now,
       },
     });
-    return publicVerification(
+    const verified = publicVerification(
       await this.verifyService.verify({ uuid: share.diplomaId }),
     );
+    let signedPdfAvailable = false;
+    if (verified.isValid && this.database.signedDiplomaDocument?.count) {
+      const pdfCount = await this.database.signedDiplomaDocument.count({
+        where: { diplomaId: share.diplomaId },
+      });
+      signedPdfAvailable = pdfCount > 0;
+    }
+    return {
+      ...verified,
+      signedPdfAvailable,
+    };
+  }
+
+  async downloadSharedPdf(rawToken: string) {
+    const cleaned = this.extractShareToken(rawToken);
+    if (!cleaned || cleaned.length < 16) {
+      throw new BadRequestException('Mã liên kết chia sẻ không hợp lệ');
+    }
+    const share = await this.database.diplomaShare.findUnique({
+      where: { tokenHash: this.tokenHash(cleaned) },
+    });
+    if (!share || share.revokedAt) {
+      throw new GoneException('Liên kết chia sẻ không còn hiệu lực');
+    }
+    if (share.expiresAt <= new Date()) {
+      throw new GoneException('Liên kết chia sẻ đã hết hạn');
+    }
+
+    const diploma = await this.database.diploma.findFirst({
+      where: { id: share.diplomaId },
+      include: diplomaInclude,
+    });
+    if (
+      !diploma ||
+      diploma.status !== 'ACTIVE' ||
+      diploma.workflowStatus !== 'APPROVED' ||
+      diplomaProjection(diploma).status !== 'ON_CHAIN'
+    ) {
+      throw new ConflictException(
+        'Văn bằng không còn ở trạng thái hiệu lực trên sổ cái',
+      );
+    }
+
+    const document = diploma.signedDocuments[0];
+    if (!document || !this.pdfSignatures) {
+      throw new NotFoundException('Văn bằng này chưa có tệp PDF ký số');
+    }
+    const checked = await this.pdfSignatures.verifyStored(
+      document,
+      diploma.versions[0].payload as Record<string, unknown>,
+    );
+    if (!checked.valid) {
+      throw new ConflictException(
+        'Không thể xác minh toàn vẹn chữ ký số của tệp PDF văn bằng',
+      );
+    }
+
+    const buffer = await this.pdfSignatures.getPdf(document);
+    return {
+      buffer,
+      certificateNo: diploma.certificateNo || diploma.id,
+    };
   }
 }
