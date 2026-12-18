@@ -76,8 +76,9 @@ apps/api/.env.database
 .env.infrastructure
 reports/database/validation-output/
 
-# Local document render QA artifacts
+# Local document render QA artifacts & local submission package (contains live demo IP & signed sample PDF)
 .docx_qa/
+docs/bao-cao/Nop_Ban_Nhap_19_12_2026/
 
 # Local source workbooks and Windows shortcuts
 *.xlsx
