@@ -372,12 +372,7 @@ ${CADDY_SITE_ADDR} {
         Referrer-Policy "strict-origin-when-cross-origin"
         -Server
     }
-    handle /api/* {
-        reverse_proxy 127.0.0.1:3001
-    }
-    handle {
-        reverse_proxy 127.0.0.1:3000
-    }
+    reverse_proxy 127.0.0.1:3000
 }
 EOF
   ${SUDO} systemctl reload caddy || ${SUDO} systemctl restart caddy
