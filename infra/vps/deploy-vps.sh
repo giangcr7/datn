@@ -2,7 +2,7 @@
 # ==============================================================================
 # DiplomaChain — Turnkey Deployment Script for Ubuntu Linux VPS
 # Supports both:
-#   - Domain name (Auto-HTTPS via Caddy Let's Encrypt): --domain vanbangthuyloi.io.vn
+#   - Domain name (Auto-HTTPS via Caddy Let's Encrypt): --domain vanbangtlu.io.vn
 #   - Raw VPS IPv4 address (HTTP port 80):              --domain 103.xxx.xxx.xxx
 # Usage:
 #   bash infra/vps/deploy-vps.sh --domain <DOMAIN_OR_IP> [--admin-email admin@tlu.edu.vn] [--officer-email daotao@tlu.edu.vn] [--no-fabric]
@@ -402,7 +402,7 @@ echo " - Dia chi truy cap : ${PUBLIC_ORIGIN}"
 if [[ "${IS_IP}" -eq 1 ]]; then
   echo " - Luu y HTTPS      : Ban dang chay qua IP (${DOMAIN_OR_IP}) o che do HTTP."
   echo "                      Khi tro ten mien ve IP nay, chi can chay lai:"
-  echo "                      bash infra/vps/deploy-vps.sh --domain vanbangthuyloi.io.vn"
+  echo "                      bash infra/vps/deploy-vps.sh --domain vanbangtlu.io.vn"
   echo "                      Caddy se tu dong cap chung chi SSL HTTPS mien phi!"
 fi
 echo " - Thong tin tai khoan khoi tao luu tai: ${CREDS_FILE}"

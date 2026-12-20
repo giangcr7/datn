@@ -43,9 +43,9 @@ sudo bash infra/vps/bootstrap-ubuntu.sh
 
 - **Cách B — Đã có tên miền trỏ bản ghi `A` về IP của VPS (tự động có HTTPS xanh ổ khóa):**
   ```bash
-  bash infra/vps/deploy-vps.sh --domain vanbangthuyloi.io.vn
+  bash infra/vps/deploy-vps.sh --domain vanbangtlu.io.vn
   ```
-  > Caddy sẽ tự động xin chứng chỉ SSL Let's Encrypt miễn phí và mở tại `https://vanbangthuyloi.io.vn`.
+  > Caddy sẽ tự động xin chứng chỉ SSL Let's Encrypt miễn phí và mở tại `https://vanbangtlu.io.vn`.
   > *(Lưu ý: Nếu chạy trên Chrome bằng HTTPS tên miền, tính năng **Thông báo nổi trên trình duyệt Chrome** và **Camera quét mã QR** sẽ hoạt động đầy đủ 100% trên mọi thiết bị!)*
 
 ### Xem tài khoản Quản trị (`ADMIN`) và Nhà trường (`UNIVERSITY`) vừa khởi tạo
@@ -108,4 +108,4 @@ Mở file cấu hình Backend hoặc Frontend trên VPS để điền khóa th�
 | Xem log Backend API trực tiếp | `sudo journalctl -u vanbangtlu-api -f` |
 | Xem log Frontend Web trực tiếp | `sudo journalctl -u vanbangtlu-web -f` |
 | Xem các container Postgres & Fabric | `docker ps` |
-| Đổi từ chạy IP sang Tên miền HTTPS | `bash infra/vps/deploy-vps.sh --domain vanbangthuyloi.io.vn` |
+| Đổi từ chạy IP sang Tên miền HTTPS | `bash infra/vps/deploy-vps.sh --domain vanbangtlu.io.vn` |
