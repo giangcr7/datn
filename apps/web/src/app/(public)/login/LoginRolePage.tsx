@@ -16,8 +16,9 @@ import { signIn } from "next-auth/react";
 import styles from "@/styles/public-pages.module.css";
 import {
   clearRememberedEmail,
-  readRememberedLogin,
-  saveRememberedLogin,
+  purgeStoredPasswords,
+  readRememberedEmail,
+  saveRememberedEmail,
   type LoginRole,
 } from "@/lib/remember-login";
 
@@ -86,12 +87,13 @@ export default function LoginRolePage({
   const info = roleInfo[role];
 
   useEffect(() => {
+    purgeStoredPasswords();
     if (initialEmail) {
       form.setFieldsValue({ email: initialEmail, password: "" });
       return;
     }
-    const remembered = readRememberedLogin(role);
-    if (remembered) form.setFieldsValue({ ...remembered, remember: true });
+    const email = readRememberedEmail(role);
+    if (email) form.setFieldsValue({ email, remember: true });
   }, [form, role, initialEmail]);
 
   async function onFinish(values: LoginValues) {
@@ -111,7 +113,7 @@ export default function LoginRolePage({
         return;
       }
       if (role !== "student" || values.remember)
-        saveRememberedLogin(role, values.email, values.password);
+        saveRememberedEmail(role, values.email);
       else clearRememberedEmail(role);
       message.success("Đăng nhập thành công!");
       // Full navigation ensures fresh server session & RSC state across role switches
@@ -213,7 +215,7 @@ export default function LoginRolePage({
                 </Checkbox>
               </Form.Item>
               <Typography.Text type="secondary">
-                Email và mật khẩu được ghi nhớ trên thiết bị này.
+                Giữ đăng nhập trong 7 ngày và ghi nhớ email. Không lưu mật khẩu.
               </Typography.Text>
             </div>
           )}

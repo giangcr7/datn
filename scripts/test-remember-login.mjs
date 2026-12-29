@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { tsImport } from "tsx/esm/api";
 
-const { readRememberedEmail, saveRememberedEmail, clearRememberedEmail } =
-  await tsImport("../apps/web/src/lib/remember-login.ts", import.meta.url);
+const {
+  readRememberedEmail,
+  saveRememberedEmail,
+  clearRememberedEmail,
+  purgeStoredPasswords,
+} = await tsImport("../apps/web/src/lib/remember-login.ts", import.meta.url);
 
 const values = new Map();
 globalThis.window = {
@@ -27,12 +32,39 @@ assert.deepEqual(
   ["diplomachain.remembered-email.university"],
 );
 
+// Passwords written by older builds must disappear without losing the email.
+const legacy = "diplomachain.remembered-login.";
+values.set(
+  legacy + "admin",
+  JSON.stringify({ email: "admin@example.test", password: "old-password" }),
+);
+values.set(
+  legacy + "university",
+  JSON.stringify({ email: "older@example.test", password: "old-password" }),
+);
+values.set(legacy + "student", "not json");
+purgeStoredPasswords();
+assert.equal(readRememberedEmail("admin"), "admin@example.test");
+assert.equal(readRememberedEmail("university"), "staff@example.test");
+assert.equal(readRememberedEmail("student"), null);
+assert.ok(![...values.keys()].some((key) => key.startsWith(legacy)));
+assert.ok(![...values.values()].some((value) => /password/i.test(value)));
+const loginPage = await readFile(
+  new URL(
+    "../apps/web/src/app/(public)/login/LoginRolePage.tsx",
+    import.meta.url,
+  ),
+  "utf8",
+);
+assert.ok(!/(?:save|set)\w*\([^)]*values\.password/.test(loginPage));
+
 globalThis.window = {
   get localStorage() {
     throw new Error("Storage unavailable");
   },
 };
 assert.equal(readRememberedEmail("student"), null);
+assert.doesNotThrow(purgeStoredPasswords);
 assert.doesNotThrow(() =>
   saveRememberedEmail("student", "student@example.test"),
 );

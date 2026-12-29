@@ -1,27 +1,21 @@
 export type LoginRole = "student" | "university" | "admin";
 
-const storagePrefix = "diplomachain.remembered-login.";
-type RememberedLogin = { email: string; password: string };
-function read(role: LoginRole): RememberedLogin | null {
-  try {
-    const value = JSON.parse(window.localStorage.getItem(storagePrefix + role) || "null") as Partial<RememberedLogin> | null;
-    return value && typeof value.email === "string" && typeof value.password === "string" ? value as RememberedLogin : null;
-  } catch { return null; }
-}
+const storagePrefix = "diplomachain.remembered-email.";
+// Older builds stored { email, password } in clear text under this prefix.
+const legacyPrefix = "diplomachain.remembered-login.";
+const loginRoles: LoginRole[] = ["student", "university", "admin"];
 
 export function readRememberedEmail(role: LoginRole): string | null {
-  return read(role)?.email || null;
-}
-
-export function readRememberedLogin(role: LoginRole): RememberedLogin | null { return read(role); }
-
-export function saveRememberedLogin(role: LoginRole, email: string, password: string): void {
-  try { window.localStorage.setItem(storagePrefix + role, JSON.stringify({ email: email.trim(), password })); } catch { return; }
+  try {
+    return window.localStorage.getItem(storagePrefix + role);
+  } catch {
+    return null;
+  }
 }
 
 export function saveRememberedEmail(role: LoginRole, email: string): void {
   try {
-    window.localStorage.setItem(storagePrefix + role, JSON.stringify({ email: email.trim(), password: "" }));
+    window.localStorage.setItem(storagePrefix + role, email.trim());
   } catch {
     return;
   }
@@ -32,5 +26,21 @@ export function clearRememberedEmail(role: LoginRole): void {
     window.localStorage.removeItem(storagePrefix + role);
   } catch {
     return;
+  }
+}
+
+/** Removes passwords saved by older builds and keeps only the email. */
+export function purgeStoredPasswords(): void {
+  for (const role of loginRoles) {
+    try {
+      const legacy = window.localStorage.getItem(legacyPrefix + role);
+      if (legacy === null) continue;
+      window.localStorage.removeItem(legacyPrefix + role);
+      const email = (JSON.parse(legacy) as { email?: unknown } | null)?.email;
+      if (typeof email === "string" && email && !readRememberedEmail(role))
+        saveRememberedEmail(role, email);
+    } catch {
+      continue;
+    }
   }
 }
