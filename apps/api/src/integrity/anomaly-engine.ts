@@ -854,8 +854,13 @@ export type GpaCohortRecord = {
 
 /**
  * Detects statistical GPA outliers within each (programId, graduationYear, gpaScale) cohort
- * using Z-score when cohort size >= 5 and standard deviation > 0.05.
+ * using Z-score when the cohort is large enough and standard deviation >= 0.05.
+ *
+ * With the population standard deviation, |Z| can never exceed sqrt(n - 1), so a
+ * cohort of 7 tops out at 2.45 and the 2.6 threshold is only reachable from n = 8.
  */
+export const MIN_GPA_COHORT_SIZE = 8;
+
 export function detectGpaStatisticalOutliers(
   records: GpaCohortRecord[],
   zThreshold = 2.6,
@@ -871,7 +876,7 @@ export function detectGpaStatisticalOutliers(
 
   const results: AnomalyCandidate[] = [];
   cohorts.forEach((group) => {
-    if (group.length < 5) return;
+    if (group.length < MIN_GPA_COHORT_SIZE) return;
     const mean = group.reduce((s, r) => s + r.gpa, 0) / group.length;
     const variance =
       group.reduce((s, r) => s + (r.gpa - mean) ** 2, 0) / group.length;
@@ -886,7 +891,10 @@ export function detectGpaStatisticalOutliers(
             diplomaId: rec.diplomaId,
             type: 'GPA_STATISTICAL_OUTLIER',
             riskScore: Math.abs(zScore) >= 3.5 ? 58 : 42,
-            confidence: Math.min(0.95, 0.7 + (Math.abs(zScore) - zThreshold) * 0.1),
+            confidence: Math.min(
+              0.95,
+              0.7 + (Math.abs(zScore) - zThreshold) * 0.1,
+            ),
             source: 'AI_RULES',
             evidence: {
               gpa: rec.gpa,
@@ -1049,7 +1057,10 @@ export function computeHealthScore(counts: {
   high: number;
   medium: number;
   low: number;
-}): { score: number; status: 'HEALTHY' | 'ATTENTION' | 'DEGRADED' | 'CRITICAL' } {
+}): {
+  score: number;
+  status: 'HEALTHY' | 'ATTENTION' | 'DEGRADED' | 'CRITICAL';
+} {
   const penalty =
     counts.critical * 25 +
     counts.high * 10 +
