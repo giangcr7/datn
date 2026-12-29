@@ -232,12 +232,14 @@ try {
         imports: [DatabaseModule, CatalogModule, AuditModule],
       })
         .overrideProvider(DatabaseService)
-        .useValue({
-          program: transaction.program,
-          programAlias: transaction.programAlias,
-          auditLog: transaction.auditLog,
-          $transaction: nested,
-        })
+        // The audit log enriches entries from many tables, so expose all of
+        // them. Nest must not run connection hooks on a transaction client.
+        .useValue(
+          new Proxy(scoped, {
+            get: (target, key) =>
+              String(key).startsWith("onModule") ? undefined : target[key],
+          }),
+        )
         .overrideGuard(JwtAuthGuard)
         .useValue({
           canActivate(context) {

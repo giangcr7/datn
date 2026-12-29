@@ -105,15 +105,16 @@ check(
 );
 check(
   "verification appears before search",
-  html.indexOf('href="/verify"', html.indexOf("<main")) <
-    html.indexOf('href="/search"', html.indexOf("<main")),
+  html.indexOf("Sinh viên đăng nhập để chia sẻ") > 0 &&
+    html.indexOf("Sinh viên đăng nhập để chia sẻ") <
+      html.indexOf('href="/search"', html.indexOf("<main")),
 );
 
 for (const [href, label] of [
-  ["/verify", "Xác thực ngay"],
+  ["/login", "Sinh viên đăng nhập để chia sẻ"],
   ["/search", "Tra cứu ngay"],
   ["/login", "Đăng nhập"],
-  ["/login?type=student", "Đăng nhập sinh viên"],
+  ["/login", "Đăng nhập sinh viên"],
   ["/login?type=university", "Đăng nhập cán bộ"],
 ])
   check(
@@ -150,8 +151,10 @@ check(
   html.split("<details>").length === 3 && html.split("<summary>").length === 3,
 );
 check(
-  "QR does not claim to check arbitrary PDF content",
-  text(html).includes("mã QR không thay thế việc kiểm tra nội dung tệp PDF"),
+  "lookup does not claim to verify the diploma file",
+  text(html).includes(
+    "Thông tin tra cứu không thay thế kết quả xác thực tệp văn bằng.",
+  ),
 );
 check(
   "requested lookup description removed",

@@ -15,7 +15,7 @@ Tài liệu là hợp đồng và mẫu test đối chiếu mã nguồn; **khôn
 | Swagger JSON                        | http://localhost:3001/docs-json                                                          |
 | Bộ request có mẫu nhập              | [api-test-samples.postman_collection.json](./api-test-samples.postman_collection.json)   |
 | Environment local không chứa bí mật | [api-test-samples.postman_environment.json](./api-test-samples.postman_environment.json) |
-| Tác dụng đầy đủ 27 bảng             | [vai-tro-cac-bang-va-chuc-nang.md](./vai-tro-cac-bang-va-chuc-nang.md)                   |
+| Tác dụng đầy đủ 35 bảng             | [vai-tro-cac-bang-va-chuc-nang.md](./vai-tro-cac-bang-va-chuc-nang.md)                   |
 
 Các link localhost chỉ dùng trên máy đang chạy API/web. Máy khác cần thay hostname và cấu hình truy cập; API đổi PORT thì sửa `baseUrl`.
 Đối với Postman, **gọi NestJS cổng 3001**. Các route Next.js cổng 3000 thường cần cookie NextAuth và không thay thế bằng Bearer JWT của NestJS. Riêng chat trợ lý nằm trên cổng 3000.
@@ -62,17 +62,19 @@ Mẫu dùng tên giả **Nguyễn Văn Kiểm Thử**, người ký **Nguyễn V
 
 ## 3. Quyền của các nhóm chức năng
 
-| Nhóm                                                     | Ai được dùng?                                                                                          |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Đăng nhập, OTP, kích hoạt, tra cứu, xác thực UUID/PDF    | Công khai nhưng có giới hạn tần suất; OTP/đăng ký cần dữ liệu sinh viên có sẵn.                        |
-| Danh mục, import, lập/sửa/duyệt/từ chối/thay thế/thu hồi | Cán bộ UNIVERSITY tại cơ sở chính có `canApproveDiplomas=true`.                                        |
-| Tổng quan, sổ văn bằng, lịch sử, audit, integrity        | ADMIN hoặc UNIVERSITY theo phạm vi quyền.                                                              |
-| Explorer/đối chiếu/thử lại                               | ADMIN hoặc UNIVERSITY cơ sở chính có capability; kiểm tra trạng thái/chống chạy đồng thời tại service. |
-| Danh sách sinh viên                                      | ADMIN hoặc UNIVERSITY; sinh viên không được xem danh sách.                                             |
-| Chi tiết/tải PDF/văn bằng theo MSSV                      | ADMIN, UNIVERSITY, hoặc STUDENT sở hữu bản ghi; không vượt phạm vi.                                    |
-| Danh sách tài khoản, audit theo tài khoản                | ADMIN.                                                                                                 |
-| Đổi mật khẩu/logout-all                                  | Chính tài khoản trong JWT; admin không dùng endpoint này để đổi hộ người khác.                         |
-| Chat hướng dẫn                                           | Công khai; ngữ cảnh lỗi kiểm tra dữ liệu cần cookie phiên web của cán bộ.                              |
+| Nhóm                                                              | Ai được dùng?                                                                                          |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Đăng nhập, OTP, kích hoạt, tra cứu, xác thực qua liên kết chia sẻ | Công khai nhưng có giới hạn tần suất; OTP/đăng ký cần dữ liệu sinh viên có sẵn.                        |
+| Danh mục, import, lập/sửa/duyệt/từ chối/thay thế/thu hồi          | Cán bộ UNIVERSITY tại cơ sở chính có `canApproveDiplomas=true`.                                        |
+| Tổng quan, audit, integrity                                       | ADMIN hoặc UNIVERSITY theo phạm vi quyền.                                                              |
+| Sổ văn bằng, lịch sử văn bằng, báo cáo                            | Chỉ UNIVERSITY cơ sở chính.                                                                            |
+| Xác thực UUID/PDF                                                 | ADMIN, UNIVERSITY hoặc STUDENT đã đăng nhập.                                                           |
+| Explorer/đối chiếu/thử lại                                        | ADMIN hoặc UNIVERSITY cơ sở chính có capability; kiểm tra trạng thái/chống chạy đồng thời tại service. |
+| Danh sách sinh viên                                               | ADMIN hoặc UNIVERSITY; sinh viên không được xem danh sách.                                             |
+| Chi tiết/tải PDF/văn bằng theo MSSV                               | UNIVERSITY, hoặc STUDENT sở hữu bản ghi; không vượt phạm vi.                                           |
+| Danh sách tài khoản, audit theo tài khoản                         | ADMIN.                                                                                                 |
+| Đổi mật khẩu/logout-all                                           | Chính tài khoản trong JWT; admin không dùng endpoint này để đổi hộ người khác.                         |
+| Chat hướng dẫn                                                    | Công khai; ngữ cảnh lỗi kiểm tra dữ liệu cần cookie phiên web của cán bộ.                              |
 
 GET /auth/me phải cho thấy `role=university, isHeadquarters=true, canApproveDiplomas=true` trước khi duyệt.
 Role ADMIN không mặc nhiên được ký phát hành; không cần tài khoản Hà Nội.
@@ -267,7 +269,7 @@ Các action submit/reopen/reject/approve dùng `note, expectedUpdatedAt`; PATCH 
 Từ chối và duyệt là nhánh khác nhau. Không dùng UUID bằng gốc ở endpoint xử lý bản thay thế.
 Sau duyệt thay thế, bằng gốc ngừng hiệu lực; nếu chain chưa commit bản mới thì chưa thể coi bản thay thế là hợp lệ. Không xóa bản cũ.
 
-### 4.6. Tra cứu và xác thực không cần đăng nhập
+### 4.6. Tra cứu công khai và xác thực
 
 **POST http://localhost:3001/api/cert/lookup**, No Auth:
 
@@ -283,16 +285,16 @@ Bắt buộc họ tên + ngày sinh + ít nhất một trong MSSV/số hiệu/s�
 Mỗi trường bổ sung phải đúng dữ liệu đã lưu; xóa trường chưa có, không nhập giá trị giả rồi mong API bỏ qua.
 `[]` nghĩa không tìm thấy hồ sơ thỏa điều kiện công khai, không đồng nghĩa hệ thống đã kết luận bằng giả.
 
-**POST http://localhost:3001/api/verify**, No Auth:
+**POST http://localhost:3001/api/verify**, cần Bearer của cán bộ, sinh viên hoặc quản trị viên:
 
 ```json
 { "uuid": "{{certUUID}}" }
 ```
 
 Kiểm tra `isValid`, `verificationStatus`, `message`. Các kết quả có thể gồm NOT_APPROVED, ANCHOR_PENDING, REVOKED, SUPERSEDED, REPLACEMENT_PENDING hoặc trạng thái đối chiếu khác.
-Tra cứu không thay thế xác thực. Xác thực đọc blockchain, không tạo một block mới và không phải hành động phê duyệt.
+Tra cứu không thay thế xác thực. Xác thực đọc blockchain, không tạo một block mới và không phải hành động phê duyệt. Người chưa đăng nhập xác thực qua liên kết chia sẻ: `POST /shares/verify`.
 
-**POST http://localhost:3001/api/verify/pdf**: Body → form-data, key **file**, Type **File**, chọn PDF đã tải từ GET /cert/UUID/pdf; tối đa 10 MB. Không chọn raw JSON, không thêm trường form khác, không tự gõ Content-Type/boundary.
+**POST http://localhost:3001/api/verify/pdf**, cũng cần Bearer: Body → form-data, key **file**, Type **File**, chọn PDF đã tải từ GET /cert/UUID/pdf; tối đa 10 MB. Không chọn raw JSON, không thêm trường form khác, không tự gõ Content-Type/boundary.
 
 ### 4.7. Đối chiếu và xử lý giao dịch hết lượt thử
 
@@ -523,6 +525,111 @@ Dùng webUrl localhost:3000, không dùng baseUrl localhost:3001/api. Có thể 
 | ----------------------------------------- | ------ | ------------------------------------- |
 | [NHAY_CAM] Hoi huong dan tra cuu van bang | POST   | `http://localhost:3000/api/assistant` |
 
+### 14. API chua co mau Postman
+
+Các API dưới đây có trong hệ thống nhưng collection chưa có request mẫu. Địa chỉ gốc là `http://localhost:3001/api`. API ghi dữ liệu chỉ nên thử trên môi trường tách biệt.
+
+**Tài khoản và phiên đăng nhập**
+
+| API                                          | Quyền                        | Tác dụng                          |
+| -------------------------------------------- | ---------------------------- | --------------------------------- |
+| `GET /auth/sessions`                         | Đã đăng nhập                 | Danh sách phiên của chính mình.   |
+| `DELETE /auth/sessions/:id`                  | Đã đăng nhập                 | Thu hồi một phiên của chính mình. |
+| `POST /auth/forgot-password/send-otp`        | Công khai, giới hạn tần suất | Gửi OTP khôi phục mật khẩu.       |
+| `POST /auth/forgot-password/reset`           | Công khai, giới hạn tần suất | Đặt mật khẩu mới bằng OTP.        |
+| `POST /auth/users`                           | ADMIN                        | Tạo tài khoản.                    |
+| `PATCH /auth/users/:id/status`               | ADMIN                        | Khóa hoặc mở khóa tài khoản.      |
+| `PATCH /auth/users/:id/permission`           | ADMIN                        | Cấp hoặc bỏ quyền phê duyệt.      |
+| `POST /auth/users/:id/reset-password`        | ADMIN                        | Đặt lại mật khẩu.                 |
+| `POST /auth/users/:id/force-logout`          | ADMIN                        | Thu hồi mọi phiên của tài khoản.  |
+| `GET /auth/users/:id/sessions`               | ADMIN                        | Danh sách phiên của tài khoản.    |
+| `DELETE /auth/users/:id/sessions/:sessionId` | ADMIN                        | Thu hồi một phiên của tài khoản.  |
+| `GET /auth/admin/institution`                | ADMIN                        | Xem thông tin trường.             |
+| `PATCH /auth/admin/institution`              | ADMIN                        | Sửa thông tin trường.             |
+
+**Sinh viên và danh mục**
+
+| API                                  | Quyền             | Tác dụng                      |
+| ------------------------------------ | ----------------- | ----------------------------- |
+| `GET /students/import-template`      | UNIVERSITY        | Tải mẫu Excel nhập sinh viên. |
+| `GET /students/:id`                  | ADMIN, UNIVERSITY | Chi tiết một sinh viên.       |
+| `PATCH /students/:id`                | UNIVERSITY        | Sửa hồ sơ sinh viên.          |
+| `DELETE /students/:id`               | UNIVERSITY        | Xóa hồ sơ sinh viên.          |
+| `POST /students/:id/resend-password` | UNIVERSITY        | Gửi lại mật khẩu tạm.         |
+| `GET /catalog/diploma-types`         | UNIVERSITY        | Danh mục loại văn bằng.       |
+| `GET /catalog/diploma-types/active`  | UNIVERSITY        | Loại văn bằng đang dùng.      |
+| `POST /catalog/diploma-types`        | UNIVERSITY        | Thêm loại văn bằng.           |
+| `PATCH /catalog/diploma-types/:id`   | UNIVERSITY        | Sửa loại văn bằng.            |
+
+**Sổ văn bằng và đợt phát hành**
+
+| API                                              | Quyền      | Tác dụng                         |
+| ------------------------------------------------ | ---------- | -------------------------------- |
+| `GET /cert/register/suggestions`                 | UNIVERSITY | Gợi ý khi tìm trong sổ văn bằng. |
+| `GET /cert/issuance-batches`                     | UNIVERSITY | Danh sách đợt phát hành.         |
+| `GET /cert/issuance-batches/options`             | UNIVERSITY | Lựa chọn để tạo đợt.             |
+| `POST /cert/issuance-batches`                    | UNIVERSITY | Tạo đợt.                         |
+| `GET /cert/issuance-batches/:id`                 | UNIVERSITY | Chi tiết đợt.                    |
+| `GET /cert/issuance-batches/:id/candidates`      | UNIVERSITY | Hồ sơ có thể thêm vào đợt.       |
+| `POST /cert/issuance-batches/:id/members`        | UNIVERSITY | Thêm hồ sơ vào đợt.              |
+| `POST /cert/issuance-batches/:id/members/remove` | UNIVERSITY | Bỏ hồ sơ khỏi đợt.               |
+| `POST /cert/issuance-batches/:id/publish`        | UNIVERSITY | Ký và phát hành đợt.             |
+| `GET /cert/issuance-batches/:id/progress`        | UNIVERSITY | Tiến độ phát hành.               |
+| `POST /cert/issuance-batches/:id/quick-publish`  | UNIVERSITY | Phát hành nhanh đợt.             |
+
+**Chia sẻ và đề nghị chỉnh sửa**
+
+| API                                                  | Quyền                      | Tác dụng                                   |
+| ---------------------------------------------------- | -------------------------- | ------------------------------------------ |
+| `GET /shares`                                        | STUDENT                    | Liên kết đã tạo.                           |
+| `POST /shares`                                       | STUDENT                    | Tạo liên kết cho từng người nhận.          |
+| `POST /shares/:id/revoke`                            | STUDENT                    | Thu hồi liên kết.                          |
+| `POST /shares/verify`                                | Công khai, cần token       | Xác thực văn bằng qua liên kết.            |
+| `GET /shares/pdf`                                    | Công khai, cần token       | Tải PDF qua liên kết.                      |
+| `POST /shares/verify-bulk`                           | Công khai, cần token       | Đối chiếu tối đa 50 liên kết.              |
+| `GET /change-requests`                               | Đã đăng nhập, theo phạm vi | Danh sách đề nghị.                         |
+| `GET /change-requests/eligible`                      | Đã đăng nhập, theo phạm vi | Văn bằng có thể đề nghị sửa.               |
+| `GET /change-requests/:id`                           | Đã đăng nhập, theo phạm vi | Chi tiết đề nghị.                          |
+| `GET /change-requests/:id/attachments/:attachmentId` | Đã đăng nhập, theo phạm vi | Tải minh chứng.                            |
+| `POST /change-requests`                              | Đã đăng nhập, theo phạm vi | Gửi đề nghị.                               |
+| `POST /change-requests/:id/action`                   | Đã đăng nhập, theo phạm vi | Bổ sung, tiếp nhận, từ chối hoặc hoàn tất. |
+
+**Nhật ký, hậu kiểm và báo cáo**
+
+| API                                        | Quyền             | Tác dụng                         |
+| ------------------------------------------ | ----------------- | -------------------------------- |
+| `GET /audit/export`                        | ADMIN, UNIVERSITY | Xuất nhật ký CSV.                |
+| `GET /audit/security-summary`              | ADMIN, UNIVERSITY | Tổng hợp cảnh báo an ninh.       |
+| `GET /audit/:id/related`                   | ADMIN, UNIVERSITY | Nhật ký liên quan.               |
+| `POST /audit/security-alerts/:id/status`   | ADMIN, UNIVERSITY | Đổi trạng thái cảnh báo an ninh. |
+| `POST /integrity/anomaly-scan`             | ADMIN, UNIVERSITY | Chạy 20 quy tắc hậu kiểm.        |
+| `GET /integrity/anomalies`                 | ADMIN, UNIVERSITY | Danh sách cảnh báo.              |
+| `GET /integrity/diplomas/:id/risk`         | ADMIN, UNIVERSITY | Điểm rủi ro của một văn bằng.    |
+| `GET /integrity/diplomas/:id/evidence`     | ADMIN, UNIVERSITY | Bằng chứng kiểm tra.             |
+| `GET /integrity/diplomas/:id/diff`         | ADMIN, UNIVERSITY | So sánh CSDL với Fabric.         |
+| `GET /integrity/system-health`             | ADMIN, UNIVERSITY | Sức khỏe hạ tầng.                |
+| `GET /integrity/certificate-watchdog`      | ADMIN, UNIVERSITY | Hạn chứng thư.                   |
+| `POST /integrity/certificate-watchdog/run` | ADMIN             | Kiểm tra hạn chứng thư ngay.     |
+| `POST /integrity/telegram-test`            | ADMIN             | Gửi thử Telegram.                |
+| `POST /integrity/anomalies/bulk-resolve`   | ADMIN, UNIVERSITY | Đóng nhiều cảnh báo.             |
+| `POST /integrity/anomalies/:id/resolve`    | ADMIN, UNIVERSITY | Đóng cảnh báo.                   |
+| `POST /integrity/anomalies/:id/reopen`     | ADMIN, UNIVERSITY | Mở lại cảnh báo.                 |
+| `GET /reports/batches`                     | UNIVERSITY        | Đợt có thể xuất.                 |
+| `GET /reports/overview`                    | UNIVERSITY        | Số liệu thống kê.                |
+| `GET /reports/export`                      | UNIVERSITY        | Xuất Excel hoặc PDF.             |
+| `GET /reports/export-pdfs`                 | UNIVERSITY        | Tải gói PDF đã ký.               |
+
+**Thông báo**
+
+| API                                | Quyền        | Tác dụng                      |
+| ---------------------------------- | ------------ | ----------------------------- |
+| `GET /inbox`                       | Đã đăng nhập | Việc cần xử lý.               |
+| `POST /inbox/read`                 | Đã đăng nhập | Đánh dấu đã đọc.              |
+| `POST /inbox/read-all`             | Đã đăng nhập | Đánh dấu đã đọc tất cả.       |
+| `GET /inbox/stream`                | Đã đăng nhập | Luồng SSE cập nhật thông báo. |
+| `POST /notifications/push-token`   | Đã đăng nhập | Đăng ký thông báo đẩy.        |
+| `DELETE /notifications/push-token` | Đã đăng nhập | Gỡ thông báo đẩy.             |
+
 ## 6. Trình tự test nên dùng
 
 1. Health → đăng nhập cán bộ → me → danh mục. Chuẩn bị MSSV/số hiệu/số vào sổ giả, duy nhất trong một môi trường thử nghiệm tách biệt.
@@ -565,6 +672,6 @@ Kiểm tra offline (không gọi API, không ghi DB/ledger):
 node scripts/test-api-documentation.mjs
 ```
 
-Bài test kiểm tra cấu trúc collection/environment, biến, guard, URL so với controller, body so với DTO, tài liệu đủ 27 bảng, và các giới hạn đã nêu. **Không thay thế kiểm thử tích hợp có ký PDF/giao dịch Fabric thật.**
+Bài test kiểm tra cấu trúc collection/environment, biến, guard, URL so với controller, body so với DTO, tài liệu đủ 35 bảng, mọi API đều được liệt kê, và các giới hạn đã nêu. **Không thay thế kiểm thử tích hợp có ký PDF/giao dịch Fabric thật.**
 
 Nguồn đối chiếu: `apps/api/src/main.ts`; controller/DTO/service trong `auth, catalog, students, imports, cert, verify, dashboard, audit, integrity, explorer`; `apps/web/src/app/api/assistant/route.ts`.

@@ -22,6 +22,7 @@ const filters = {
   status: "REVOKED",
   issuedFrom: "2024-01-01",
   issuedTo: "2024-12-31",
+  batchId: "batch-001",
 };
 const params = helpers.registerParams(filters, 2, 100);
 for (const [key, value] of Object.entries(filters))

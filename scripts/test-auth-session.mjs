@@ -271,7 +271,11 @@ async function scenario(role, choice, chunked = false) {
     label + " existing session skips login form",
     loginPage.response.status === 307 &&
       loginPage.response.headers.get("location") ===
-        (role === "student" ? "/student/dashboard" : "/dashboard"),
+        {
+          student: "/student/dashboard",
+          university: "/dashboard",
+          admin: "/users",
+        }[role],
   );
   for (let index = 0; index < 2; index++) {
     const session = await request("/api/auth/session");

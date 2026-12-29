@@ -17,6 +17,8 @@ function check(label, condition) {
 }
 let pathname = "/search";
 const load = createWebLoader({
+  "next-auth": { getServerSession: async () => null },
+  "@/lib/auth-options": { authOptions: {} },
   "next-auth/react": {
     useSession: () => ({ data: null, status: "unauthenticated" }),
     signIn: async () => ({ ok: true }),
@@ -24,6 +26,9 @@ const load = createWebLoader({
   },
   "next/navigation": {
     usePathname: () => pathname,
+    redirect: (target) => {
+      throw new Error("Unexpected redirect to " + target);
+    },
     useRouter: () => ({ push() {}, replace() {}, refresh() {} }),
     useSearchParams: () => new URLSearchParams(),
   },
@@ -39,23 +44,25 @@ const markup = (Component, props, children) =>
 for (const [section, href] of [
   ["home", "/"],
   ["search", "/search"],
-  ["verify", "/verify"],
+  // Verification opens from a private share link, so no menu item is active.
+  ["verify", null],
   ["account", "/login"],
 ]) {
   const html = markup(UniversityHeader, { active: section });
   check(
     "active destination in desktop and compact navigation: " + section,
     (html.match(/aria-current="page"/g) || []).length ===
-      (section === "account" ? 2 : 1),
+      (section === "account" ? 2 : section === "verify" ? 0 : 1),
   );
-  check(
-    "active destination: " + href,
-    [...html.matchAll(/<a[^>]*>/g)].some(
-      ([tag]) =>
-        tag.includes('href="' + href + '"') &&
-        tag.includes('aria-current="page"'),
-    ),
-  );
+  if (href)
+    check(
+      "active destination: " + href,
+      [...html.matchAll(/<a[^>]*>/g)].some(
+        ([tag]) =>
+          tag.includes('href="' + href + '"') &&
+          tag.includes('aria-current="page"'),
+      ),
+    );
   check(
     "school masthead retained: " + section,
     html.includes("TRƯỜNG ĐẠI HỌC THỦY LỢI") &&
@@ -79,7 +86,12 @@ for (const path of [
 ]) {
   pathname = path;
   const Page = load("app/(public)" + path + "/page.tsx").default;
-  const html = markup(PublicShell, null, React.createElement(Page));
+  // Async server components must be resolved before static rendering.
+  const content =
+    Page.constructor.name === "AsyncFunction"
+      ? await Page({ searchParams: Promise.resolve({}) })
+      : React.createElement(Page);
+  const html = markup(PublicShell, null, content);
   check("same masthead: " + path, html.includes(masthead));
   check(
     "one header and footer: " + path,
@@ -164,8 +176,8 @@ check(
     !dashboardHtml.includes(officer.campusName),
 );
 check(
-  "dashboard still shows task destinations",
-  dashboardHtml.includes("/import") && dashboardHtml.includes("/explorer"),
+  "officer dashboard still links to the diploma register",
+  dashboardHtml.includes('href="/certificates"'),
 );
 pathname = "/users";
 check(

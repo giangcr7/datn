@@ -87,29 +87,29 @@ const sheet = workbook.getWorksheet("SoPhatHanh"),
   technical = workbook.getWorksheet("DoiChieuBlockchain");
 check(
   "all filtered records exported, not a UI page",
-  sheet.rowCount === entries.length + 7,
+  sheet.rowCount === entries.length + 6,
 );
 check(
   "identifiers remain text with leading zeros",
-  sheet.getCell("C8").value === entries[0].mssv &&
-    sheet.getCell("K8").value === entries[0].soVaoSo,
+  sheet.getCell("C7").value === entries[0].mssv &&
+    sheet.getCell("K7").value === entries[0].soVaoSo,
 );
 check(
   "untrusted input stays text, never a formula",
-  typeof sheet.getCell("B8").value === "string" &&
-    sheet.getCell("B8").value === entries[0].fullName,
+  typeof sheet.getCell("B7").value === "string" &&
+    sheet.getCell("B7").value === entries[0].fullName,
 );
-check("zero GPA is retained", sheet.getCell("G8").value === 0);
-check("long text uses a valid Excel row height", sheet.getRow(9).height <= 409);
+check("zero GPA is retained", sheet.getCell("G7").value === 0);
+check("long text uses a valid Excel row height", sheet.getRow(8).height <= 409);
 check(
   "missing historical dates are not invented",
-  sheet.getCell("D8").value === "" && sheet.getCell("L8").value === "",
+  sheet.getCell("D7").value === "" && sheet.getCell("L7").value === "",
 );
 check(
   "full hashes and transaction IDs appear on technical sheet",
-  technical.getCell("E8").value === entries[0].certHash &&
-    technical.getCell("F8").value === entries[0].signedPdfHash &&
-    technical.getCell("G8").value === entries[0].txId,
+  technical.getCell("E7").value === entries[0].certHash &&
+    technical.getCell("F7").value === entries[0].signedPdfHash &&
+    technical.getCell("G7").value === entries[0].txId,
 );
 check(
   "private internal ID is not exported",
@@ -117,9 +117,9 @@ check(
 );
 check(
   "filters, total and Vietnamese local time are explicit",
-  sheet.getCell("B4").value === metadata.filters &&
-    sheet.getCell("B5").value === entries.length &&
-    sheet.getCell("B3").value.includes("09:00:00"),
+  sheet.getCell("B3").value === metadata.filters &&
+    sheet.getCell("B4").value === entries.length &&
+    sheet.getCell("B2").value.includes("09:00:00"),
 );
 const summaryExcel = await exportReportXlsx(summaryDocument);
 const summaryWorkbook = new ExcelJS.Workbook();
@@ -130,12 +130,12 @@ check(
 );
 check(
   "summary counts agree across export",
-  summaryWorkbook.getWorksheet("TongHop").getCell("B8").value === 3 &&
-    summaryWorkbook.getWorksheet("TheoNganh").getCell("C8").value === 1,
+  summaryWorkbook.getWorksheet("TongHop").getCell("B7").value === 3 &&
+    summaryWorkbook.getWorksheet("TheoNganh").getCell("C7").value === 1,
 );
 check(
   "status labels are business language",
-  summaryWorkbook.getWorksheet("TheoTrangThai").getCell("A8").value ===
+  summaryWorkbook.getWorksheet("TheoTrangThai").getCell("A7").value ===
     "Đang hiệu lực",
 );
 const pdfs = [
@@ -205,7 +205,7 @@ const emptyWorkbook = new ExcelJS.Workbook();
 await emptyWorkbook.xlsx.load(await exportReportXlsx(empty));
 check(
   "empty export still has metadata and headers",
-  emptyWorkbook.getWorksheet("SoPhatHanh").rowCount === 7,
+  emptyWorkbook.getWorksheet("SoPhatHanh").rowCount === 6,
 );
 if (process.env.REPORT_TEST_PREVIEW_DIR) {
   const output = await realpath(resolve(process.env.REPORT_TEST_PREVIEW_DIR));

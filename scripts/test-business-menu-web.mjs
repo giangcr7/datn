@@ -28,13 +28,27 @@ let dashboardData = null;
 const retryRequests = [];
 const backend = createHttpServer((request, response) => {
   response.setHeader("Content-Type", "application/json");
-  if (request.method === "POST" && /^\/explorer\/anchors\/[0-9a-f-]+\/retry$/.test(request.url || "")) {
+  if (
+    request.method === "POST" &&
+    /^\/explorer\/anchors\/[0-9a-f-]+\/retry$/.test(request.url || "")
+  ) {
     let raw = "";
-    request.on("data", (chunk) => { raw += chunk; });
+    request.on("data", (chunk) => {
+      raw += chunk;
+    });
     request.on("end", () => {
       const body = JSON.parse(raw);
-      retryRequests.push({ path: request.url, body, authorization: request.headers.authorization });
-      response.end(JSON.stringify({ message: "Queued in isolated fixture", anchor: { id: request.url.split("/")[3], status: "QUEUED" } }));
+      retryRequests.push({
+        path: request.url,
+        body,
+        authorization: request.headers.authorization,
+      });
+      response.end(
+        JSON.stringify({
+          message: "Queued in isolated fixture",
+          anchor: { id: request.url.split("/")[3], status: "QUEUED" },
+        }),
+      );
     });
   } else if (request.url === "/dashboard/overview" && dashboardData) {
     response.end(JSON.stringify(dashboardData));
@@ -241,9 +255,8 @@ try {
   }
   const overview = await request("/dashboard", officer);
   for (const heading of [
-    "Việc cần xử lý",
-    "Đợt hồ sơ cần xử lý",
-    "Báo cáo cơ bản",
+    "Tiến độ xử lý hồ sơ",
+    "Cơ cấu trạng thái văn bằng",
     "Văn bằng ghi nhận gần đây",
   ])
     check(
@@ -252,15 +265,16 @@ try {
     );
   check(
     "dashboard failed fetch is not mistaken for zero",
-    overview.html.includes("Chưa tải được Tổng quan") &&
-      overview.html.includes("không phải 0"),
+    overview.html.includes("Chưa tải được số liệu tổng quan") &&
+      overview.html.includes("Chưa tải được dữ liệu") &&
+      !overview.html.includes("Chưa có dữ liệu"),
   );
   const adminOverview = await request("/dashboard", admin);
   check(
     "admin dashboard shows monitoring without officer work",
     adminOverview.response.ok &&
-      adminOverview.html.includes("Theo dõi phát hành") &&
-      !adminOverview.html.includes("Đợt hồ sơ cần xử lý"),
+      adminOverview.html.includes("Giám sát Blockchain") &&
+      !adminOverview.html.includes("Đợt nhập hồ sơ cần xử lý"),
   );
   dashboardData = {
     summary: {
@@ -313,8 +327,12 @@ try {
   check(
     "production dashboard consumes the dedicated overview endpoint",
     loadedOverview.response.ok &&
-      !loadedOverview.html.includes("Chưa tải được Tổng quan") &&
+      !loadedOverview.html.includes("Chưa tải được số liệu tổng quan") &&
       loadedOverview.html.includes("Nguyễn Thị Kiểm Thử"),
+  );
+  check(
+    "production dashboard lists import batches that need work",
+    loadedOverview.html.includes("Đợt nhập hồ sơ cần xử lý"),
   );
   check(
     "production dashboard retains leading zeros",
@@ -333,7 +351,7 @@ try {
   );
   check(
     "production dashboard discloses sync failure rather than claiming success",
-    loadedOverview.html.includes("2 giao dịch lỗi đồng bộ"),
+    loadedOverview.html.includes("2 giao dịch blockchain lỗi đồng bộ"),
   );
   dashboardData = {
     ...dashboardData,
@@ -353,7 +371,7 @@ try {
   check(
     "real empty dataset is not a load error or stale prior report",
     emptyOverview.response.ok &&
-      !emptyOverview.html.includes("Chưa tải được Tổng quan") &&
+      !emptyOverview.html.includes("Chưa tải được số liệu tổng quan") &&
       !emptyOverview.html.includes("Nguyễn Thị Kiểm Thử") &&
       emptyOverview.html.includes("Chưa có dữ liệu"),
   );
@@ -377,7 +395,7 @@ try {
   );
   const register = await request("/certificates", officer);
   for (const label of [
-    "Tra cứu văn bằng",
+    "Tra cứu",
     "Năm tốt nghiệp",
     "Quyết định tốt nghiệp",
     "Số vào sổ",
@@ -437,21 +455,48 @@ try {
   }
   const retryId = randomUUID();
   const retryPath = "/api/explorer/anchors/" + retryId + "/retry";
-  const retryBody = { reason: "Đã khôi phục kết nối peer", expectedRetryToken: "a".repeat(64) };
-  check("unauthorized recovery attempts never reach backend", retryRequests.length === 0);
+  const retryBody = {
+    reason: "Đã khôi phục kết nối peer",
+    expectedRetryToken: "a".repeat(64),
+  };
+  check(
+    "unauthorized recovery attempts never reach backend",
+    retryRequests.length === 0,
+  );
   for (const sessionCookie of [officer, admin]) {
     const response = await fetch(base + retryPath, {
-      method: "POST", headers: { Cookie: sessionCookie, "Content-Type": "application/json" }, body: JSON.stringify(retryBody),
+      method: "POST",
+      headers: { Cookie: sessionCookie, "Content-Type": "application/json" },
+      body: JSON.stringify(retryBody),
     });
     const result = await response.json();
-    check("authorized retry proxy forwards the response without claiming commit", response.ok && result.success && result.data.anchor.status === "QUEUED");
+    check(
+      "authorized retry proxy forwards the response without claiming commit",
+      response.ok && result.success && result.data.anchor.status === "QUEUED",
+    );
     const forwarded = retryRequests.at(-1);
-    check("retry proxy preserves note and stale-state token", JSON.stringify(forwarded.body) === JSON.stringify(retryBody));
-    check("retry proxy supplies backend bearer authentication", forwarded.authorization === "Bearer isolated-ui-test-not-an-api-token");
-    check("retry proxy targets the exact original anchor", forwarded.path === "/explorer/anchors/" + retryId + "/retry");
+    check(
+      "retry proxy preserves note and stale-state token",
+      JSON.stringify(forwarded.body) === JSON.stringify(retryBody),
+    );
+    check(
+      "retry proxy supplies backend bearer authentication",
+      forwarded.authorization === "Bearer isolated-ui-test-not-an-api-token",
+    );
+    check(
+      "retry proxy targets the exact original anchor",
+      forwarded.path === "/explorer/anchors/" + retryId + "/retry",
+    );
   }
-  const malformed = await fetch(base + retryPath, { method: "POST", headers: { Cookie: officer, "Content-Type": "application/json" }, body: "{" });
-  check("retry proxy rejects malformed JSON without backend call", malformed.status === 400 && retryRequests.length === 2);
+  const malformed = await fetch(base + retryPath, {
+    method: "POST",
+    headers: { Cookie: officer, "Content-Type": "application/json" },
+    body: "{",
+  });
+  check(
+    "retry proxy rejects malformed JSON without backend call",
+    malformed.status === 400 && retryRequests.length === 2,
+  );
   check(
     "archived staff cannot enter officer records",
     redirects(await request("/diploma-records", archived), "/login"),

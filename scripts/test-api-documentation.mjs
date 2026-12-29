@@ -64,7 +64,7 @@ check(
 const tableNames = [...schema.matchAll(/@@map\("([^"]+)"\)/g)].map(
   (match) => match[1],
 );
-same(tableNames.length, 27, "27 Prisma application tables");
+same(tableNames.length, 35, "35 Prisma application tables");
 const documentedTables = [
   ...tables.matchAll(/^\|\s+\x60([a-z_]+)\x60\s+\|/gm),
 ].map((match) => match[1]);
@@ -317,6 +317,7 @@ for (const item of requests) {
     request.method !== "GET" &&
     request.auth.type === "bearer" &&
     !path.endsWith("/check") &&
+    !path.startsWith("/verify") &&
     path !== "/imports/registry/preview"
   )
     check(
@@ -330,11 +331,24 @@ const excluded = new Set([
   "POST /cert/:uuid/sign",
   "POST /cert/:uuid/submit",
 ]);
+// Section 14 of the guide lists endpoints that have no Postman sample yet.
+const listed = [
+  ...guide
+    .slice(guide.indexOf("### 14."), guide.indexOf("## 6. "))
+    .matchAll(/^\|\s+`((?:GET|POST|PATCH|PUT|DELETE) \/[^`]*)`\s+\|/gm),
+].map((match) => match[1]);
+same(new Set(listed).size, listed.length, "endpoint list has no duplicates");
+for (const key of listed)
+  check(
+    "listed endpoint exists and has no sample: " + key,
+    routes.some((route) => route.verb + " " + route.route === key) &&
+      !coveredRoutes.has(key),
+  );
 for (const route of routes) {
   const key = route.verb + " " + route.route;
   check(
     "controller endpoint documented or explicitly excluded: " + key,
-    coveredRoutes.has(key) || excluded.has(key),
+    coveredRoutes.has(key) || listed.includes(key) || excluded.has(key),
   );
 }
 for (const limit of [

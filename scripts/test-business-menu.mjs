@@ -20,8 +20,8 @@ function check(label, condition) {
 }
 const links = getWorkspace(officer).links;
 check(
-  "exactly six top-level officer menus including overview",
-  links.length + 1 === 6,
+  "exactly seven top-level officer menus including overview",
+  links.length + 1 === 7,
 );
 check(
   "business menu labels match the agreed scope",
@@ -32,6 +32,7 @@ check(
       "Danh mục",
       "Nhật ký hoạt động",
       "Đối chiếu blockchain",
+      "Hậu kiểm & Phát hiện bất thường",
     ]),
 );
 for (const link of getWorkspaceLinks(officer)) {
@@ -91,10 +92,6 @@ check(
   catalog.includes("/api/catalog/programs") &&
     catalog.includes("/api/catalog/program-aliases"),
 );
-check(
-  "catalog links back to data rechecking",
-  catalog.includes('href="/import"'),
-);
 const activity = await readFile(
   new URL(
     "../apps/web/src/app/(admin)/activity/ActivityClient.tsx",
@@ -103,7 +100,16 @@ const activity = await readFile(
   "utf8",
 );
 check(
-  "activity is read-only",
-  !/method:\s*['"](?:POST|PATCH|DELETE)/.test(activity),
+  "activity only changes alert status and sessions, never log entries",
+  [
+    ...activity.matchAll(
+      /workflowJson\(\s*[`"']([^`"'$]+)[^,]*,\s*\{\s*method:/g,
+    ),
+  ]
+    .map((match) => match[1])
+    .sort()
+    .join() === "/api/activity/security/,/api/activity/sessions/" &&
+    (activity.match(/method:\s*['"](?:POST|PATCH|PUT|DELETE)/g) || [])
+      .length === 2,
 );
 console.log("Business menu checks passed: " + checks);

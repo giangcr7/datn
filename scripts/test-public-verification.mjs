@@ -1,66 +1,19 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { tsImport } from "tsx/esm/api";
+import { createWebLoader } from "./lib/web-component-loader.mjs";
 
-const options = {
-  parentURL: import.meta.url,
-  tsconfig: fileURLToPath(
-    new URL("../apps/web/tsconfig.json", import.meta.url),
-  ),
-};
-const { parseDiplomaQr } = await tsImport(
-  "../apps/web/src/lib/public-verification.ts",
-  options,
+const load = createWebLoader();
+const { default: VerificationResult } = load(
+  "components/DiplomaVerificationResult.tsx",
 );
-const { default: VerificationResult } = await tsImport(
-  "../apps/web/src/components/DiplomaVerificationResult.tsx",
-  options,
-);
-const uuid = "cc420763-b732-4433-be64-b0417d5a3d80";
 const hash = "a".repeat(64);
 let checks = 0;
 function check(label, condition) {
   assert(condition, label);
   checks++;
 }
-for (const input of [
-  JSON.stringify({ uuid }),
-  JSON.stringify({ certUUID: uuid }),
-  "http://localhost:3000/verify?proof=" +
-    encodeURIComponent(JSON.stringify({ uuid })),
-  uuid,
-])
-  check(
-    "QR input preserves the diploma identifier",
-    parseDiplomaQr(input)?.uuid === uuid,
-  );
-check(
-  "legacy hash QR is still supported",
-  parseDiplomaQr(hash)?.certHash === hash,
-);
-const fullProof = { uuid, fullName: "Nguyễn Văn An", issueDate: "2024-10-15" };
-check(
-  "numeric legacy hashes are not mistaken for JSON numbers",
-  parseDiplomaQr("1".repeat(64))?.certHash === "1".repeat(64),
-);
-check(
-  "full QR evidence is preserved for backend comparison",
-  JSON.stringify(parseDiplomaQr(JSON.stringify(fullProof))) ===
-    JSON.stringify(fullProof),
-);
-for (const input of [
-  "",
-  "null",
-  "[]",
-  "{}",
-  "not a diploma",
-  '{"uuid":"wrong"}',
-  "https://example.test/",
-])
-  check("malformed QR data is rejected", parseDiplomaQr(input) === null);
 const verification = {
   isValid: true,
   verificationStatus: "VERIFIED_DEMO",
@@ -150,9 +103,9 @@ const page = await readFile(
 );
 check(
   "manual proof input is removed",
-  !/Proof JSON|TextArea|btn-verify|key: ["']proof["']/.test(page),
+  !/Proof JSON|btn-verify|key: ["']proof["']/.test(page),
 );
-check("PDF verification remains available", page.includes("Xác thực tệp PDF"));
+check("PDF verification remains available", page.includes("Kiểm tra tệp PDF"));
 check("QR verification remains available", page.includes("Quét mã QR"));
 const studentDashboard = await readFile(
   new URL(
@@ -189,8 +142,8 @@ check(
   !/buildProof|key: ["']proof["']|Sao chép dữ liệu xác thực/.test(certificates),
 );
 check(
-  "staff retains QR verification sharing",
-  certificates.includes("Mã QR xác thực") && certificates.includes("<QRCode"),
+  "only students share verification links, not staff",
+  !certificates.includes("<QRCode"),
 );
 check(
   "staff verification uses the public allowlist without empty technical fields",

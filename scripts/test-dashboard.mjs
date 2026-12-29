@@ -74,7 +74,7 @@ for (const [flags, pathname, status] of [
   [{}, "/import", "NEEDS_REVIEW"],
   [{ needsReview: 0 }, "/import", "READY"],
   [{ needsReview: 0, ready: 0 }, "/import", "IMPORTED"],
-  [{ needsReview: 0, ready: 0, graduationOnly: 0 }, "/issue", null],
+  [{ needsReview: 0, ready: 0, graduationOnly: 0 }, "/import", "IMPORTED"],
 ]) {
   const link = new URL(
     dashboardBatchLink({ ...batch, ...flags }),

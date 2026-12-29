@@ -32,7 +32,8 @@ const load = createWebLoader({
 const { requireWorkspaceAccess } = load("lib/workspace-session.ts");
 const { forwardedClientHeaders, requestClientHeaders } =
   load("lib/client-ip.ts");
-const loginLayout = load("app/(public)/login/layout.tsx").default;
+const loginPage = load("app/(public)/login/page.tsx").default;
+const { renderRoleLogin } = load("app/(public)/login/renderRoleLogin.tsx");
 const verificationRoute = load("app/api/verify/route.ts");
 const pdfRoute = load("app/api/verify/pdf/route.ts");
 const originalForward = process.env.FORWARD_CLIENT_IP;
@@ -62,11 +63,16 @@ try {
       redirects.at(-1) === "/change-password",
     );
     await assert.rejects(
-      loginLayout({ children: "fixture" }),
+      loginPage({ searchParams: Promise.resolve({}) }),
+      (error) => error.message === "redirect:/change-password",
+    );
+    redirects.length = 0;
+    await assert.rejects(
+      renderRoleLogin(role),
       (error) => error.message === "redirect:/change-password",
     );
     check(
-      "login layout redirects restricted " + role,
+      "login pages redirect restricted " + role,
       redirects.at(-1) === "/change-password",
     );
   }
@@ -128,6 +134,14 @@ try {
       method: "POST",
       body: JSON.stringify({ uuid: "fixture" }),
     });
+  currentSession = null;
+  const anonymous = await verificationRoute.POST(verifyRequest());
+  check(
+    "JSON verification requires a session and is not cached",
+    anonymous.status === 401 &&
+      anonymous.headers.get("Cache-Control") === "no-store",
+  );
+  currentSession = { user: { role: "student" }, accessToken: "fixture-token" };
   for (const failure of [false, true]) {
     apiFailure = failure;
     const response = await verificationRoute.POST(verifyRequest());
@@ -167,6 +181,10 @@ try {
   check(
     "PDF upload uses opt-in trusted forwarding",
     forwarded["X-Forwarded-For"] === "192.0.2.10, 127.0.0.1",
+  );
+  check(
+    "PDF verification sends the session token",
+    forwarded.Authorization === "Bearer fixture-token",
   );
   const oversized = await pdfRoute.POST(
     new Request("http://fixture.invalid/api/verify/pdf", {

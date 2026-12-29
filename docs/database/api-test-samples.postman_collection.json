@@ -2812,7 +2812,14 @@
               }
             ],
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "url": "{{baseUrl}}/verify",
             "description": "HTTP 2xx chưa đủ: kiểm tra isValid, verificationStatus và message. Chưa commit -> ANCHOR_PENDING; đã thu hồi/thay thế không còn hợp lệ.",
@@ -2845,7 +2852,14 @@
             "method": "POST",
             "header": [],
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "url": "{{baseUrl}}/verify/pdf",
             "description": "Body form-data, key=file, Type=File; chọn PDF thực tế đã tải. Không tự thêm Content-Type boundary. Tối đa 10 MB, không có trường form khác.",

@@ -28,6 +28,9 @@ const {
 } = require('../apps/api/dist/cert/register-query.dto.js');
 const { JwtAuthGuard } = require('../apps/api/dist/auth/jwt.guard.js');
 const { payloadHash } = require('../apps/api/dist/database/diploma-hash.js');
+const {
+  IssuanceBatchService,
+} = require('../apps/api/dist/cert/issuance-batch.service.js');
 const { Test } = require('@nestjs/testing');
 const { ValidationPipe: NestValidationPipe } = require('@nestjs/common');
 const database = new DatabaseService({
@@ -613,6 +616,8 @@ try {
         controllers: Reflect.getMetadata('controllers', CertModule),
         providers: [
           { provide: CertService, useValue: cert },
+          // CertModule also routes issuance batches; this script never calls them.
+          { provide: IssuanceBatchService, useValue: {} },
           { provide: CorrectionService, useValue: service },
           {
             provide: ReplacementService,

@@ -317,11 +317,11 @@ try {
       await exportedBook.xlsx.load(reportExport.data);
       check(
         "register export ignores page limits but respects year filter",
-        exportedBook.getWorksheet("SoPhatHanh").rowCount === 10,
+        exportedBook.getWorksheet("SoPhatHanh").rowCount === 9,
       );
       check(
         "register export includes full original transaction hashes",
-        exportedBook.getWorksheet("DoiChieuBlockchain").getCell("E8").value
+        exportedBook.getWorksheet("DoiChieuBlockchain").getCell("E7").value
           .length === 64,
       );
       const initialDashboard = await dashboard.overview(main.actor);
@@ -496,11 +496,11 @@ try {
         "preserves the filtered total on empty pages",
         emptyPage.data.length === 0 && emptyPage.pagination.total === 5,
       );
-      check(
-        "admin retains read-only institutional access",
-        (await find({}, { ...main.actor, role: "admin" })).pagination.total ===
-          5,
+      await assert.rejects(
+        find({}, { ...main.actor, role: "admin" }),
+        (error) => error.status === 403,
       );
+      checks++;
       check(
         "other institutions only see their own records",
         (await find({}, foreign.actor)).pagination.total === 1,
@@ -783,7 +783,7 @@ try {
         );
         check(
           "HTTP register export returns every matching row, not just current page",
-          downloadBook.getWorksheet("SoPhatHanh").rowCount === 10,
+          downloadBook.getWorksheet("SoPhatHanh").rowCount === 9,
         );
         const dashboardResponse = await fetch(base + "/dashboard/overview");
         check(
@@ -914,8 +914,8 @@ try {
         }
         httpActor = { ...main.actor, role: "admin" };
         check(
-          "admin may inspect but not change the register",
-          (await fetch(base + "/cert/register")).ok,
+          "admin cannot read the business register",
+          (await fetch(base + "/cert/register")).status === 403,
         );
         check(
           "admin may read dashboard",

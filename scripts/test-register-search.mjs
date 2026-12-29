@@ -58,6 +58,11 @@ for (const [user, token, status] of [
     "fixture",
     403,
   ],
+  [
+    { role: "admin", isHeadquarters: true, canApproveDiplomas: true },
+    "fixture",
+    403,
+  ],
 ]) {
   session = { user, accessToken: token };
   const response = await route.GET(request());
@@ -70,7 +75,7 @@ for (const [user, token, status] of [
     response.headers.get("cache-control") === "private, no-store",
   );
 }
-for (const role of ["admin", "university"]) {
+for (const role of ["university"]) {
   session = {
     user: { role, isHeadquarters: true, canApproveDiplomas: true },
     accessToken: "in-memory-token",
