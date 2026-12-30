@@ -786,7 +786,7 @@ export class CertService {
     },
   ) {
     this.approver(actor);
-    const approved = await this.database.$transaction(async (transaction) => {
+    const loadApprovable = async (transaction: Prisma.TransactionClient) => {
       const authority = await transaction.campus.findFirst({
         where: {
           id: actor.campusId,
@@ -802,7 +802,7 @@ export class CertService {
       await transaction.$queryRaw`SELECT parent.id FROM diplomas child JOIN diplomas parent ON parent.id = child.supersedes_id
         WHERE child.id = ${uuid}::uuid AND child.institution_id = ${actor.institutionId}::uuid AND child.campus_id = ${actor.campusId}::uuid FOR UPDATE OF parent`;
       await transaction.$queryRaw`SELECT id FROM diplomas WHERE id = ${uuid}::uuid FOR UPDATE`;
-      let diploma = await transaction.diploma.findFirst({
+      const diploma = await transaction.diploma.findFirst({
         where: { id: uuid, ...this.scope(actor, true) },
         include: {
           ...diplomaInclude,
@@ -892,6 +892,20 @@ export class CertService {
             'Ngày cấp không phù hợp với hồ sơ tốt nghiệp',
           );
       }
+      return { authority, diploma };
+    };
+    // Sign outside the write transaction so TSA/OCSP latency never holds row
+    // locks or a pooled connection. Every check runs again under lock below.
+    const signedDraft = this.pdfSignatures
+      ? await this.pdfSignatures.signFinal(
+          (await this.database.$transaction(loadApprovable)).diploma,
+          actor,
+        )
+      : undefined;
+    const approved = await this.database.$transaction(async (transaction) => {
+      const checked = await loadApprovable(transaction);
+      const { authority } = checked;
+      let { diploma } = checked;
       if (diploma.workflowStatus === 'DRAFT') {
         diploma = await transaction.diploma.update({
           where: { id: uuid },
@@ -914,7 +928,12 @@ export class CertService {
           'Thông tin liên quan đã thay đổi trong lúc duyệt. Hãy kiểm tra lại đợt trước khi ký.',
         );
       const preparedPdf = this.pdfSignatures
-        ? await this.pdfSignatures.prepareFinal(transaction, diploma, actor)
+        ? await this.pdfSignatures.prepareFinal(
+            transaction,
+            diploma,
+            actor,
+            signedDraft,
+          )
         : null;
       const payload = preparedPdf?.payload || diplomaPayload(diploma);
       if (diploma.supersedesId) {

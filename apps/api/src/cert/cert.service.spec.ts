@@ -116,7 +116,9 @@ describe('certificate safety rules', () => {
       diplomaEvent: { create: jest.fn() },
       auditLog: { create: jest.fn() },
     };
+    const draft = { signedPdfHash: 'draft' };
     const signatures = {
+      signFinal: jest.fn().mockResolvedValue(draft),
       prepareFinal: jest
         .fn()
         .mockResolvedValue({ payload: { uuid: 'diploma1' } }),
@@ -139,7 +141,14 @@ describe('certificate safety rules', () => {
         }),
       }),
     );
+    expect(signatures.signFinal).toHaveBeenCalledTimes(1);
     expect(signatures.prepareFinal).toHaveBeenCalledTimes(1);
+    expect(signatures.prepareFinal).toHaveBeenCalledWith(
+      transaction,
+      expect.objectContaining({ id: 'diploma1' }),
+      actor,
+      draft,
+    );
     await expect(
       service.rejectCert('diploma1', 'Correction required', actor),
     ).resolves.toMatchObject({ success: true });

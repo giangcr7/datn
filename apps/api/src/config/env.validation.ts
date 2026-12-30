@@ -81,6 +81,7 @@ export const envValidationSchema = Joi.object({
     .min(60)
     .max(604800)
     .default(86400),
+  PDF_RENDER_WORKERS: Joi.number().integer().min(0).max(16).optional(),
   PDF_PKI_CACHE_SECONDS: Joi.number().integer().min(0).max(300).default(0),
   NODE_TLS_REJECT_UNAUTHORIZED: Joi.string().optional(),
 })

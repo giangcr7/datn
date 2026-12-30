@@ -58,6 +58,7 @@
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pg": "^8.23.1",
+    "piscina": "^5.4.0",
     "pkijs": "^3.4.3",
     "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",

@@ -2,6 +2,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  type OnModuleDestroy,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { readFile } from 'node:fs/promises';
@@ -13,7 +14,6 @@ import type { DiplomaWithRelations } from '../database/diploma-projection';
 import { DocumentStorageService } from '../storage/document-storage.service';
 import {
   certificateInfo,
-  createDiplomaPdf,
   demoSigner,
   fileHash,
   inspectPdfSignatures,
@@ -28,6 +28,7 @@ import { PkiService, der, type PkiEvidence } from './pki.service';
 import { Certificate } from 'pkijs';
 import { jsonData } from '../database/data-utils';
 import { PkiError } from './pki-transport';
+import { PdfRenderPool } from './pdf-render-pool';
 
 type DocumentWithSignatures = Prisma.SignedDiplomaDocumentGetPayload<{
   include: { signatures: true };
@@ -50,16 +51,32 @@ export type PreparedSignedPdf = {
   payload: Record<string, unknown>;
 };
 
+export type SignedPdfDraft = {
+  bytes: Buffer;
+  signedPdfHash: string;
+  signingMode: string;
+  basePayload: ReturnType<typeof diplomaPayload>;
+  basePayloadHash: string;
+  actorId: string;
+  pkiEnabled: boolean;
+  signature: SignatureRecord;
+};
+
 const SIGNER_CACHE_TTL_MS = 45_000;
 
 @Injectable()
-export class PdfSignatureService {
+export class PdfSignatureService implements OnModuleDestroy {
+  private readonly renderer = new PdfRenderPool();
   private readonly pki = new PkiService();
   private readonly signerCache = new Map<
     string,
     { fingerprint: string; expiresAt: number; promise: Promise<Signer> }
   >();
   constructor(private readonly storage: DocumentStorageService) {}
+
+  onModuleDestroy() {
+    return this.renderer.close();
+  }
 
   private async storePdf(
     transaction: Prisma.TransactionClient,
@@ -233,11 +250,7 @@ export class PdfSignatureService {
     }
   }
 
-  async prepareFinal(
-    transaction: Prisma.TransactionClient,
-    diploma: DiplomaWithRelations,
-    actor: AuthActor,
-  ): Promise<PreparedSignedPdf> {
+  private assertFinalSigner(diploma: DiplomaWithRelations, actor: AuthActor) {
     if (
       actor.role !== 'university' ||
       !actor.isHeadquarters ||
@@ -248,18 +261,15 @@ export class PdfSignatureService {
       throw new ForbiddenException(
         'Chỉ cán bộ có quyền tại cơ sở chính được ký phát hành',
       );
-    const existing = await transaction.signedDiplomaDocument.findUnique({
-      where: {
-        diplomaId_version: {
-          diplomaId: diploma.id,
-          version: diploma.currentVersion,
-        },
-      },
-    });
-    if (existing)
-      throw new ConflictException(
-        'Hồ sơ đã có PDF ký số; không được ghi đè lịch sử chữ ký',
-      );
+  }
+
+  // Slow work (render, TSA, OCSP) that must not hold database locks. Nothing is
+  // stored here; prepareFinal rechecks the draft against the locked record.
+  async signFinal(
+    diploma: DiplomaWithRelations,
+    actor: AuthActor,
+  ): Promise<SignedPdfDraft> {
+    this.assertFinalSigner(diploma, actor);
     const basePayload = diplomaPayload(diploma);
     const signer = await this.signer('ORG2');
     const signingMode =
@@ -269,7 +279,7 @@ export class PdfSignatureService {
       process.env.WEB_URL || 'http://localhost:3000',
     );
     url.searchParams.set('tab', 'pdf');
-    const unsigned = await createDiplomaPdf(
+    const unsigned = await this.renderer.render(
       basePayload,
       url.toString(),
       signingMode === 'demo',
@@ -302,18 +312,57 @@ export class PdfSignatureService {
         'Không xác minh được chữ ký PDF; chưa phát hành văn bằng',
       );
     const signedPdfHash = fileHash(signed.bytes);
+    return {
+      bytes: signed.bytes,
+      signedPdfHash,
+      signingMode,
+      basePayload,
+      basePayloadHash: payloadHash(basePayload),
+      actorId: actor.id,
+      pkiEnabled: this.pki.enabled,
+      signature: this.record(signed, actor, 1, signatures[0].pkiEvidence),
+    };
+  }
+
+  async prepareFinal(
+    transaction: Prisma.TransactionClient,
+    diploma: DiplomaWithRelations,
+    actor: AuthActor,
+    draft?: SignedPdfDraft,
+  ): Promise<PreparedSignedPdf> {
+    this.assertFinalSigner(diploma, actor);
+    const existing = await transaction.signedDiplomaDocument.findUnique({
+      where: {
+        diplomaId_version: {
+          diplomaId: diploma.id,
+          version: diploma.currentVersion,
+        },
+      },
+    });
+    if (existing)
+      throw new ConflictException(
+        'Hồ sơ đã có PDF ký số; không được ghi đè lịch sử chữ ký',
+      );
+    const signed = draft ?? (await this.signFinal(diploma, actor));
+    if (
+      signed.actorId !== actor.id ||
+      signed.basePayloadHash !== payloadHash(diplomaPayload(diploma))
+    )
+      throw new ConflictException(
+        'Hồ sơ đã thay đổi trong lúc ký. Hãy tải lại và kiểm tra trước khi duyệt.',
+      );
+    const { basePayload, signature, signedPdfHash, signingMode } = signed;
     const signedPdfKey = await this.storePdf(
       transaction,
       actor.institutionId,
       signedPdfHash,
       signed.bytes,
     );
-    const signature = this.record(signed, actor, 1, signatures[0].pkiEvidence);
     const document = await transaction.signedDiplomaDocument.create({
       data: {
         diplomaId: diploma.id,
         version: diploma.currentVersion,
-        payloadHash: payloadHash(basePayload),
+        payloadHash: signed.basePayloadHash,
         signingMode,
         originPdfKey: signedPdfKey,
         originPdfHash: signedPdfHash,
@@ -330,7 +379,7 @@ export class PdfSignatureService {
         ...basePayload,
         signedPdfHash,
         pdfSigningMode: signingMode,
-        pdfSignaturePolicy: this.pki.enabled
+        pdfSignaturePolicy: signed.pkiEnabled
           ? SINGLE_APPROVER_PKI_SIGNATURE_POLICY
           : SINGLE_APPROVER_SIGNATURE_POLICY,
         pdfSignatures: [

@@ -15,7 +15,7 @@
 - Bắt buộc `nextUpdate` còn hạn; kiểm tra `thisUpdate`, `producedAt` và tuổi bằng chứng. Không coi mất mạng, dữ liệu cũ hoặc không rõ trạng thái là hợp lệ.
 - Lấy endpoint OCSP/CRL từ mapping CA do quản trị cấu hình, không lấy URL từ PDF. Chỉ cho phép host/port được khai báo; chặn private IP, DNS rebinding, redirect, phản hồi quá 5 MB và quá thời gian chờ. Ngoại lệ loopback chỉ ở demo, không ở production.
 - Chứng thư RSA tối thiểu 2048 bit hoặc EC P-256/P-384/P-521; chữ ký CA/OCSP/CRL/TSA phải dùng thuật toán được hỗ trợ SHA-256 trở lên. SHA-1 chỉ dùng nhận diện responder/ESSCertID v1, không cho ký dữ liệu.
-- `PDF_PKI_CACHE_SECONDS=0` mặc định kiểm tra mới. Nếu bật cache (tối đa 300 giây), kết quả không sống quá `nextUpdate`; có thể trễ phát hiện thu hồi trong khoảng cache.
+- `PDF_PKI_CACHE_SECONDS=0` mặc định kiểm tra mới. Nếu bật cache (tối đa 300 giây), kết quả không sống quá `nextUpdate`; có thể trễ phát hiện thu hồi trong khoảng cache. Cấu hình mẫu đặt 60 giây để phát hành hàng loạt không hỏi lại OCSP cho từng văn bằng; đặt 0 nếu cần kiểm tra mới mỗi lần.
 
 ## Cấu hình triển khai thật
 

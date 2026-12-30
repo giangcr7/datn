@@ -1,5 +1,6 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { PdfSignatureService } from './pdf-signature.service';
+import * as diplomaHash from '../database/diploma-hash';
 import type { AuthActor } from '../auth/auth-actor';
 import type { DiplomaWithRelations } from '../database/diploma-projection';
 import type { Prisma } from '../generated/prisma/client';
@@ -53,6 +54,53 @@ describe('PDF signature security boundaries', () => {
         actor as AuthActor,
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+  it.each([
+    { actorId: 'officer', basePayloadHash: 'hash-of-older-data' },
+    { actorId: 'another-officer', basePayloadHash: 'current' },
+  ])('stores nothing when the signed draft is stale: %j', async (draft) => {
+    const create = jest.fn();
+    const put = jest.fn();
+    const stale = new PdfSignatureService({ put } as never);
+    const diploma = {
+      id: 'diploma',
+      campusId: 'campus',
+      institutionId: 'school',
+      currentVersion: 1,
+    } as DiplomaWithRelations;
+    const payload = jest
+      .spyOn(diplomaHash, 'diplomaPayload')
+      .mockReturnValue({ uuid: 'diploma' } as never);
+    const hash = jest
+      .spyOn(diplomaHash, 'payloadHash')
+      .mockReturnValue('current');
+    try {
+      await expect(
+        stale.prepareFinal(
+          {
+            signedDiplomaDocument: {
+              findUnique: jest.fn().mockResolvedValue(null),
+              create,
+            },
+          } as never,
+          diploma,
+          {
+            id: 'officer',
+            role: 'university',
+            isHeadquarters: true,
+            canApproveDiplomas: true,
+            campusId: 'campus',
+            institutionId: 'school',
+          } as AuthActor,
+          draft as never,
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+    } finally {
+      payload.mockRestore();
+      hash.mockRestore();
+    }
+    expect(put).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
   const base = {
     DATABASE_URL: 'postgresql://localhost/test',

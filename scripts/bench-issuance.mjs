@@ -255,6 +255,7 @@ try {
   console.log(JSON.stringify(report, null, 2));
 } finally {
   clearInterval(interval);
+  await signatures.onModuleDestroy();
   await fabric.onModuleDestroy?.();
   await database.$disconnect();
   await rm(storageRoot, { recursive: true, force: true });

@@ -188,10 +188,10 @@ try {
         $transaction: (callback) => callback(transaction),
       };
       const certificates = new CertService(adapter, {
-        prepareFinal: async () => {
+        signFinal: async () => {
           signCalls++;
-          return null;
         },
+        prepareFinal: async () => null,
       });
       const service = new IssuanceBatchService(adapter, certificates);
       const metadata = {

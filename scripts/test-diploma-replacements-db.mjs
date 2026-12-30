@@ -230,10 +230,12 @@ try {
       }
       let signingFails = false;
       const signatures = {
-        prepareFinal: async (_transaction, record) => {
+        signFinal: async () => {
           if (signingFails) throw new Error('Simulated signing failure');
-          return { payload: diplomaPayload(record) };
         },
+        prepareFinal: async (_transaction, record) => ({
+          payload: diplomaPayload(record),
+        }),
         attachVersion: async () => undefined,
       };
       const cert = new CertService(scoped, signatures);
