@@ -1,0 +1,227 @@
+{
+  "checkedAt": "2026-10-25T15:21:14.145Z",
+  "checks": 32,
+  "channel": "diploma",
+  "chaincode": "educert",
+  "records": [
+    {
+      "purpose": "active",
+      "uuid": "c370caa8-f147-46c0-92de-b83482b72ef1",
+      "student": {
+        "name": "Sinh viên test Hà Nội active 20261025152024-caa5f4",
+        "email": "hq-active-20261025152024-caa5f4@example.com",
+        "studentId": "0088405945"
+      },
+      "request": {
+        "mssv": "0088405945",
+        "fullName": "Sinh viên test Hà Nội active 20261025152024-caa5f4",
+        "dob": "2002-01-01",
+        "major": "Công nghệ thông tin",
+        "grade": "Khá",
+        "gpa": null,
+        "namTotNghiep": 2025,
+        "issueDate": "2025-07-15",
+        "degreeType": "BACHELOR",
+        "majorNameEn": "Information Technology",
+        "issuePlace": "Hà Nội",
+        "diplomaSignerName": "Demo printed signer",
+        "diplomaSignerTitle": "HIỆU TRƯỞNG",
+        "className": "HQ-DEMO-IT",
+        "soHieu": "HQDEMO-20261025152024-caa5f4-active",
+        "soVaoSo": "HQDEMO/20261025152024-caa5f4/active"
+      },
+      "anchor": {
+        "status": "COMMITTED",
+        "transaction_id": "a7a7c72ee9b41af1663e42310072d4fe484615bc7b766dfe67f637f8c0caf8a8",
+        "block_number": "5",
+        "issuer_msp_id": "Org1MSP",
+        "payload_hash": "842fffb79da2f5a9c27ac589163aa9572ff47a5e01f93956e90d15a4b7ab2443",
+        "last_error": null
+      },
+      "signedPdfHash": "9d683006f72c891d492392e5f7b8b18fb4e2ca7da2405072f07fc8e0c4bb1f06",
+      "proof": {
+        "dob": "2002-01-01",
+        "gpa": null,
+        "mssv": "0088405945",
+        "uuid": "c370caa8-f147-46c0-92de-b83482b72ef1",
+        "grade": "Khá",
+        "major": "Công nghệ thông tin",
+        "soHieu": "HQDEMO-20261025152024-caa5f4-active",
+        "soVaoSo": "HQDEMO/20261025152024-caa5f4/active",
+        "version": 1,
+        "campusId": "c39c8376-61fb-43cf-bb31-fa7012a2cda1",
+        "fullName": "Sinh viên test Hà Nội active 20261025152024-caa5f4",
+        "gpaScale": 4,
+        "className": "HQ-DEMO-IT",
+        "issueDate": "2025-07-15",
+        "programId": "07344487-a821-442b-82e2-dd1c27ba4929",
+        "decisionNo": null,
+        "degreeType": "BACHELOR",
+        "signerName": null,
+        "decisionDate": null,
+        "namTotNghiep": 2025,
+        "institutionId": "e2b3e1aa-0d91-4207-a129-fb27b60ebac2",
+        "pdfSignatures": [
+          {
+            "campusId": "c39c8376-61fb-43cf-bb31-fa7012a2cda1",
+            "fieldName": "CampusApproval",
+            "signatureOrder": 1,
+            "certificateSha256": "f4f713c0e0a8dfa87120c469e50bbd696f08365c0810e0f632d2dac74b5ad8ee",
+            "validationEvidenceHash": "92e1a675c141bb8262cf54cdfdf6b36e62bcb59cf62c3cbef79df51bd3a3bb8e"
+          },
+          {
+            "campusId": "e73fcb52-21ff-4134-abaa-0ca5f81c2039",
+            "fieldName": "HeadquartersIssue",
+            "signatureOrder": 2,
+            "certificateSha256": "a0f09c4bb7b8d05b3af95278f4016075ad9bb5ab64bf66d6fdb6479c7fb0f778",
+            "validationEvidenceHash": "6f8caf7c4dcbec2e5d5e962819272503eacac9517f7e3e2d75e54604ac8d0dd4"
+          }
+        ],
+        "schemaVersion": "diploma-v1",
+        "signedPdfHash": "9d683006f72c891d492392e5f7b8b18fb4e2ca7da2405072f07fc8e0c4bb1f06",
+        "pdfSigningMode": "demo",
+        "printedDiploma": {
+          "template": "tlu-bilingual-v1",
+          "degreeType": "BACHELOR",
+          "issuePlace": "Hà Nội",
+          "originType": "ISSUANCE",
+          "majorNameEn": "Information Technology",
+          "fullNameLatin": "Sinh vien test Ha Noi active 20261025152024-caa5f4",
+          "institutionName": "Trường Đại học Thủy lợi",
+          "diplomaSignerName": "Demo printed signer",
+          "institutionNameEn": "Thuyloi University",
+          "diplomaSignerTitle": "HIỆU TRƯỞNG"
+        },
+        "specialization": null,
+        "pdfSignaturePolicy": "two-organizations-pades-bt-pki-v2"
+      }
+    },
+    {
+      "purpose": "revoke",
+      "uuid": "9aa41968-5fe3-44bf-84df-779344bdda79",
+      "student": {
+        "name": "Sinh viên test Hà Nội revoke 20261025152024-caa5f4",
+        "email": "hq-revoke-20261025152024-caa5f4@example.com",
+        "studentId": "0088236931"
+      },
+      "request": {
+        "mssv": "0088236931",
+        "fullName": "Sinh viên test Hà Nội revoke 20261025152024-caa5f4",
+        "dob": "2002-01-01",
+        "major": "Công nghệ thông tin",
+        "grade": "Khá",
+        "gpa": null,
+        "namTotNghiep": 2025,
+        "issueDate": "2025-07-15",
+        "degreeType": "BACHELOR",
+        "majorNameEn": "Information Technology",
+        "issuePlace": "Hà Nội",
+        "diplomaSignerName": "Demo printed signer",
+        "diplomaSignerTitle": "HIỆU TRƯỞNG",
+        "className": "HQ-DEMO-IT",
+        "soHieu": "HQDEMO-20261025152024-caa5f4-revoke",
+        "soVaoSo": "HQDEMO/20261025152024-caa5f4/revoke"
+      },
+      "anchor": {
+        "status": "COMMITTED",
+        "transaction_id": "264f53c432ce6bc6b4edc99ff9270c4c458aaeccbeaf3c8f62fdb3bd4e945a9d",
+        "block_number": "6",
+        "issuer_msp_id": "Org1MSP",
+        "payload_hash": "5c9664828967e29f978b311d211ea9495f3d020da551ebd0b29b4d84067f49c0",
+        "last_error": null
+      },
+      "signedPdfHash": "0ed26d68658f01375531f401617028dd6456d589b2d23db9d3d48ae916a12828",
+      "proof": {
+        "dob": "2002-01-01",
+        "gpa": null,
+        "mssv": "0088236931",
+        "uuid": "9aa41968-5fe3-44bf-84df-779344bdda79",
+        "grade": "Khá",
+        "major": "Công nghệ thông tin",
+        "soHieu": "HQDEMO-20261025152024-caa5f4-revoke",
+        "soVaoSo": "HQDEMO/20261025152024-caa5f4/revoke",
+        "version": 1,
+        "campusId": "c39c8376-61fb-43cf-bb31-fa7012a2cda1",
+        "fullName": "Sinh viên test Hà Nội revoke 20261025152024-caa5f4",
+        "gpaScale": 4,
+        "className": "HQ-DEMO-IT",
+        "issueDate": "2025-07-15",
+        "programId": "07344487-a821-442b-82e2-dd1c27ba4929",
+        "decisionNo": null,
+        "degreeType": "BACHELOR",
+        "signerName": null,
+        "decisionDate": null,
+        "namTotNghiep": 2025,
+        "institutionId": "e2b3e1aa-0d91-4207-a129-fb27b60ebac2",
+        "pdfSignatures": [
+          {
+            "campusId": "c39c8376-61fb-43cf-bb31-fa7012a2cda1",
+            "fieldName": "CampusApproval",
+            "signatureOrder": 1,
+            "certificateSha256": "f4f713c0e0a8dfa87120c469e50bbd696f08365c0810e0f632d2dac74b5ad8ee",
+            "validationEvidenceHash": "d36bc2b5875ec651d935ada9be64724a51ad4651409d66d04a3b0353a1bbd479"
+          },
+          {
+            "campusId": "e73fcb52-21ff-4134-abaa-0ca5f81c2039",
+            "fieldName": "HeadquartersIssue",
+            "signatureOrder": 2,
+            "certificateSha256": "a0f09c4bb7b8d05b3af95278f4016075ad9bb5ab64bf66d6fdb6479c7fb0f778",
+            "validationEvidenceHash": "31440c478229128fbc615f416d0554760cf817c3980f3b5595d1407c6f1b7e92"
+          }
+        ],
+        "schemaVersion": "diploma-v1",
+        "signedPdfHash": "0ed26d68658f01375531f401617028dd6456d589b2d23db9d3d48ae916a12828",
+        "pdfSigningMode": "demo",
+        "printedDiploma": {
+          "template": "tlu-bilingual-v1",
+          "degreeType": "BACHELOR",
+          "issuePlace": "Hà Nội",
+          "originType": "ISSUANCE",
+          "majorNameEn": "Information Technology",
+          "fullNameLatin": "Sinh vien test Ha Noi revoke 20261025152024-caa5f4",
+          "institutionName": "Trường Đại học Thủy lợi",
+          "diplomaSignerName": "Demo printed signer",
+          "institutionNameEn": "Thuyloi University",
+          "diplomaSignerTitle": "HIỆU TRƯỞNG"
+        },
+        "specialization": null,
+        "pdfSignaturePolicy": "two-organizations-pades-bt-pki-v2"
+      },
+      "revokeAnchor": {
+        "status": "COMMITTED",
+        "transaction_id": "c6cc93cbcb4c99524dfa3f4be49fbfefb871c4917fa01f0c9dc8d964dfe90f8b",
+        "block_number": "8",
+        "issuer_msp_id": "Org1MSP",
+        "payload_hash": "5c9664828967e29f978b311d211ea9495f3d020da551ebd0b29b4d84067f49c0",
+        "last_error": null
+      }
+    },
+    {
+      "purpose": "reject",
+      "uuid": "cc5baa06-bcde-4184-adb7-79d1946113cb",
+      "student": {
+        "name": "Sinh viên test Hà Nội reject 20261025152024-caa5f4",
+        "email": "hq-reject-20261025152024-caa5f4@example.com",
+        "studentId": "0088018404"
+      },
+      "request": {
+        "mssv": "0088018404",
+        "fullName": "Sinh viên test Hà Nội reject 20261025152024-caa5f4",
+        "dob": "2002-01-01",
+        "major": "Công nghệ thông tin",
+        "grade": "Khá",
+        "gpa": null,
+        "namTotNghiep": 2025,
+        "issueDate": "2025-07-15",
+        "degreeType": "BACHELOR",
+        "majorNameEn": "Information Technology",
+        "issuePlace": "Hà Nội",
+        "diplomaSignerName": "Demo printed signer",
+        "diplomaSignerTitle": "HIỆU TRƯỞNG",
+        "className": "HQ-DEMO-IT",
+        "soHieu": "HQDEMO-20261025152024-caa5f4-reject",
+        "soVaoSo": "HQDEMO/20261025152024-caa5f4/reject"
+      }
+    }
+  ]
+}

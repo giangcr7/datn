@@ -1,0 +1,148 @@
+{
+  "checkedAt": "2026-10-15T06:48:13.608Z",
+  "checks": 19,
+  "channel": "diploma",
+  "chaincode": "educert",
+  "records": [
+    {
+      "purpose": "active",
+      "uuid": "05193820-b552-444c-ad99-0a112cb955a5",
+      "student": {
+        "name": "Sinh viên test Hà Nội active 20261015064744-dc5e16",
+        "email": "hq-active-20261015064744-dc5e16@example.com",
+        "studentId": "0088859481"
+      },
+      "request": {
+        "mssv": "0088859481",
+        "fullName": "Sinh viên test Hà Nội active 20261015064744-dc5e16",
+        "dob": "2002-01-01",
+        "major": "Công nghệ thông tin",
+        "grade": "Khá",
+        "gpa": null,
+        "namTotNghiep": 2025,
+        "issueDate": "2025-07-15",
+        "className": "HQ-DEMO-IT",
+        "soHieu": "HQDEMO-20261015064744-dc5e16-active",
+        "soVaoSo": "HQDEMO/20261015064744-dc5e16/active"
+      },
+      "anchor": {
+        "status": "COMMITTED",
+        "transaction_id": "b4745c08b2a4bf30eb399ed6366625f353b6bf9b91f5c035388d2f8df2040c46",
+        "block_number": "14",
+        "issuer_msp_id": "Org1MSP",
+        "payload_hash": "a149f015567d2c16933962fcd9955e9c57e61d46953f9996e46aa8c94eebfc86",
+        "last_error": null
+      },
+      "proof": {
+        "dob": "2002-01-01",
+        "gpa": null,
+        "mssv": "0088859481",
+        "uuid": "05193820-b552-444c-ad99-0a112cb955a5",
+        "grade": "Khá",
+        "major": "Công nghệ thông tin",
+        "soHieu": "HQDEMO-20261015064744-dc5e16-active",
+        "soVaoSo": "HQDEMO/20261015064744-dc5e16/active",
+        "version": 1,
+        "campusId": "c39c8376-61fb-43cf-bb31-fa7012a2cda1",
+        "fullName": "Sinh viên test Hà Nội active 20261015064744-dc5e16",
+        "gpaScale": 4,
+        "className": "HQ-DEMO-IT",
+        "issueDate": "2025-07-15",
+        "programId": "07344487-a821-442b-82e2-dd1c27ba4929",
+        "decisionNo": null,
+        "degreeType": null,
+        "signerName": null,
+        "decisionDate": null,
+        "namTotNghiep": 2025,
+        "institutionId": "e2b3e1aa-0d91-4207-a129-fb27b60ebac2",
+        "schemaVersion": "diploma-v1",
+        "specialization": null
+      }
+    },
+    {
+      "purpose": "revoke",
+      "uuid": "06d02026-591f-4cef-8c14-5fb002580b9c",
+      "student": {
+        "name": "Sinh viên test Hà Nội revoke 20261015064744-dc5e16",
+        "email": "hq-revoke-20261015064744-dc5e16@example.com",
+        "studentId": "0088324905"
+      },
+      "request": {
+        "mssv": "0088324905",
+        "fullName": "Sinh viên test Hà Nội revoke 20261015064744-dc5e16",
+        "dob": "2002-01-01",
+        "major": "Công nghệ thông tin",
+        "grade": "Khá",
+        "gpa": null,
+        "namTotNghiep": 2025,
+        "issueDate": "2025-07-15",
+        "className": "HQ-DEMO-IT",
+        "soHieu": "HQDEMO-20261015064744-dc5e16-revoke",
+        "soVaoSo": "HQDEMO/20261015064744-dc5e16/revoke"
+      },
+      "anchor": {
+        "status": "COMMITTED",
+        "transaction_id": "2dd59d1ed0c8aa81ecfe3fb54255e7f07cff2a2f4e552116c70c9df7d66a18ab",
+        "block_number": "15",
+        "issuer_msp_id": "Org1MSP",
+        "payload_hash": "268ec291bed8ec55470b96288bb695641101b50eedb3151158557b1d98841421",
+        "last_error": null
+      },
+      "proof": {
+        "dob": "2002-01-01",
+        "gpa": null,
+        "mssv": "0088324905",
+        "uuid": "06d02026-591f-4cef-8c14-5fb002580b9c",
+        "grade": "Khá",
+        "major": "Công nghệ thông tin",
+        "soHieu": "HQDEMO-20261015064744-dc5e16-revoke",
+        "soVaoSo": "HQDEMO/20261015064744-dc5e16/revoke",
+        "version": 1,
+        "campusId": "c39c8376-61fb-43cf-bb31-fa7012a2cda1",
+        "fullName": "Sinh viên test Hà Nội revoke 20261015064744-dc5e16",
+        "gpaScale": 4,
+        "className": "HQ-DEMO-IT",
+        "issueDate": "2025-07-15",
+        "programId": "07344487-a821-442b-82e2-dd1c27ba4929",
+        "decisionNo": null,
+        "degreeType": null,
+        "signerName": null,
+        "decisionDate": null,
+        "namTotNghiep": 2025,
+        "institutionId": "e2b3e1aa-0d91-4207-a129-fb27b60ebac2",
+        "schemaVersion": "diploma-v1",
+        "specialization": null
+      },
+      "revokeAnchor": {
+        "status": "COMMITTED",
+        "transaction_id": "c0bdeb48c3035916529f844a9d9290d567e7c80d9f1b60752ecf4ccbea613a6f",
+        "block_number": "17",
+        "issuer_msp_id": "Org1MSP",
+        "payload_hash": "268ec291bed8ec55470b96288bb695641101b50eedb3151158557b1d98841421",
+        "last_error": null
+      }
+    },
+    {
+      "purpose": "reject",
+      "uuid": "016d77f1-aa06-4b4d-84b3-3c36c32e673b",
+      "student": {
+        "name": "Sinh viên test Hà Nội reject 20261015064744-dc5e16",
+        "email": "hq-reject-20261015064744-dc5e16@example.com",
+        "studentId": "0088102825"
+      },
+      "request": {
+        "mssv": "0088102825",
+        "fullName": "Sinh viên test Hà Nội reject 20261015064744-dc5e16",
+        "dob": "2002-01-01",
+        "major": "Công nghệ thông tin",
+        "grade": "Khá",
+        "gpa": null,
+        "namTotNghiep": 2025,
+        "issueDate": "2025-07-15",
+        "className": "HQ-DEMO-IT",
+        "soHieu": "HQDEMO-20261015064744-dc5e16-reject",
+        "soVaoSo": "HQDEMO/20261015064744-dc5e16/reject"
+      }
+    }
+  ]
+}

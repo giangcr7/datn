@@ -1,0 +1,77 @@
+{
+  "measuredAt": "2026-12-29T21:54:59.721Z",
+  "machine": {
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12450HX",
+    "threads": 12,
+    "memoryGb": 12,
+    "platform": "win32",
+    "node": "v24.20.0"
+  },
+  "settings": {
+    "signWorkers": 6,
+    "outboxWorkers": 10,
+    "pki": "true"
+  },
+  "approveMs": {
+    "n": 30,
+    "mean": 451.2495833333338,
+    "p50": 380.21199999999953,
+    "p95": 845.9012999999977,
+    "max": 954.040399999998
+  },
+  "approveToCommittedMs": {
+    "n": 30,
+    "mean": 2547.9777366666663,
+    "p50": 2478.9300000000003,
+    "p95": 2951.645900000003,
+    "max": 3041.2068
+  },
+  "verifyPdfMs": {
+    "n": 100,
+    "mean": 76.822325000001,
+    "p50": 83.29979999999341,
+    "p95": 127.49350000001141,
+    "max": 154.56410000000324
+  },
+  "batches": [
+    {
+      "size": 100,
+      "signedMs": 37072.3391,
+      "committedMs": 88557.2276,
+      "perSecond": 1.1292133088412084,
+      "approvalToCommitted": {
+        "n": 100,
+        "mean": 50422.08,
+        "p50": 55951,
+        "p95": 68625,
+        "max": 70167
+      }
+    },
+    {
+      "size": 500,
+      "signedMs": 176728.65910000002,
+      "committedMs": 179833.26480000003,
+      "perSecond": 2.780353237517378,
+      "approvalToCommitted": {
+        "n": 500,
+        "mean": 20291.576,
+        "p50": 8301,
+        "p95": 64297,
+        "max": 71254
+      }
+    },
+    {
+      "size": 1000,
+      "signedMs": 536275.9431,
+      "committedMs": 590119.3385000001,
+      "perSecond": 1.6945724953563777,
+      "approvalToCommitted": {
+        "n": 1000,
+        "mean": 21475.263,
+        "p50": 11316,
+        "p95": 64783,
+        "max": 73116
+      }
+    }
+  ]
+}
