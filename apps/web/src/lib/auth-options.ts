@@ -38,8 +38,17 @@ type CachedRotatedSession = {
 // refreshToken cũ khi accessToken vừa hết hạn 15 phút. Bộ nhớ đệm in-flight +
 // chuỗi token đã xoay vòng giúp ngăn gửi trùng refreshToken cũ làm kích hoạt
 // cơ chế chống dùng lại (reuse detection) gây văng phiên oan.
-const inFlightRefreshes = new Map<string, Promise<any>>();
-const rotatedRefreshCache = new Map<string, CachedRotatedSession>();
+//
+// Next.js đóng gói trang (RSC) và Route Handlers thành hai bản module riêng, nên
+// biến cấp module không dùng chung được giữa hai bên. Phải đặt trên globalThis để
+// trang và API cùng thấy token mà bên kia vừa xoay.
+const refreshStore = globalThis as typeof globalThis & {
+  __authInFlightRefreshes?: Map<string, Promise<any>>;
+  __authRotatedRefreshCache?: Map<string, CachedRotatedSession>;
+};
+const inFlightRefreshes = (refreshStore.__authInFlightRefreshes ??= new Map());
+const rotatedRefreshCache = (refreshStore.__authRotatedRefreshCache ??=
+  new Map());
 
 function pruneRotatedCache() {
   const now = Date.now();
@@ -61,6 +70,8 @@ function resolveLatestRotated(initialRefreshToken: string): {
     visited.add(current);
     const next = rotatedRefreshCache.get(current)!;
     latestEntry = next;
+    // Cookie cũ vẫn đang được dùng: giữ chuỗi này, không để bị dọn sau 2 giờ.
+    next.cachedAt = Date.now();
     current = next.refreshToken;
   }
   if (latestEntry && Date.now() < latestEntry.accessTokenExpires) {

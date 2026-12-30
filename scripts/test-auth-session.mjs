@@ -361,19 +361,66 @@ async function scenario(role, choice, chunked = false) {
   );
 }
 
+// Pages and API routes are bundled separately, so each loads its own copy of
+// auth-options. Both must see a rotation made by the other one; otherwise the
+// second caller replays the old refresh token and the backend revokes the session.
+async function sharedRotationScenario(order) {
+  const label = "expired access token, " + order.join(" then ");
+  const { cookies, request } = client();
+  const csrf = await request("/api/auth/csrf");
+  await request("/api/auth/callback/credentials", {
+    form: {
+      csrfToken: csrf.data.csrfToken,
+      email: "university@fixture.invalid",
+      password: "fixture-password",
+      role: "UNIVERSITY",
+      remember: "true",
+      callbackUrl: webUrl + "/dashboard",
+      json: "true",
+    },
+  });
+  const token = await decode({ token: sessionToken(cookies), secret });
+  const stale = {
+    value: await encode({
+      token: { ...token, accessTokenExpires: 0 },
+      secret,
+      maxAge: SESSION_MAX_AGE_SECONDS,
+    }),
+    persistent: true,
+  };
+  for (const kind of order) {
+    // Every request carries the same stale cookie, like parallel browser calls.
+    cookies.set(sessionName, stale);
+    if (kind === "page") {
+      const page = await request("/login");
+      check(
+        label + ": page keeps the session",
+        page.response.status === 307 &&
+          page.response.headers.get("location") === "/dashboard",
+      );
+    } else {
+      const session = await request("/api/auth/session");
+      check(
+        label + ": API keeps the session",
+        Boolean(session.data.user) && !session.data.error,
+      );
+    }
+  }
+  await request("/api/auth/session");
+  const logoutCsrf = await request("/api/auth/csrf");
+  await request("/api/auth/signout", {
+    form: {
+      csrfToken: logoutCsrf.data.csrfToken,
+      callbackUrl: webUrl + "/login",
+      json: "true",
+    },
+  });
+}
+
 let web;
 let logs = "";
-try {
-  const portCheck = createServer();
-  await new Promise((accept, reject) => {
-    portCheck.once("error", reject);
-    portCheck.listen(webPort, accept);
-  });
-  await new Promise((accept) => portCheck.close(accept));
-  await new Promise((accept, reject) => {
-    backend.once("error", reject);
-    backend.listen(0, "127.0.0.1", accept);
-  });
+
+async function startWeb() {
   web = spawn(
     process.execPath,
     [require.resolve("next/dist/bin/next"), "start", "--port", String(webPort)],
@@ -383,6 +430,7 @@ try {
         ...process.env,
         NEXTAUTH_SECRET: secret,
         NEXTAUTH_URL: webUrl,
+        FORWARD_CLIENT_IP: "true",
         API_URL: "http://127.0.0.1:" + backend.address().port + "/api",
       },
       windowsHide: true,
@@ -404,9 +452,133 @@ try {
     await delay(300);
   }
   assert(ready, "Web server did not become ready: " + logs);
+}
+
+async function stopWeb() {
+  if (web && web.exitCode === null) {
+    const exited = new Promise((accept) => web.once("exit", accept));
+    web.kill();
+    await exited;
+  }
+}
+
+function setSessionCookie(cookies, value, persistent) {
+  for (const name of [...cookies.keys()]) {
+    if (name === sessionName || name.startsWith(sessionName + "."))
+      cookies.delete(name);
+  }
+  if (value.length <= 3900) {
+    cookies.set(sessionName, { value, persistent });
+    return;
+  }
+  for (let offset = 0; offset < value.length; offset += 3900) {
+    cookies.set(sessionName + "." + offset / 3900, {
+      value: value.slice(offset, offset + 3900),
+      persistent,
+    });
+  }
+}
+
+async function expireAccessToken(cookies, persistent) {
+  const token = await decode({ token: sessionToken(cookies), secret });
+  const value = await encode({
+    token: { ...token, accessTokenExpires: 0 },
+    secret,
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
+  setSessionCookie(cookies, value, persistent);
+  return token.refreshToken;
+}
+
+// The rotation cache lives in memory. A rotation caused by a page or a data API
+// must therefore reach the browser in that same response, or a web restart
+// leaves the browser with a refresh token that was already used.
+async function restartScenario() {
+  const sessions = [];
+  for (const path of ["/login", "/api/certificates"]) {
+    for (const [remember, chunked] of [
+      [true, false],
+      [false, false],
+      [true, true],
+    ]) {
+      const label = `restart after ${path} remember=${remember} chunked=${chunked}`;
+      const browser = client();
+      const csrf = await browser.request("/api/auth/csrf");
+      await browser.request("/api/auth/callback/credentials", {
+        form: {
+          csrfToken: csrf.data.csrfToken,
+          email: (chunked ? "chunked-" : "") + "university@fixture.invalid",
+          password: "fixture-password",
+          role: "UNIVERSITY",
+          remember: String(remember),
+          callbackUrl: webUrl + "/dashboard",
+          json: "true",
+        },
+      });
+      const used = await expireAccessToken(browser.cookies, remember);
+      const response = await browser.request(path);
+      checkCookiePolicy(response, remember, label);
+      const current = await decode({
+        token: sessionToken(browser.cookies),
+        secret,
+      });
+      check(
+        label + ": browser receives the rotated token",
+        current?.refreshToken !== used &&
+          backendSessions.has(current?.refreshToken),
+      );
+      await expireAccessToken(browser.cookies, remember);
+      sessions.push({ label, browser, path });
+    }
+  }
+  await stopWeb();
+  await startWeb();
+  for (const { label, browser } of sessions) {
+    const page = await browser.request("/login");
+    check(
+      label + ": page still signed in",
+      page.response.status === 307 &&
+        page.response.headers.get("location") === "/dashboard",
+    );
+    const session = await browser.request("/api/auth/session");
+    check(
+      label + ": session still valid",
+      Boolean(session.data.user) && !session.data.error,
+    );
+    const csrf = await browser.request("/api/auth/csrf");
+    await browser.request("/api/auth/signout", {
+      form: {
+        csrfToken: csrf.data.csrfToken,
+        callbackUrl: webUrl + "/login",
+        json: "true",
+      },
+    });
+    const loggedOut = await browser.request("/login");
+    check(
+      label + ": logout is not undone",
+      loggedOut.response.status === 200 && !sessionToken(browser.cookies),
+    );
+  }
+}
+
+try {
+  const portCheck = createServer();
+  await new Promise((accept, reject) => {
+    portCheck.once("error", reject);
+    portCheck.listen(webPort, accept);
+  });
+  await new Promise((accept) => portCheck.close(accept));
+  await new Promise((accept, reject) => {
+    backend.once("error", reject);
+    backend.listen(0, "127.0.0.1", accept);
+  });
+  await startWeb();
   for (const role of ["student", "university", "admin"]) {
     await Promise.all([scenario(role, "true"), scenario(role, "false")]);
   }
+  await sharedRotationScenario(["page", "API", "page"]);
+  await sharedRotationScenario(["API", "page", "API"]);
+  await restartScenario();
   await scenario("student", undefined);
   await scenario("student", "invalid");
   await scenario("student", "true", true);
@@ -467,11 +639,7 @@ try {
   console.error(logs);
   throw error;
 } finally {
-  if (web && web.exitCode === null) {
-    const exited = new Promise((accept) => web.once("exit", accept));
-    web.kill();
-    await exited;
-  }
+  await stopWeb();
   backend.closeAllConnections();
   await new Promise((accept) => backend.close(accept));
 }
