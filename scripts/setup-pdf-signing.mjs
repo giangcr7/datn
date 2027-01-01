@@ -9,7 +9,6 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as asn1js from "asn1js";
 import {
-  AttributeTypeAndValue,
   BasicConstraints,
   Certificate,
   CryptoEngine,
@@ -17,6 +16,7 @@ import {
   setEngine,
 } from "pkijs";
 import { parse } from "dotenv";
+import { distinguishedName } from "./lib/demo-pki.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const directory = resolve(root, ".data/signing");
@@ -48,7 +48,9 @@ try {
     certificate.serialNumber = new asn1js.Integer({
       value: randomBytes(6).readUIntBE(0, 6),
     });
-    for (const [type, value] of [
+    certificate.subject = distinguishedName([
+      ["2.5.4.6", "VN"],
+      ["2.5.4.10", "DiplomaChain Demo Only"],
       [
         "2.5.4.3",
         "TLU DEMO " +
@@ -56,19 +58,7 @@ try {
             ? "HCM Campus Approval"
             : "Ha Noi Headquarters Issuer"),
       ],
-      ["2.5.4.10", "DiplomaChain Demo Only"],
-      ["2.5.4.6", "VN"],
-    ]) {
-      certificate.subject.typesAndValues.push(
-        new AttributeTypeAndValue({
-          type,
-          value:
-            type === "2.5.4.6"
-              ? new asn1js.PrintableString({ value })
-              : new asn1js.Utf8String({ value }),
-        }),
-      );
-    }
+    ]);
     certificate.issuer = certificate.subject;
     certificate.notBefore.value = new Date(Date.now() - 300000);
     certificate.notAfter.value = new Date(Date.now() + 365 * 86400000);

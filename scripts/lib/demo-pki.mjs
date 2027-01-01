@@ -20,6 +20,7 @@ import {
   Extension,
   ExtKeyUsage,
   OCSPResponse,
+  RelativeDistinguishedNames,
   SignedData,
   TimeStampResp,
   setEngine,
@@ -76,6 +77,29 @@ function formatDate(date, long = false) {
       .slice(long ? 0 : 2, 14) + "Z"
   );
 }
+// pkijs puts every attribute into one unsorted SET, which is not valid DER.
+// Strict validators re-encode it, so the certificate hash no longer matches.
+// One attribute per SET, as in RFC 5280, keeps the encoding stable.
+export function distinguishedName(attributes) {
+  const name = new asn1js.Sequence({
+    value: attributes.map(
+      ([type, value]) =>
+        new asn1js.Set({
+          value: [
+            new AttributeTypeAndValue({
+              type,
+              value:
+                type === "2.5.4.6"
+                  ? new asn1js.PrintableString({ value })
+                  : new asn1js.Utf8String({ value }),
+            }).toSchema(),
+          ],
+        }),
+    ),
+  });
+  // Only a parsed name keeps its own SET layout when pkijs writes it again.
+  return RelativeDistinguishedNames.fromBER(name.toBER(false));
+}
 async function makeCertificate(directory, name, issuer) {
   const keys = await webcrypto.subtle.generateKey(
     {
@@ -93,20 +117,11 @@ async function makeCertificate(directory, name, issuer) {
     valueHex: Uint8Array.from([1, ...randomBytes(12)]).buffer,
   });
   const subject = "DiplomaChain Local DEMO " + name;
-  for (const [type, value] of [
-    ["2.5.4.3", subject],
-    ["2.5.4.10", "DEMO ONLY - NOT A PUBLIC CA"],
+  certificate.subject = distinguishedName([
     ["2.5.4.6", "VN"],
-  ])
-    certificate.subject.typesAndValues.push(
-      new AttributeTypeAndValue({
-        type,
-        value:
-          type === "2.5.4.6"
-            ? new asn1js.PrintableString({ value })
-            : new asn1js.Utf8String({ value }),
-      }),
-    );
+    ["2.5.4.10", "DEMO ONLY - NOT A PUBLIC CA"],
+    ["2.5.4.3", subject],
+  ]);
   certificate.issuer = issuer?.certificate.subject || certificate.subject;
   certificate.notBefore.value = new Date(Date.now() - 300000);
   certificate.notAfter.value = new Date(
