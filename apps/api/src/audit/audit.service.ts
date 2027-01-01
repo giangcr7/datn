@@ -697,6 +697,54 @@ export class AuditService {
     return list.length === 1 ? { action: list[0] } : { action: { in: list } };
   }
 
+  // Nhật ký chỉ lưu mã đối tượng, nên tên sinh viên và số hiệu phải đổi sang mã.
+  private async searchFilter(
+    search: string,
+    institutionId: string,
+  ): Promise<Prisma.AuditLogWhereInput[]> {
+    const text = { contains: search, mode: 'insensitive' as const };
+    const student = { OR: [{ fullName: text }, { studentCode: text }] };
+    const [diplomas, students] = await Promise.all([
+      this.database.diploma.findMany({
+        where: {
+          institutionId,
+          OR: [
+            { certificateNo: text },
+            { registryNo: text },
+            { graduation: { student } },
+          ],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+        select: {
+          id: true,
+          graduation: { select: { sourceRowId: true } },
+          changeRequests: { select: { id: true } },
+        },
+      }),
+      this.database.student.findMany({
+        where: { institutionId, ...student },
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+        select: { id: true },
+      }),
+    ]);
+    const targets = new Set(students.map((item) => item.id));
+    for (const diploma of diplomas) {
+      targets.add(diploma.id);
+      if (diploma.graduation.sourceRowId)
+        targets.add(diploma.graduation.sourceRowId);
+      diploma.changeRequests.forEach((item) => targets.add(item.id));
+    }
+    return [
+      { actorEmail: text },
+      { target: text },
+      { action: text },
+      { actor: { displayName: text } },
+      ...(targets.size ? [{ target: { in: [...targets] } }] : []),
+    ];
+  }
+
   async findAll(
     actor: AuthActor,
     page = 1,
@@ -724,13 +772,7 @@ export class AuditService {
       ...(filters.result ? { result: filters.result } : {}),
       ...(from || to ? { createdAt: { gte: from, lte: to } } : {}),
       ...(search
-        ? {
-            OR: [
-              { actorEmail: { contains: search, mode: 'insensitive' } },
-              { target: { contains: search, mode: 'insensitive' } },
-              { action: { contains: search, mode: 'insensitive' } },
-            ],
-          }
+        ? { OR: await this.searchFilter(search, actor.institutionId) }
         : {}),
     };
     const [rawData, total] = await Promise.all([
@@ -957,13 +999,7 @@ export class AuditService {
       ...(query?.result ? { result: query.result } : {}),
       ...(from || to ? { createdAt: { gte: from, lte: to } } : {}),
       ...(search
-        ? {
-            OR: [
-              { actorEmail: { contains: search, mode: 'insensitive' } },
-              { target: { contains: search, mode: 'insensitive' } },
-              { action: { contains: search, mode: 'insensitive' } },
-            ],
-          }
+        ? { OR: await this.searchFilter(search, actor.institutionId) }
         : {}),
     };
     const logs = await this.database.auditLog.findMany({

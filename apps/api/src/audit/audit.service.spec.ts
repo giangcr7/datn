@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { AuditService } from './audit.service';
 import type { DatabaseService } from '../database/database.service';
 import type { AuthActor } from '../auth/auth-actor';
+import type { AuditQueryDto } from './audit-query.dto';
 import type { Prisma } from '../generated/prisma/client';
 
 const actor = { institutionId: 'institution1', role: 'admin' } as AuthActor;
@@ -12,6 +13,8 @@ describe('audit isolation and durability', () => {
     const count = jest.fn().mockResolvedValue(0);
     const service = new AuditService({
       auditLog: { findMany, count },
+      diploma: { findMany: jest.fn().mockResolvedValue([]) },
+      student: { findMany: jest.fn().mockResolvedValue([]) },
     } as unknown as DatabaseService);
     await service.findAll(
       {
@@ -42,13 +45,43 @@ describe('audit isolation and durability', () => {
         result: 'SUCCESS',
       },
     });
-    expect(query.where?.OR).toHaveLength(3);
+    expect(query.where?.OR).toHaveLength(4);
     expect(query.where?.createdAt).toEqual({
       gte: new Date('2026-10-01T00:00:00Z'),
       lte: new Date('2026-10-31T23:59:59Z'),
     });
     expect(count).toHaveBeenCalledWith({
       where: query.where,
+    });
+  });
+
+  it('finds history by student name or certificate number', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const diplomaFindMany = jest.fn().mockResolvedValue([
+      {
+        id: 'diploma1',
+        graduation: { sourceRowId: 'row1' },
+        changeRequests: [{ id: 'request1' }],
+      },
+    ]);
+    const service = new AuditService({
+      auditLog: { findMany, count: jest.fn().mockResolvedValue(0) },
+      diploma: { findMany: diplomaFindMany },
+      student: { findMany: jest.fn().mockResolvedValue([{ id: 'student1' }]) },
+    } as unknown as DatabaseService);
+    await service.findAll(actor, 1, 20, undefined, { search: ' KT25-VD-0001 ' });
+    const query = (
+      findMany.mock.calls as [Prisma.AuditLogFindManyArgs][]
+    )[0][0];
+    expect(query.where?.OR).toContainEqual({
+      target: { in: ['student1', 'diploma1', 'row1', 'request1'] },
+    });
+    const lookup = (
+      diplomaFindMany.mock.calls as [Prisma.DiplomaFindManyArgs][]
+    )[0][0];
+    expect(lookup.where).toMatchObject({
+      institutionId: actor.institutionId,
+      OR: [{ certificateNo: { contains: 'KT25-VD-0001' } }, {}, {}],
     });
   });
 
@@ -431,6 +464,8 @@ describe('audit isolation and durability', () => {
     const create = jest.fn().mockResolvedValue({});
     const service = new AuditService({
       auditLog: { findMany, create },
+      diploma: { findMany: jest.fn().mockResolvedValue([]) },
+      student: { findMany: jest.fn().mockResolvedValue([]) },
     } as unknown as DatabaseService);
 
     for (const reader of [
@@ -451,7 +486,7 @@ describe('audit isolation and durability', () => {
       const exported = await service.exportCsv(reader, {
         result: 'SUCCESS',
         search: 'officer',
-      });
+      } as AuditQueryDto);
       expect(exported.filename).toMatch(/^NhatKyKiemToan_\d{4}-\d{2}-\d{2}\.csv$/);
       expect(exported.data.toString('utf8')).toContain('APPROVE_CERT');
     }
