@@ -29,7 +29,11 @@ async function proxy(req: Request, context: Context) {
           fileName: file.name,
           fileData: Buffer.from(await file.arrayBuffer()).toString("base64"),
         };
-      } else body = await req.json();
+      } else {
+        // POST /recheck và các thao tác tương tự không gửi body.
+        const text = await req.text();
+        body = text ? JSON.parse(text) : undefined;
+      }
     }
     const result = await apiCall(
       "/imports" +
