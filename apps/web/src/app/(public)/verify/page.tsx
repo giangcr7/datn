@@ -66,6 +66,22 @@ type BulkResponse = {
   verifiedAt: string;
 };
 
+const statusLabels: Record<string, string> = {
+  VALID: "HỢP LỆ",
+  VERIFIED: "HỢP LỆ",
+  EXPIRED: "HẾT HẠN",
+  LINK_REVOKED: "LIÊN KẾT HẾT HIỆU LỰC",
+  INVALID_FORMAT: "SAI ĐỊNH DẠNG",
+  REVOKED: "ĐÃ THU HỒI",
+  SUPERSEDED: "ĐÃ THAY THẾ",
+  REPLACEMENT_PENDING: "CHỜ THAY THẾ",
+  ANCHOR_PENDING: "CHỜ GHI BLOCKCHAIN",
+  HASH_MISMATCH: "DỮ LIỆU KHÔNG KHỚP",
+  NOT_APPROVED: "CHƯA PHÊ DUYỆT",
+  UNAVAILABLE: "CHƯA KIỂM TRA ĐƯỢC",
+};
+const statusText = (status: string) => statusLabels[status] || "KHÔNG HỢP LỆ";
+
 function exportBulkCsv(items: BulkItem[]) {
   const headers = [
     "STT",
@@ -83,7 +99,7 @@ function exportBulkCsv(items: BulkItem[]) {
   const rows = items.map((i) => [
     i.index,
     i.valid ? "HỢP LỆ" : "KHÔNG HỢP LỆ",
-    i.verificationStatus,
+    statusText(i.verificationStatus),
     i.studentName || "",
     i.certificateNo || "",
     i.major || "",
@@ -162,7 +178,7 @@ function BulkEmployerVerification() {
           </Tag>
         ) : (
           <Tag color="red" icon={<CloseCircleOutlined />}>
-            {item.verificationStatus}
+            {statusText(item.verificationStatus)}
           </Tag>
         ),
     },

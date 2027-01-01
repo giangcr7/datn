@@ -321,7 +321,8 @@ const metadataLabel = (key: string) =>
 function metadataText(key: string, value: unknown) {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "Có" : "Không";
-  if (typeof value === "number") return value.toLocaleString("vi-VN");
+  if (typeof value === "number")
+    return /Year$/.test(key) ? String(value) : value.toLocaleString("vi-VN");
   if (typeof value !== "string") return String(value);
 
   if (statusLabels[key]?.[value]) return statusLabels[key][value];

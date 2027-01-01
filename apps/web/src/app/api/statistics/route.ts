@@ -10,6 +10,6 @@ export async function GET() {
     const result = await apiCall('/cert/statistics', 'GET', undefined, token);
     return NextResponse.json(result);
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: error.status || 500 });
   }
 }
