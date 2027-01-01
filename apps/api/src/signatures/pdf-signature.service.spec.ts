@@ -23,7 +23,7 @@ describe('PDF signature security boundaries', () => {
       service.prepareFinal(
         {} as Prisma.TransactionClient,
         { campusId: 'campus' } as DiplomaWithRelations,
-        actor as AuthActor,
+        actor as unknown as AuthActor,
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
@@ -51,7 +51,7 @@ describe('PDF signature security boundaries', () => {
       service.prepareFinal(
         {} as Prisma.TransactionClient,
         {} as DiplomaWithRelations,
-        actor as AuthActor,
+        actor as unknown as AuthActor,
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });

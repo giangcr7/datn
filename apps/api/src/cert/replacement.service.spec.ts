@@ -151,7 +151,7 @@ describe('replacement diploma safeguards', () => {
       gpa: 9,
       dob: '2099-01-01',
       grade: '',
-    });
+    }) as typeof record.replacementData;
     expect(replacementErrors(record).length).toBeGreaterThanOrEqual(3);
   });
   it('validates request identity, dates and bounded paging', async () => {

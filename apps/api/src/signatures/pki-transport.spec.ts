@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:http';
+import { createServer, type RequestListener, type Server } from 'node:http';
 import { isPublicPkiAddress, pkiEndpoint, pkiRequest } from './pki-transport';
 import { envValidationSchema } from '../config/env.validation';
 
@@ -48,7 +48,7 @@ describe('PKI transport and configuration', () => {
     ])
       expect(() => pkiEndpoint(url)).toThrow();
   });
-  async function local(handler: Parameters<typeof createServer>[0]) {
+  async function local(handler: RequestListener) {
     server = createServer(handler);
     await new Promise<void>((resolve) =>
       server!.listen(0, '127.0.0.1', resolve),

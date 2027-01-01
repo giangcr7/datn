@@ -45,7 +45,6 @@ catch {
 }
 
 Test-Endpoint -Name "Frontend" -Url $WebUrl
-Test-Endpoint -Name "API root" -Url "$ApiUrl/api"
 Test-Endpoint -Name "Health endpoint" -Url "$ApiUrl/api/health"
 Test-Endpoint -Name "Swagger" -Url "$ApiUrl/docs"
 

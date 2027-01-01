@@ -120,9 +120,11 @@ async function checkSessionPages(role) {
   const paginatedPending = await request("/api/cert/pending?page=1&limit=20");
   check(
     role + " paginated request queue",
-    paginatedPending.response.ok &&
-      Array.isArray(paginatedPending.data.data) &&
-      Number.isInteger(paginatedPending.data.pagination.total),
+    role === "ORG2"
+      ? paginatedPending.response.ok &&
+          Array.isArray(paginatedPending.data.data) &&
+          Number.isInteger(paginatedPending.data.pagination.total)
+      : paginatedPending.response.status === 403,
   );
   const bulkSubmit = await request("/api/cert/bulk/submit", {
     body: { diplomaIds: [missingId] },
@@ -140,7 +142,7 @@ async function checkSessionPages(role) {
   });
   check(
     role + " bulk approval permissions and per-record errors",
-    role === "ORG1"
+    role === "ORG2"
       ? bulkApprove.response.ok && bulkApprove.data.failed === 1
       : bulkApprove.response.status === 403,
   );
@@ -163,24 +165,18 @@ async function checkSessionPages(role) {
   const allowed =
     role === "ORG2"
       ? [
-          ["/pending", "Theo dõi yêu cầu gửi trụ sở"],
-          ["/certificates", "Văn bằng đã phát hành"],
-          ["/issue", "Yêu cầu cấp phát và ghi nhận văn bằng"],
+          ["/pending", "Duyệt và xử lý hồ sơ"],
+          ["/certificates", "Sổ văn bằng"],
+          ["/issue", "Phát hành văn bằng theo đợt"],
           ["/import", "Kiểm tra dữ liệu"],
           ["/students", "Hồ sơ sinh viên của cơ sở"],
           ["/students/import", "Nhập hồ sơ sinh viên"],
+          ["/explorer", "Đối chiếu blockchain"],
         ]
-      : role === "ORG1"
-        ? [
-            ["/pending", "Trụ sở phê duyệt văn bằng"],
-            ["/certificates", "Văn bằng toàn trường"],
-            ["/explorer", "Blockchain"],
-          ]
-        : [
-            ["/certificates", "Giám sát văn bằng"],
-            ["/users", "DANH SÁCH TÀI KHOẢN HỆ THỐNG"],
-            ["/explorer", "Blockchain"],
-          ];
+      : [
+          ["/users", "Tài khoản, Phân quyền"],
+          ["/explorer", "Giám sát blockchain"],
+        ];
   for (const [path, heading] of allowed) {
     const page = await request(path);
     check(
@@ -193,10 +189,15 @@ async function checkSessionPages(role) {
   }
   const forbidden =
     role === "ORG2"
-      ? ["/users", "/explorer"]
-      : role === "ORG1"
-        ? ["/users", "/issue", "/import", "/students", "/students/import"]
-        : ["/pending", "/issue", "/import", "/students", "/students/import"];
+      ? ["/users"]
+      : [
+          "/pending",
+          "/certificates",
+          "/issue",
+          "/import",
+          "/students",
+          "/students/import",
+        ];
   for (const path of [...forbidden, "/student/dashboard", "/student/profile"]) {
     const page = await request(path);
     check(
@@ -218,13 +219,15 @@ async function checkSessionPages(role) {
   );
   const statistics = await request("/api/statistics");
   check(
-    role + " gets workflow statistics",
-    [
-      "totalDraft",
-      "totalRequested",
-      "totalRejected",
-      "totalPendingAnchor",
-    ].every((field) => Number.isInteger(statistics.data[field])),
+    role + " workflow statistics permissions",
+    role === "ORG2"
+      ? [
+          "totalDraft",
+          "totalRequested",
+          "totalRejected",
+          "totalPendingAnchor",
+        ].every((field) => Number.isInteger(statistics.data[field]))
+      : statistics.response.status === 403,
   );
   if (role === "ADMIN") {
     for (const path of [
@@ -241,10 +244,8 @@ async function checkSessionPages(role) {
     }
     const monitoring = await request("/api/certificates?page=1&limit=1");
     check(
-      "ADMIN retains read-only diploma monitoring",
-      monitoring.response.ok &&
-        monitoring.data.success &&
-        Array.isArray(monitoring.data.data),
+      "ADMIN cannot read the diploma register",
+      monitoring.response.status === 403,
     );
   }
 }
@@ -310,9 +311,9 @@ try {
     session.data.user?.role === "university",
   );
   check(
-    "branch session cannot approve diplomas",
-    session.data.user?.canApproveDiplomas === false &&
-      session.data.user?.isHeadquarters === false,
+    "single-campus officer can approve diplomas",
+    session.data.user?.canApproveDiplomas === true &&
+      session.data.user?.isHeadquarters === true,
   );
   const programs = await request("/api/imports/programs");
   check(
@@ -332,8 +333,8 @@ try {
     body: { uuid: "00000000-0000-0000-0000-000000000000" },
   });
   check(
-    "HCM cannot approve, proxy preserves 403",
-    missing.response.status === 403,
+    "approving a missing diploma preserves 404",
+    missing.response.status === 404,
   );
   const pending = await request("/api/cert/pending");
   check(
@@ -358,14 +359,13 @@ try {
   );
   const branchDashboard = await request("/dashboard");
   check(
-    "branch sees preparer workspace",
+    "officer sees the issuing workspace",
     branchDashboard.response.ok &&
-      branchDashboard.data.includes("CÁN BỘ · LẬP HỒ SƠ"),
+      branchDashboard.data.includes('href="/issue"'),
   );
   await checkSessionPages("ORG2");
   for (const [prefix, role, capability, label] of [
-    ["ORG1", "university", true, "TRỤ SỞ · PHÊ DUYỆT"],
-    ["ADMIN", "admin", false, "QUẢN TRỊ HỆ THỐNG"],
+    ["ADMIN", "admin", false, 'href="/users"'],
   ]) {
     const logoutCsrf = await request("/api/auth/csrf");
     await request("/api/auth/signout", {
@@ -400,7 +400,7 @@ try {
     );
     const workspace = await request("/dashboard");
     check(
-      prefix + " workspace has distinct role label",
+      prefix + " workspace shows its own menu",
       workspace.response.ok && workspace.data.includes(label),
     );
     await checkSessionPages(prefix);
@@ -415,7 +415,7 @@ try {
   console.log(
     "Web/API integration checks passed: " +
       checks +
-      ". Three NextAuth roles, session-dependent pages, workspace labels, permissions and HTTP 400/401/403/404 checked. No diplomas/students created; use test-headquarters-chain.mjs for ledger writes.",
+      ". Two NextAuth roles, session-dependent pages, workspace menus, permissions and HTTP 400/401/403/404 checked. No diplomas/students created; use test-single-campus-chain.mjs for ledger writes.",
   );
 } finally {
   if (signedIn) {
